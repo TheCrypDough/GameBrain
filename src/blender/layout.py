@@ -179,6 +179,11 @@ def scan_camera():
     camera = bpy.data.objects.new("Walkthrough", data)
     scene.collection.objects.link(camera)
     camera_track(scene, kit["film"])
+    # Studio supplies this text, independently of the model. It is never an
+    # auto-run module. Only an explicit run in the open editor writes a file.
+    helper = bpy.data.texts.new("Return scan camera.py")
+    helper.write(Path(__file__).with_name("return-scan.py").read_text(encoding="utf8"))
+    helper.use_module = False
     camera["gamebrain_camera"] = kit["match"]
     camera["stop_frames"] = [f + 1 for f in kit["stops"]]
     # The editable position, orientation and lens all have one key per picture.
@@ -206,7 +211,8 @@ def scan_camera():
     bpy.data.texts.new("Start here.txt").write(
         "Blender frame 1 is Studio frame 0. Jump to a Stop marker. "
         "The Walkthrough camera has position, angle and lens keys on every frame. "
-        "The foot cue sheet is silent.\n" +
+        "The foot cue sheet is silent.\n"
+        "To take a move back to GameBrain, see Return scan camera.py in this editor.\n" +
         ("Use Rendered view to see the Gaussian model. See CREDITS.txt for terms."
          if kit.get("scan") else "Camera only. Leave camera view to see the path guide. Add your own set."))
     return scene, kit

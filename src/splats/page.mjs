@@ -111,6 +111,28 @@ function wallControls(edit) {
   <button type="button" data-wall-hit hidden></button>`;
 }
 
+function returnDesk(view){
+  const {match,take}=view;
+  if(!take)return '';
+  return `<section class="sp-return" data-return-camera id="bring-camera">
+    ${match?`<details data-load-camera>
+      <summary>Bring back a Blender camera</summary>
+      <p>In your own trusted Blender export, key the changes. In the Text Editor run <b>Return scan camera.py</b> with Alt-P. Choose the new Scan camera JSON beside the saved scene.</p>
+      <label>Replace the draft camera · Undo available
+        <input type="file" data-camera-file accept=".json,application/json" disabled>
+      </label>
+    </details>`:''}
+    <p data-camera-status role="status"></p>
+    <div data-from-editor hidden>
+      <p>Use stops only to redraw the motion between stops and round angles. Undo restores every key.</p>
+      <div class="gs-row gs-small">
+        <button type="button" data-unpack-camera>Use stops only</button>
+        <button type="button" data-undo-camera>Undo</button>
+      </div>
+    </div>
+  </section>`;
+}
+
 function blenderDesk({base,take,source:{pin},canBlend,notes},e,hidden){
   const review=notes[0];
   if(review?.decision!=='approve')return '';
@@ -129,7 +151,8 @@ function blenderDesk({base,take,source:{pin},canBlend,notes},e,hidden){
       ${pin?`<p>${e(pin.credit)} · ${e(pin.rights)}</p>
         <label class="gs-confirm"><input type="checkbox" name="permission" value="yes" required>I can include this model and its credit in an editable file.</label>`:''}
       <div><button name="include" value="model">Download camera and model</button></div>
-    </form>`:`<p>Set GAMEBRAIN_BLENDER to the Blender executable on the Studio host, then restart Studio. The camera path is available separately above.</p>`}
+    </form>
+    <p>Save your changes in Blender, then open <b>Return scan camera.py</b> in the Text Editor of your trusted export. Alt-P writes a camera JSON beside the scene. <a data-camera-reopen href="${base}/${take.id}/edit#bring-camera">Compare the move in a copy</a>.</p>`:`<p>Set GAMEBRAIN_BLENDER to the Blender executable on the Studio host, then restart Studio. The camera path is available separately above.</p>`}
   </details>`;
 }
 
@@ -246,7 +269,7 @@ function soundDesk({take,notes,base,project,canFilm,movie,source},e){
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
-  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?3:take.renderer,plan:take?.plan??view.photo?.recipe.plan??view.reconstruction?.view.plan}))}">
+  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,match:view.match,renderer:edit?3:take.renderer,plan:take?.plan??view.photo?.recipe.plan??view.reconstruction?.view.plan}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
       ${versions.length?`<a href="#passes">Saved passes · ${versions.length}</a>`:`<a href="/studio/projects/${project.id}/scout">Location scout</a>`}</nav>
     <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}${photoForm(view,e)}</header>
@@ -261,6 +284,15 @@ export function splatContent(view,e) {
           <canvas data-view width="960" height="540" tabindex="0" aria-label="Gaussian capture. Drag or use the arrow keys to aim when editing."></canvas>
           <span class="gs-tag" data-mode>Preparing picture</span><span class="gs-clock" data-clock></span>
         </div>
+        ${edit&&take?`<div class="sp-return" data-camera-head hidden>
+      <strong data-camera-frame></strong>
+      <div class="gs-row gs-small" data-compare-camera hidden>
+        <button type="button" data-before-camera>Original</button>
+        <button type="button" data-after-camera>Blender</button>
+        <button type="button" data-first-change>First change</button>
+      </div>
+          <p data-frame-change></p>
+        </div>`:''}
         <div class="gs-row gs-transport">
           <button class="gs-primary" data-play disabled>Preview silent pass</button>
           <button data-explore disabled aria-haspopup="dialog">Walk from here</button>
@@ -269,6 +301,7 @@ export function splatContent(view,e) {
         </div>
         <label class="gs-timeline"><span data-time>Frame 0</span><input type="range" data-frame min="0" max="1" value="0" aria-label="Camera frame" disabled></label>
         <p role="status" data-status>Loading the private capture…</p>
+        ${edit?returnDesk(view):take.plan.track?'<p>Blender camera · One camera key per frame. Stop fields show rounded guides.</p>':''}
         ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
       ${photoPanel(view,e)}

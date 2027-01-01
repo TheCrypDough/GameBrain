@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { fileLimit } from './input.mjs';
 import { aligned } from './align.mjs';
+import { cameraMatch } from './scan-kit.mjs';
 import { cameraPlan,preview } from './plan.mjs';
 
 export const splatSchema=`
@@ -73,7 +74,18 @@ export function captures(db,write,project) {
         return open(p,id);
       }
       const last=list(p)[0];
-      if((last?.id??'')!==latest||from&&open(p,from).stamp!==stamp)throw stale();
+      const parentTake=from&&open(p,from);
+      if((last?.id??'')!==latest||parentTake&&parentTake.stamp!==stamp)throw stale();
+      if(plan.track){
+        const old=parentTake?.plan;
+        const inherited=old?.track&&JSON.stringify(plan.track)===JSON.stringify(old.track);
+        if(!parentTake||!inherited&&(cameraMatch(parentTake)!==plan.track.source||
+           notes(p,from)[0]?.decision!=='approve')||
+           JSON.stringify(plan.scale)!==JSON.stringify(old.scale)||
+           JSON.stringify(plan.climbs)!==JSON.stringify(old.climbs)||
+           JSON.stringify(report.stops)!==JSON.stringify(parentTake.report.stops))
+          throw new StudioError('Reopen the original pass and check its picture approval, floor and timing.',409);
+      }
       const version=(last?.version??0)+1,parent=from||null;
       db.prepare('INSERT INTO splat_walk VALUES(?,?,?,?,?,?,?)')
         .run(id,p,version,parent,new Date().toISOString(),record,hash([p,id,version,parent,record]));

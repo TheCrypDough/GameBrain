@@ -21,6 +21,41 @@ export function playerWalls(walls=[]) {
   });
 }
 
+// A returned camera is absolute. It already includes the handheld move,
+// elevation and lens. Stops remain useful for navigation and as an explicit
+// way to convert the dense camera back to a smaller editable path.
+function cameraTrack(input,stops,climbs){
+  if(input===undefined)return;
+  const {source,frames:rows}=input??{};
+  if(typeof source!=='string'||!/^[a-f0-9]{64}$/u.test(source)||
+      !Array.isArray(rows)||rows.length!==frames({stops}))
+    throw Error('Use one Blender camera sample for each frame of the same shot.');
+  const samples=rows.map((q,i)=>{
+    if(!Array.isArray(q)||q.length!==6||!q.every(Number.isFinite))
+      throw Error('Check the six camera numbers at Studio frame '+i+'.');
+    const [east,north,up,heading,pitch,fov]=q;
+    const h=up-ground(climbs,east,north);
+    if(Math.max(Math.abs(east),Math.abs(north))>bound||h<.25||h>10001||
+       heading<0||heading>360||Math.abs(pitch)>89||fov<25||fov>100)
+      throw Error('Check the camera at Studio frame '+i+'. Keep the eye at least 25 cm above the marked floor, tilt within 89° and field of view between 25° and 100°.');
+    return [east,north,up,heading===360?0:heading,pitch,fov];
+  });
+  let i=0;
+  for(const stop of stops){
+    const [east,north,up,heading,pitch,fov]=samples[Math.min(i,samples.length-1)];
+    Object.assign(stop,{east,north,height:Math.max(.5,Math.min(10000,up-ground(climbs,east,north))),
+      heading:Math.round(heading)%360,pitch:Math.max(-85,Math.min(85,Math.round(pitch))),fov:Math.round(fov)});
+    i+=stop.seconds*fps;
+  }
+  return {source,frames:samples};
+}
+
+export function cameraReturn(plan,input,match){
+  if(!match||input?.format!=='gamebrain.scan-camera.v1'||input?.fps!==fps||input?.source!==match)
+    throw Error('Choose the camera JSON from this exact Studio pass. Keep the original timing at 24 fps.');
+  return cameraPlan({...plan,motion:0,track:{source:match,frames:input.frames}});
+}
+
 export function cameraPlan(input) {
   const {name,stops}=route(input,field);
   if(frames({stops})>fps*20)throw new Error('Keep this camera pass to 20 seconds or less.');
@@ -34,7 +69,9 @@ export function cameraPlan(input) {
     return {east,north,heading,height,pitch,fov,seconds,surface};
   });
   const walls=playerWalls(input.walls),climbs=playerClimbs(input.climbs);
-  return {name,scale,motion,stride,exposure,stops:marks,...(walls.length&&{walls}),...(climbs.length&&{climbs})};
+  const track=cameraTrack(input.track,marks,climbs);
+  return {name,scale,motion:track?0:motion,stride,exposure,stops:marks,...(walls.length&&{walls}),
+    ...(climbs.length&&{climbs}),...(track&&{track})};
 }
 
 export function firstWalk([w,h,d],sample=false,scale=defaults) {
@@ -82,7 +119,8 @@ export function preview(plan) {
   for(let f=0;f<=stops.at(-1);f++){
     if(leg+2<stops.length&&f===stops[leg+1])leg++;
     const t=(f-stops[leg])/(stops[leg+1]-stops[leg]);
-    const east=x(leg,t),north=y(leg,t),heading=yaw(leg,t);
+    const camera=plan.track?.frames[f];
+    const east=camera?.[0]??x(leg,t),north=camera?.[1]??y(leg,t),heading=camera?.[3]??yaw(leg,t);
     const level=raised?ground(plan.climbs,east,north):0;
     const dl=!f?0:raised?Math.hypot(east-oldX,north-oldY,level-oldGround):Math.hypot(east-oldX,north-oldY);
     const treads=f&&raised?footTravel(plan.climbs,oldX,oldY,east,north):0;
@@ -98,6 +136,10 @@ export function preview(plan) {
     const rounding=raised?1e-9:0;
     if(surface!=='silent'&&Math.floor(steps+rounding)>Math.floor(previous+rounding))
       contacts.push({frame:f,surface,left:contacts.length%2===0});
+    if(camera){
+      images.push({leg,east,north,up:camera[2],heading,pitch:camera[4],fov:camera[5],exposure:plan.exposure});
+      continue;
+    }
     const rad=heading*Math.PI/180;
     const keep=Math.min(1,(f-stops[leg])/8,(stops[leg+1]-f)/8);
     const motion=keep*keep*(3-2*keep)*plan.motion/100;

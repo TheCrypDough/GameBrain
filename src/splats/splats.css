@@ -112,6 +112,15 @@ body:has(.sp-foot[open]) {overflow:hidden;}
   .sp-foot .sp-step button {padding:.3rem;}
 }
 
+.sp-return {font-size:.9rem;overflow-wrap:anywhere;}
+.sp-desk [data-view] {scroll-margin-block-start:3.5rem;}
+.sp-return [data-frame-change] {margin:.4rem 0;}
+.sp-return > details,.sp-return [data-from-editor] {border-top:1px solid var(--line);padding:.8rem 0 0;}
+.sp-return > details > summary,.sp-return [data-camera-frame] {color:var(--honey);}
+.sp-return input {display:block;max-width:100%;width:100%;margin:.4rem 0;}
+.sp-return p:empty {display:none;}
+.sp-return [data-compare-camera][hidden] {display:none;}
+.sp-return [aria-pressed="true"] {border-color:var(--honey);color:var(--honey);}
 .sp-trail form { display:grid; max-width:45rem; gap:.85rem; margin-top:1rem }
 .sp-trail fieldset { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); min-width:0; border:1px solid var(--rule); border-radius:.5rem; padding:.9rem }
 .sp-trail label { display:grid; min-width:0; gap:.35rem }

@@ -50,7 +50,7 @@ export function onFoot(plan,pose) {
   }
   function undo(){if(views.length>1)views.pop();}
   function draft() {
-    const next=cameraPlan({...plan,stops:views,motion:0});
+    const next=cameraPlan({...plan,stops:views,motion:0,track:undefined});
     const hit=firstContact(next,preview(next));
     return {next,hit};
   }
