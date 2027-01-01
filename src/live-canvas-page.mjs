@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { openingBrief } from './canvas-opening.mjs';
 import { teamModelPanel, replyService } from './subscriptions/page.mjs';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -192,7 +193,7 @@ function previewChoices(brief,permissions){
 }
 
 function firstSteps(base, brief, permissions) {
-  if (!permissions.decisions?.length) return startingPoints(base, brief, permissions);
+  if (!brief || !permissions.decisions?.length) return startingPoints(base, brief, permissions);
   const otherStarts = !permissions.idea && (permissions.prototypes || permissions.filmProject);
   return `${previewChoices(brief,permissions)}${permissions.decisions.map(canvasDecision).join('')}
     <details data-current-brief="${e(brief.id)}"><summary>${permissions.idea ? 'Your idea' : 'Latest brief and other options'}</summary>
@@ -217,9 +218,7 @@ function startingPoints(base, brief, permissions) {
     <p class="lc-excerpt">${e(brief.body)}</p><h2>Where should we start?</h2>
     <div class="lc-start-links">${launch}<a ${open} href="${base}/production">Open production plan</a>
       <a ${open} href="${base}#revisions">Add a revision</a></div>`;
-  if (!brief) return `<h2>Start with a brief</h2>
-    <p>Describe what the player or viewer should experience in the project conversation.</p>
-    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a>`;
+  if (!brief) return permissions.hasRevision ? '' : openingBrief(base, permissions);
   const type = permissions.filmProject ? 'film' : 'game';
   const guide = creativeGuides[type];
   const path = canvasQuestionLink(base, 'brief', brief.id);
@@ -1228,6 +1227,8 @@ export function liveCanvasPage(project, settings) {
               ${settings.voice ? voiceDraft('brief') : ''}
               ${timed ? '<button type="button" data-mark>Mark time</button><input type="hidden" name="positionMs">' : ''}
               <button class="action" data-send>Post to chat</button>
+              ${!selected && !settings.referenceFrame && !settings.cameraFrame && !latest ?
+                '<button class="quiet" type="submit" hidden data-post-preview>Post &amp; stage</button>' : ''}
               ${selected && !timed && project.media === 'game' ? '<button class="quiet" name="standalone" value="yes">Post as new brief</button>' : ''}</div>
           </form>
           <p data-result role="status"></p>

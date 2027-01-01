@@ -1787,7 +1787,7 @@
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-flight-plan] :is(canvas, label, [data-flight-note], [data-flight-where], [data-flight-report]), [data-earth-preview] :is(canvas, label, [data-earth-distance], [data-earth-count], [data-earth-status]), [data-three-films] :is(video, #decision, .check, #picture-text), .ms video, .match-voice, .ms-aloud :is(li, .na-play, .na-top, .na-send, [data-na-export], [data-na-missing], [data-na-combine]), [data-handoff][open], [data-film-mark], [data-canvas-lines][open], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-fixed-turn][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list, .ms-adapt:has([data-rework]), .mi-offer, [data-impact-review] :is(.mi-quotes,.mi-work,.mi-selections)'))
         reserved.push(part.getBoundingClientRect());
-      for (const part of main.querySelectorAll('[data-fs-dressing][open], .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema'))
+      for (const part of main.querySelectorAll('[data-fs-dressing][open], .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema, .lc-opening-copy'))
         reserved.push(part.getBoundingClientRect());
       if (lessonStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());

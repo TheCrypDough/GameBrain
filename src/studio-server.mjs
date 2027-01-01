@@ -3973,7 +3973,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const idea = original?.brief_id === brief?.id ? original : undefined;
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
-            prototypes: project.media === 'game', filmProject: project.media === 'film',
+            prototypes: project.media === 'game', filmProject: project.media === 'film', hasRevision: Boolean(latest),
             starter: Boolean(chatScope||!scope&&planningAvailable),
             idea, decisions: canvasTeamDecisions(store, projectId, brief, idea, scope?.id, missionDispatch),
             chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope),

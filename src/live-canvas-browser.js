@@ -1,4 +1,4 @@
-import { firstRehearsal } from './canvas-rehearsal-browser.mjs';
+import { firstRehearsal, openingDraft } from './canvas-rehearsal-browser.mjs';
 import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
@@ -32,6 +32,7 @@ const mark = find('[data-mark]');
 const base = root.dataset.project;
 let askAboutTest;
 const firstRehearsalChanged=firstRehearsal(root,base,()=>askAboutTest);
+const starter=openingDraft(root,compose,message=>notice(result,message));
 const replay = find('[data-replay-reply]');
 const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
@@ -281,6 +282,7 @@ async function refresh(own = false) {
         const brief = empty.querySelector('[data-current-brief][open]');
         const scroll = brief?.querySelector('.lc-excerpt').scrollTop;
         empty.innerHTML = feed.firstSteps;
+        starter?.show();
         firstRehearsalChanged?.();
         const next = empty.querySelector('[data-current-brief]');
         if (brief && next?.dataset.currentBrief === brief.dataset.currentBrief) {
@@ -289,7 +291,9 @@ async function refresh(own = false) {
         }
         if (focus) {
           const link = [...empty.querySelectorAll('a')].find(item => item.href === focus.href);
-          (link || (focus.matches('summary') && next?.querySelector('summary')) || empty).focus({ preventScroll: true });
+          const button = focus.dataset.format ? [...empty.querySelectorAll('[data-format]')].find(item => item.dataset.format === focus.dataset.format) :
+            focus.matches('[data-use-example]') ? empty.querySelector('[data-use-example]') : focus.matches('[data-write]') && empty.querySelector('[data-write]');
+          (button || link || (focus.matches('summary') && next?.querySelector('summary')) || empty).focus({ preventScroll: true });
         }
       }
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
@@ -324,6 +328,7 @@ async function refresh(own = false) {
           const transferFocus = empty.contains(document.activeElement)||find('[data-first-desk]')?.contains(document.activeElement);
           firstRehearsalChanged?.(true);
           find('[data-empty]').hidden = true;
+          starter?.show();
           first.hidden = false;
           first.href = latest.href;
           first.textContent = 'Open ' + feed.latest.label;
@@ -1179,6 +1184,9 @@ root.addEventListener('submit', async event => {
   }
   if (brief && team?.focusReview()) return;
   if (brief) team?.include(fields);
+  const firstPreview=brief&&event.submitter?.dataset.postPreview;
+  if(firstPreview&&(!starter?.canPost(fields)||firstLook))
+    return notice(output,'Only a new project brief can start this preview. Check the draft and recipients first.');
   if(brief&&firstLook){
     if(!fields.has('askTeam')){
       if(draft)draft.readOnly=false;
@@ -1355,7 +1363,11 @@ root.addEventListener('submit', async event => {
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
     if (direction && running) await running;
-    refresh(brief || checking || trial || saveTest || change || shareTest || prepareTest);
+    if(firstPreview){
+      await refresh(true);
+      const opened=starter.rehearse(data.id,firstPreview);
+      if(!opened) notice(output,'Brief saved. Reopen the latest brief to try a rehearsal.');
+    }else refresh(brief || checking || trial || saveTest || change || shareTest || prepareTest);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
   } finally {
@@ -1366,7 +1378,7 @@ root.addEventListener('submit', async event => {
       find('[data-leave-review]').disabled=false;
       if(leadReview.waiting())find('[data-submit-review]').disabled=true;
     }
-    if (brief && !team?.focusReview()) compose.elements.brief.focus({ preventScroll: true });
+    if (brief && !firstPreview && !team?.focusReview()) compose.elements.brief.focus({ preventScroll: true });
   }
 });
 
