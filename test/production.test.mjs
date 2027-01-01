@@ -112,6 +112,37 @@ test('one ambition, separate build, device, and distribution decisions. Any form
   }
 });
 
+test('a single playable work carries its own engine instruction past a multi-format opening', t=>{
+  const {store,plans}=setup(t);
+  const vision='An animated film, illustrated book and playable movie. At midnight a courier crosses a flooded city. Launch on PC and mobile with Godot.';
+  const owner=store.exploreIdea({requestId:randomUUID(),brief:vision});
+  const {outputs}=plans.start(owner);
+  assert.deepEqual(outputs.map(o=>[o.kind,o.tool,o.target]),[
+    ['film','',''],['book','',''],['interactive','Godot','PC, mobile']
+  ]);
+  const saved=plans.save(owner,input({vision,outputs}));
+  assert.ok(guideFor(saved.outputs[2]).crew.includes('godot-specialist'));
+  assert.ok(!guideFor(saved.outputs[0]).roles.includes('godot-specialist'));
+  assert.ok(guideFor(saved.outputs[2]).roles.includes('windows-release-specialist'));
+  assert.equal(store.missions.list(owner).length,0);
+  const rows=brief=>suggestOutputs(brief,'content');
+  const kinds=brief=>rows(brief).map(item=>item.kind);
+  assert.deepEqual(kinds('An illustrated book about a video game.'),['book']);
+  assert.deepEqual(kinds('A film and a graphic novel based on a game.'),['film','book']);
+  assert.deepEqual(kinds('A game with an open book on the table.'),['game']);
+  assert.deepEqual(kinds('A film with an illustrated book on the table.'),['film']);
+  assert.deepEqual(kinds('A game with an illustrated companion book.'),['game','book']);
+  assert.deepEqual(kinds('A film & a visual novel in Godot.'),['film','game']);
+  assert.deepEqual(kinds('An AR game for mobile, VR for PC, a full movie and shorts.'),['ar','vr','film','short']);
+  assert.deepEqual(rows('A game and a playable movie. Launch in Godot on PC.').map(o=>o.tool),['','']);
+  assert.deepEqual(rows('A film and a game. Do not use Unity.').map(o=>o.tool),['','']);
+  assert.deepEqual(rows('A film and a game. Use Blender for the shots.').map(o=>o.tool),['','']);
+  const [movie]=rows('A playable movie built in Unreal Engine 5.9 for Steam.');
+  assert.ok(guideFor(movie).crew.includes('unreal-specialist'));
+  assert.ok(guideFor(movie).roles.includes('steam-release-specialist'));
+  assert.ok(!guideFor(rows('A playable film in Blender.')[0]).roles.includes('custom-engine-specialist'));
+});
+
 test('drawn, 3D and miniature films keep their own crews across game and marketing work',()=>{
   const kinds=text=>suggestOutputs(text,'content').map(row=>row.kind);
   const short='Create a short animated scene with two cartoon characters. Let me play as one in a Godot platformer on Android. Cut a trailer.';

@@ -134,7 +134,9 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   function start(owner){
     const p=project(owner),idea=studioIdea(owner);
     const vision=idea?.body||p.description;
-    const outputs=idea?.direction==='interactive'?[firstOutput('interactive')]:suggestOutputs(vision,p.media);
+    const suggested=suggestOutputs(vision,p.media);
+    const outputs=idea?.direction==='interactive'?
+      [suggested.find(row=>row.kind==='interactive')??firstOutput('interactive')]:suggested;
     return {vision,outputs};
   }
   function latestId(owner){
