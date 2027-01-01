@@ -57,17 +57,48 @@ export function photoSet(scene,image){
   wall.renderOrder=-999;
   wall.frustumCulled=false;
   group.add(wall);
+  // A cutout is made of the same pixels as the background. Move the
+  // vertices through the inverse crop and sample with the wall shader.
+  const top=new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:true,depthFunc:T.AlwaysDepth,side:T.DoubleSide,forceSinglePass:true,
+    vertexShader:`varying vec2 coord;
+      uniform vec2 fit,bias;
+      void main(){
+        vec2 xy=(position.xy-bias)/fit;
+        coord=xy+.5;
+        gl_Position=vec4(xy*2.,1.,1.);
+      }`,
+    fragmentShader:shader.fragmentShader
+  });
+  const foreground=new T.Mesh(new T.BufferGeometry(),top);
+  foreground.renderOrder=999;
+  foreground.frustumCulled=false;
+  foreground.visible=false;
+  group.add(foreground);
+  let previous;
+  function cover(paths){
+    foreground.visible=!!paths?.length;
+    if(!foreground.visible)return;
+    const key=JSON.stringify(paths);
+    if(key===previous)return;
+    const shapes=paths.map(points=>new T.Shape(points.map(([x,y])=>new T.Vector2(x/10000,1-y/10000))));
+    foreground.geometry.dispose();
+    foreground.geometry=new T.ShapeGeometry(shapes);
+    previous=key;
+  }
   const shadow=new T.Mesh(new T.PlaneGeometry(24,24),new T.ShadowMaterial({depthWrite:false,color:0x17131a}));
   shadow.rotation.x=-Math.PI/2;
   shadow.receiveShadow=true;
   group.add(shadow);
   const rotation=new T.Matrix4(),cameraWorld=new T.Matrix4(),angles=new T.Euler(0,0,0,'YXZ');
   return {
-    update(_,camera,plate){
+    update(_,camera,plate,interactive){
       shadow.material.opacity=plate.shadow/100;
       shadow.visible=!!plate.shadow;
       const spherical=plate.mode==='sphere';
       uniforms.panorama.value=spherical;
+      // Never cover the controlled actor, marks or live conversation.
+      cover(!spherical&&!interactive&&plate.front);
       if(spherical){
         const y=Math.tan(T.MathUtils.degToRad(camera.fov/2));
         uniforms.fit.value.set(camera.aspect*y,y);

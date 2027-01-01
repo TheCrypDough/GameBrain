@@ -25,4 +25,6 @@ Each pair in `targets` holds the left and right destinations. Scene zero starts 
 
 ## Picture differences
 
+For a framed still, the optional `front` outlines in `film.json` become textured polygons. They scale with the background and move behind the performance during player control. They return for a closing shot.
+
 Godot renders its own materials, light, sky and depth. The stage preserves shot timing, marks and lens tracks. Outdoor scenes use the same seeded weather and wave sampler with native shaders. The landscape, lighting, foliage, water and rain can look different. Browser grading and lens blur stay in the HTML. Imported avatars play the clip chosen in Studio. Only Studio performers have the six movement clips and speaking mouth rig. Test exported games on the target device before releasing them.

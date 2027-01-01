@@ -74,6 +74,7 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
   const model=await pin('scratch-model.glb',await renderGlb({figure:defaultFigure,game:true}));
   const plan={...coverage(true),title:'Secret performance',set:'photo',plate:plateFor(photo),
     shots:[shot('stage',9),shot('a',9),shot('b',9)],piece:pieceFor(model),sound:{a:voiceFor(voice)}};
+  plan.plate.front=[[[1300,9800],[1600,4800],[4400,4800],[4400,6200],[9000,6200],[9600,9500]]];
   plan.sound.a.beat={...newBeat(),speaker:'appeal',speakerFace:'smile'};
   plan.b.avatar={...avatarFor(model),motion:2};
   const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,

@@ -10,6 +10,7 @@ var rings: Array = []
 var focus := 0.0
 var last_time := 0.0
 var plate: Sprite2D
+var foreground: CanvasLayer
 var fps := 24
 var weather
 
@@ -82,13 +83,31 @@ func background() -> void:
         return
     if setting == "photo" and scene.plan.plate.mode == "flat":
         env.background_mode = Environment.BG_CANVAS
-        env.background_canvas_max_layer = -1
+        env.background_canvas_max_layer = -2
         var layer := CanvasLayer.new()
         layer.layer = -2
         add_child(layer)
         plate = Sprite2D.new()
         plate.texture = load("res://" + scene.files.plate)
         layer.add_child(plate)
+        if scene.plan.plate.has("front"):
+            foreground = CanvasLayer.new()
+            foreground.name = "Foreground"
+            foreground.layer = -1
+            add_child(foreground)
+            var pixels := plate.texture.get_size()
+            for contour in scene.plan.plate.front:
+                var vertices := PackedVector2Array()
+                var coords := PackedVector2Array()
+                for point in contour:
+                    var uv := Vector2(point[0], point[1]) * pixels / 10000.0
+                    coords.append(uv)
+                    vertices.append(uv - pixels * 0.5)
+                var cutout := Polygon2D.new()
+                cutout.texture = plate.texture
+                cutout.polygon = vertices
+                cutout.uv = coords
+                foreground.add_child(cutout)
         get_viewport().size_changed.connect(frame_photo)
         frame_photo()
         return
@@ -126,6 +145,9 @@ func frame_photo() -> void:
     var factor: float = maxf(size.x/image.x, size.y/image.y) * spec.zoom / 100.0
     plate.scale = Vector2.ONE * factor
     plate.position = size * 0.5 + (image * factor - size) * Vector2(-spec.x, spec.y) * 0.005
+    if foreground:
+        foreground.offset = plate.position
+        foreground.scale = plate.scale
 
 func speak(rig: Dictionary, samples: Array, frame: int) -> void:
     if rig.data.external:
@@ -223,6 +245,8 @@ func draw_frame(state) -> void:
         diamond.visible = not active
         diamond.position.y = 0.5 + sin(state.time * 2.7) * 0.058
         diamond.rotation.y = state.time * 1.6
+    if foreground:
+        foreground.visible = not state.interactive
     if state.interactive:
         direct(state)
     else:

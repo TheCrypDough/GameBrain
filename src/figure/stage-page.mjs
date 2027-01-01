@@ -412,6 +412,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
               <div data-fs-art hidden>
                 <label>Projection<select data-fs-projection>${options(plateModes)}</select></label>
                 <div data-fs-flat>
+                  <button type="button" aria-haspopup="dialog" data-fs-foreground>Trace foreground</button>
                   ${slider('zoom','Zoom',100,300)}
                   <div class="fs-pair">${slider('x','Crop left / right',-100,100)}${slider('y','Crop down / up',-100,100)}</div>
                 </div>
@@ -443,6 +444,26 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         </details>
       </section>
     </div>
+    <dialog class="fs-trace" data-fs-trace aria-labelledby="fs-trace-title">
+      <header><h2 id="fs-trace-title">Bring part of the picture forward</h2>
+        <button type="button" data-fs-discard-front>Cancel</button></header>
+      <p id="fs-trace-tip" data-fs-trace-tip>Outline the object that should cover the cast. Tap its corners and drag points to adjust. Trace up to six shapes on the full image.</p>
+      <canvas data-fs-outline tabindex="0" role="application" aria-label="Trace the foreground" aria-describedby="fs-trace-tip fs-trace-keys"></canvas>
+      <p data-fs-count-front role="status"></p>
+      <div class="fs-edit-shape">
+        <button type="button" data-fs-back-point>Remove point</button>
+        <button type="button" data-fs-next-path>Add another</button>
+        <select data-fs-previous-path aria-label="Edit foreground shape"></select>
+        <button type="button" data-fs-clear-path>Clear this shape</button>
+      </div>
+      <details><summary>Keyboard controls</summary>
+        <p id="fs-trace-keys">Use arrows to move the crosshair or the selected point. Hold Shift for small steps. Enter adds a point. Use the bracket keys to select a point, Space to go back to adding points and Delete to remove one.</p>
+      </details>
+      <footer>
+        <button type="button" data-fs-preview-front>See with cast</button>
+        <button type="button" class="ac-primary" data-fs-apply-front>Apply foreground</button>
+      </footer>
+    </dialog>
     <dialog class="fs-wall" aria-labelledby="fs-wall-title" data-fs-wall>
       <header>
         <h2 id="fs-wall-title" data-fs-wall-title>Compare looks</h2>

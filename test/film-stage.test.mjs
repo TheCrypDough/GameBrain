@@ -200,6 +200,22 @@ test('background framing and shadow survive shot exchange without a private vers
   }
 });
 
+test('foreground paths belong to the still and reject crossed edges, excess points or hidden data',()=>{
+  const plan={...coverage(),set:'photo',plate:{...plateFor(randomUUID()),front:[[[1300,9800],[1600,4800],[4400,4800],[4400,6200],[9000,6200],[9600,9500]]]}};
+  const output=readStage(plan,false);
+  assert.deepEqual(output,plan);
+  assert.deepEqual(shotList(output,false).background.front,plan.plate.front);
+  plan.plate.mode='sphere';
+  assert.deepEqual(readStage(plan,false).plate.front,output.plate.front);
+  assert.ok(!Object.hasOwn(shotList(plan,false).background,'front'));
+  const path=output.plate.front[0];
+  for(const front of [[],null,[{}],Array(7).fill(path),[path.slice(0,2)],[Array(33).fill([0,0])],
+    [[[10,30],[10,10],[10,20],[70,30]]],[[[10,30],[90,20],[10,10],[70,30]]],
+    [[...path,[50,10001]]],[[...path,[50,99,'private']]],[[...path,[-1,0]]],[[...path,[1.1,2]]]]){
+    assert.throws(()=>readStage({...plan,plate:{...plan.plate,front}},false));
+  }
+});
+
 test('a Studio rig keeps six sampled actions without custom metadata, remote resources or unsafe geometry',async()=>{
   const source=await renderGlb({figure:defaultFigure,game:true});
   const model=await readGlbDocument(source,source.length);
@@ -580,6 +596,40 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await page.goto(entry+'?background='+pin.versionId);
   await page.locator('[data-film-stage]:not([inert])').waitFor();
   assert.equal(await at('image').inputValue(),pin.versionId);
+  await at('missing').waitFor({state:'hidden'});
+  const initialStill=await at('view').evaluate(c=>c.toDataURL());
+  const area=at('outline');
+  await at('foreground').tap();
+  const touch=async (x,y)=>{
+    const r=await area.boundingBox();
+    assert.ok(r.width>=250);
+    await page.touchscreen.tap(r.x+r.width*x,r.y+r.height*y);
+  };
+  await touch(.08,.5);await touch(.91,.5);
+  assert.ok(await at('apply-front').isDisabled());
+  await touch(.9,.98);await touch(.08,.98);
+  await at('next-path').tap();
+  await area.press('Enter');
+  for(const key of ['ArrowUp','ArrowRight','Enter','ArrowDown','Enter'])await area.press(key);
+  await at('previous-path').selectOption('0');
+  await at('preview-front').tap();
+  assert.ok(await area.evaluate(c=>c.toDataURL())!==initialStill);
+  await at('apply-front').tap();
+  assert.match(await at('foreground').innerText(),/2/);
+  assert.ok(await at('view').evaluate(c=>c.toDataURL())!==initialStill);
+  await at('undo').tap();
+  assert.ok(await sameStagePicture(at('view'),initialStill));
+  await at('redo').tap();
+  await at('foreground').tap();
+  await at('clear-path').tap();
+  await at('discard-front').tap();
+  assert.match(await at('foreground').innerText(),/2/);
+  await at('projection').selectOption('sphere');
+  assert.ok(await at('foreground').isHidden());
+  assert.match(await at('notes').innerText(),/foreground shapes/);
+  await at('projection').selectOption('flat');
+  await at('undo').tap();await at('undo').tap();await at('undo').tap();
+  assert.ok(await sameStagePicture(at('view'),initialStill));
   await page.goto(source);
   await page.locator('[data-ac-stage-link]').tap();
   await page.locator('[data-film-stage]:not([inert])').waitFor();

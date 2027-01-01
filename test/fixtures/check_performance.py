@@ -13,6 +13,15 @@ assert sorted(m.frame for m in scene.timeline_markers if m.camera) == [1, 10, 19
 assert len(bpy.data.cameras) == 3
 assert not [o for o in scene.objects if o.name.startswith("Icosphere")]
 assert any(i.packed_file and i.size[0] == 32 for i in bpy.data.images)
+if hasattr(scene, "compositor_effects"):
+    tree = scene.compositor_effects["Foreground"].node_group
+else:
+    tree = scene.compositing_node_group if hasattr(scene, "compositing_node_group") else scene.node_tree
+assert any(n.bl_idname == "CompositorNodeAlphaOver" and n.outputs[0].is_linked for n in tree.nodes)
+cutout = next(n.image for n in tree.nodes if n.bl_idname == "CompositorNodeImage")
+assert cutout.packed_file and tuple(cutout.size) == (1280, 720)
+assert cutout.pixels[4 * (95 * 1280 + 480) + 3] == 1
+assert cutout.pixels[4 * (610 * 1280 + 480) + 3] == 0
 assert len(bpy.data.sounds) == 1 and bpy.data.sounds[0].packed_file.size == 44 + 27 * 4000
 assert not bpy.data.libraries
 assert scene.objects["Actor B mark"].location.x > 0

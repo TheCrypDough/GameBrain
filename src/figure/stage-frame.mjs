@@ -117,13 +117,14 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,style,compare,focus.a!==undefined);
     if(site)environment.render(scene,camera,site,n/fps,paint);
     else{
-      environment.update(n,camera,plan.plate);
+      environment.update(n,camera,plan.plate,!!control);
       paint(scene,camera);
     }
     return canvas;
   }
   let image,pendingImage;
   const abortPhoto=()=>{pendingImage?.abort();pendingImage=null;};
+  picture.artwork=()=>image?.texture.image;
   picture.loadImage=async url=>{
     abortPhoto();
     const controller=new AbortController();

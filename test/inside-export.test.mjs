@@ -125,6 +125,7 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   const a=cast('a'),b=cast('b'),plan=coverage(true);
   plan.shots=[shot('a',9),shot('stage',8),shot('b',10)];
   plan.title='Private film title';plan.set='photo';plan.plate=plateFor(photo);
+  plan.plate.front=[[[1300,9800],[1600,4800],[4400,4800],[4400,6200],[9000,6200],[9600,9500]]];
   plan.a.avatar={...avatarFor(actor),motion:1};
   plan.b.avatar={...avatarFor(actor),motion:2};
   plan.style=stageProfile('anime');
@@ -160,6 +161,7 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   await writeFile(file,bytes);
   const html=bytes.toString();
   assert.equal(html.match(/data-slot="a b"/gu)?.length,1);
+  assert.ok(html.includes(JSON.stringify(plan.plate.front)));
   const image=html.match(/data-slot="plate" data-type="image\/png">([^<]+)</u);
   assert.ok(image&&!Buffer.from(image[1],'base64').includes('PRIVATE_PIXELS_SUFFIX'));
   for(const value of [p,scene,a,b,photo,actor,id,savedLook.id,'Secret grade','Secret finish',body.request,body.label,plan.title,'Private name','Private library',

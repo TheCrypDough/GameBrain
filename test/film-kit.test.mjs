@@ -189,6 +189,7 @@ test('a saved scene and film produce editable, private Godot projects with voice
   const image=await pin('secret.png',encodePng(16,8,Buffer.alloc((16*3+1)*8)));
   const glb=await pin('secret.glb',await renderGlb({figure:defaultFigure,game:true}));
   const reverse={...coverage(false),set:'photo',plate:plateFor(image),piece:pieceFor(glb)};
+  reverse.plate.front=[[[1300,9800],[1600,4800],[4400,4800],[4400,6200],[9000,6200],[9600,9500]]];
   reverse.a.avatar={...avatarFor(glb),motion:2};
   const end=s.filmStage.save(p,take,{id:randomUUID(),plan:reverse,partner:null});
   const later={...firstPlay(reverse),question:'Keep going?'};
@@ -208,6 +209,7 @@ test('a saved scene and film produce editable, private Godot projects with voice
   assert.deepEqual(film.scenes[0],start);
   assert.equal(film.scenes[1].cast[0].file,film.scenes[1].prop.file);
   assert.ok(files.has('godot/Stage02.tscn'));
+  assert.deepEqual(film.scenes[1].plan.plate.front,reverse.plate.front);
   await t.test('Godot imports the real download and plays both paths',{skip:!godot},()=>engine(tmp));
 
   const {build}=s.revisionWebBuild(p,movie);
