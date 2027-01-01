@@ -8,6 +8,18 @@ const fraction=(x,lo,hi,name)=>{
   if(!Number.isFinite(x)||x<lo||x>hi)throw new Error(`Choose ${name} from ${lo} to ${hi}.`);
   return x;
 };
+export const wallLimit=40;
+export function playerWalls(walls=[]) {
+  if(!Array.isArray(walls)||walls.length>wallLimit)throw new Error('Draw up to 40 player walls in a pass.');
+  return walls.map(line=>{
+    if(!Array.isArray(line)||line.length!==4||line.some(n=>!Number.isFinite(n)||Math.abs(n)>500))
+      throw new Error('Keep both ends of the wall within 500 m east and north of the centre.');
+    const [e,n,x,y]=line;
+    if(Math.hypot(x-e,y-n)<.1)throw new Error('Place the other end at least 10 cm away.');
+    return [e,n,x,y];
+  });
+}
+
 export function cameraPlan(input) {
   const {name,stops}=route(input,field);
   if(frames({stops})>fps*20)throw new Error('Keep this camera pass to 20 seconds or less.');
@@ -20,7 +32,8 @@ export function cameraPlan(input) {
     if(typeof surface!=='string'||!Object.hasOwn(surfaces,surface))throw new Error('Choose a floor surface for every leg.');
     return {east,north,heading,height,pitch,fov,seconds,surface};
   });
-  return {name,scale,motion,stride,exposure,stops:marks};
+  const walls=playerWalls(input.walls);
+  return {name,scale,motion,stride,exposure,stops:marks,...(walls.length&&{walls})};
 }
 
 export function firstWalk([w,h,d],sample=false,scale=defaults) {

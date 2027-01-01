@@ -1,3 +1,45 @@
+function segments(ctx,project,walls=[],anchor) {
+  ctx.save();
+  ctx.strokeStyle='#7ae8d9';ctx.lineWidth=7;ctx.lineCap='round';
+  ctx.beginPath();
+  for(const [east,north,x,y] of walls){
+    ctx.moveTo(...project({east,north}));ctx.lineTo(...project({east:x,north:y}));
+  }
+  ctx.stroke();
+  if(anchor){
+    ctx.beginPath();ctx.arc(...project(anchor),13,0,2*Math.PI);
+    ctx.fillStyle='#7ae8d9';ctx.fill();
+    ctx.strokeStyle='#132a35';ctx.lineWidth=4;ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Follow the player even when they walk beyond the fixed capture bounds.
+export function compass(canvas) {
+  const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas,s=w/14;
+  return function show(plan,path,p,views) {
+    const xy=pt=>[w/2+(pt.east-p.east)*s,h/2-(pt.north-p.north)*s];
+    ctx.fillStyle='#0b1221';ctx.fillRect(0,0,w,h);
+    ctx.beginPath();ctx.lineWidth=1;ctx.strokeStyle='#2b4258';
+    for(let i=-8;i<=8;i++){
+      const x=w/2+(Math.floor(p.east)+i-p.east)*s,y=h/2-(Math.floor(p.north)+i-p.north)*s;
+      ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.moveTo(0,y);ctx.lineTo(w,y);
+    }
+    ctx.stroke();
+    ctx.beginPath();ctx.lineWidth=5;ctx.strokeStyle='#ffd18a';
+    for(const image of path.images)ctx.lineTo(...xy(image));
+    ctx.stroke();
+    segments(ctx,xy,plan.walls);
+    ctx.fillStyle='#fff2cf';ctx.textAlign='center';ctx.font='bold 39px sans-serif';
+    for(const v of views){ctx.beginPath();ctx.arc(...xy(v),10,0,Math.PI*2);ctx.fill();}
+    ctx.save();ctx.translate(w/2,h/2);ctx.rotate(p.heading*Math.PI/180);
+    ctx.fillStyle='#87fbef';ctx.lineWidth=6;ctx.strokeStyle='#001c21';
+    ctx.beginPath();ctx.moveTo(0,-37);ctx.lineTo(25,23);ctx.lineTo(0,13);ctx.lineTo(-25,23);
+    ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
+    ctx.fillStyle='#0b1221';ctx.fillRect(8,6,91,58);ctx.fillStyle='#fff';ctx.fillText('N ↑',54,49);
+  };
+}
+
 // Cache the overhead projection. Only the line and lens move during playback.
 export function mapView(canvas) {
   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
@@ -29,7 +71,7 @@ export function mapView(canvas) {
     c.fillStyle='#081429da';c.fillRect(6,h-62,Math.max(c.measureText(label).width+27,length*s+24),54);
     c.fillStyle='#dceaf4';c.fillText(label,16,h-30);c.fillRect(16,h-21,length*s,3);
   }
-  function show(plan,path,index,frame){
+  function show(plan,path,index,frame,anchor){
     ctx.drawImage(bg,0,0);
     const pose=path.images[frame];
     const [u,v]=project(pose);
@@ -41,6 +83,7 @@ export function mapView(canvas) {
     ctx.beginPath();
     for(const p of path.images)ctx.lineTo(...project(p));
     ctx.stroke();
+    segments(ctx,project,plan.walls,anchor);
     ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     for(let j=1;j<=plan.stops.length;j++){
       const i=(j+index)%plan.stops.length;

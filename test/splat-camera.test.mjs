@@ -415,6 +415,105 @@ test('a private SPZ opens from the phone form with directional color after a rel
   assert.deepEqual(errors,[]);
 });
 
+test('step out of a shot, draft a move, undo and rehearse a saved wall without moving the review note',
+  {skip:!chrome,timeout:60000},async t=>{
+    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
+    await page.goto(origin+base);
+    await page.waitForFunction(()=>!document.querySelector('[data-splats] [data-explore]')?.disabled);
+    await by('title').fill('Private doorway');
+    await by('frame').fill('127');
+    await by('explore').tap();
+    assert.equal(await by('return').innerText(),'Back to frame 127');
+    const view=await by('stage').boundingBox();
+    const x=view.x+view.width/2,y=view.y+view.height/2;
+    await page.waitForFunction(()=>document.querySelector('[data-direction]').textContent.includes('°'));
+    const heading=await by('direction').innerText();
+    await page.mouse.move(x,y);await page.mouse.down();
+    await page.mouse.move(x+55,y+12,{steps:4});await page.mouse.up();
+    await page.waitForFunction(value=>document.querySelector('[data-direction]').textContent!==value,heading);
+    await by('return').tap();
+    assert.equal(await by('frame').inputValue(),'127');
+    assert.equal(await by('undo').isDisabled(),true);
+    assert.equal(await by('view').evaluate(c=>c.inert),false);
+    await by('explore').tap();
+    const dialog=by('on-foot');
+    assert.equal(await dialog.evaluate(el=>el.clientWidth===el.scrollWidth),true);
+    await page.waitForFunction(()=>document.querySelector('[data-room-readout]').textContent.includes('tilt'));
+    const before=await by('room-readout').textContent();
+    const pad=await by('pad').boundingBox();
+    await page.mouse.move(pad.x+pad.width*.5,pad.y+pad.height*.18);
+    await page.mouse.down();
+    await page.waitForFunction(s=>document.querySelector('[data-room-readout]').textContent!==s,before);
+    await page.mouse.up();
+    await by('stage').press('i');
+    await by('ahead').tap();
+    await by('record').tap();
+    await by('use-views').tap();
+    assert.equal(await by('stops').locator('button').count(),2);
+    assert.equal(await by('frame').getAttribute('max'),'47');
+    assert.equal(await by('title').inputValue(),'Private doorway');
+    await by('undo').tap();
+    assert.equal(await by('frame').inputValue(),'127');
+    assert.equal(await by('stops').locator('button').count(),4);
+    assert.equal(store.captures.list(p).length,0);
+
+    await by('walls').locator('summary').tap();
+    await by('map').tap({position:{x:54,y:64}});
+    await by('map').tap({position:{x:85,y:55}});
+    assert.match(await by('wall-instruction').innerText(),/Wall 1/);
+    await by('wall-pop').tap();
+    for(const n of [-7,-4]){
+      await by('wall-east').fill('1.427');
+      await by('wall-north').fill(String(n));
+      await by('wall-point').tap();
+    }
+    await by('walls').locator('summary').tap();
+    await by('wall-hit').tap();
+    const hit=await by('frame').inputValue();
+    assert.ok(+hit>0&&+hit<96);
+    await by('explore').tap();
+    assert.match(await by('status').innerText(),/wall/);
+    assert.equal(await dialog.isVisible(),false);
+    await by('align').locator('summary').tap();
+    await by('key=unit').fill('2');
+    await by('key=unit').press('Tab');
+    assert.equal(await by('wall-hit').isVisible(),false);
+    await by('undo').tap();
+    assert.equal(await by('frame').inputValue(),hit);
+    await by('submit').tap();
+    await by('note').waitFor();
+    await by('wall-hit').waitFor();
+    const id=store.captures.list(p)[0].id;
+    const saved=store.captures.open(p,id);
+    assert.deepEqual(saved.plan.walls,[[1.427,-7,1.427,-4]]);
+    await by('frame').fill('127');
+    const note=by('note').locator('[name=note]');
+    await note.fill('Private detail');
+    await by('frame').fill('150');
+    await by('explore').tap();
+    assert.equal(await by('record').count(),0);
+    await page.waitForFunction(()=>document.querySelector('[data-room-readout]').textContent.includes('tilt'));
+    const initial=await by('room-readout').textContent();
+    await page.keyboard.down('w');
+    await page.waitForFunction(s=>document.querySelector('[data-room-readout]').textContent!==s,initial);
+    await page.keyboard.up('w');
+    await by('reset').tap();
+    await page.waitForFunction(s=>document.querySelector('[data-room-readout]').textContent===s,initial);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await by('frame').inputValue(),'150');
+    assert.equal(await note.inputValue(),'Private detail');
+    assert.equal(await by('anchor').innerText(),'Note on frame 127');
+    assert.equal(store.captures.open(p,id).digest,saved.digest);
+    const discussion=studioWorkReview(store,p,'splat.'+id);
+    assert.match(discussion.question,new RegExp('first contact at frame '+hit));
+    assert.doesNotMatch(discussion.question,/1\.427|Private detail|Private doorway/);
+    assert.deepEqual(discussion.crew,['blender-camera-and-shots-specialist','controls-designer','gameplay-designer','playability-specialist']);
+    await page.getByRole('link',{name:'Ask camera and gameplay'}).tap();
+    await page.getByText(/first contact at frame/).first().waitFor();
+    assert.deepEqual(errors,[]);
+  });
+
 test('WebGL draws an oriented ellipse, composites the nearer point last, and supports planning without WebGL',
   {skip:!chrome,timeout:30000},async t=>{
     const {origin,accessKey,base}=await host(t);
