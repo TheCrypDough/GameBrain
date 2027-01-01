@@ -68,6 +68,7 @@ const tasks={
   higgsfield:['content/higgsfield','take','video-prompt-specialist','Compare the opening and closing poses before approving a generation.'],
   genie:['content/project-genie','play','gameplay-designer','Import an exported playthrough. Choose the moment where the viewer should take over.'],
   tripo:['content/tripo','model','3d-modeler','Choose one prop. Check its scale and silhouette before putting it in play.'],
+  openingMotion:['titles','titlemove','motion-graphics-designer','Save a title, then try a reveal. Give the viewer time to read the complete title at phone size.'],
   opening:['titles','interface','menu-and-hud-specialist','Set a title with room to read. Try it at phone size, then choose a saved level, a film or an animated opening.'],
   titles:['content/details/titles','cut','editor','Time one caption. Check it at phone size and at the next cut.'],
   score:['content/score','score','score-composer','Place one cue against a moment of silence. Check what the timing changes.'],
@@ -134,7 +135,9 @@ export function makeGoalFinder(routes,positivePitch){
     if(has(/\b(?:lyria|google music|music (?:from|with|using) google)\b/u))return 'music';
     if(has(/\btripo\b/u))return 'tripo';
     if(has(/\b(?:captions?|subtitles?|srt|vtt)\b/u))return 'titles';
-    if(has(/\b(?:title (?:studio|screens?|cards?|menus?|animation|sequence)|(?:main|game|start) menus?|start screens?|opening (?:credits|titles?)|animated titles?|animate (?:a |my |the )?title)\b/u))return 'opening';
+    if(has(/\b(?:(?:main|game|start) menus?|start screens?|title (?:screens?|menus?))\b/u))return 'opening';
+    if(has(/\b(?:title (?:animation|sequence|reveal)s?|opening (?:credits|titles?)|animated titles?|animate (?:a |my |the )?titles?)\b/u))return 'openingMotion';
+    if(has(/\btitle (?:studio|cards?)\b/u))return 'opening';
     if(has(/\bicons?\b/u))return 'icons';
     if(book&&(film||game||has(/\badapt\b/u)))return 'adapt';
     if(has(/\b(?:return control|cutscenes?)\b/u))return 'resume';

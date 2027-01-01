@@ -68,6 +68,8 @@ test('a private title versions exact pixels and saved play, retries safely and l
   assert.ok([302,303,401].includes((await send(path,null,false)).status));
   assert.equal((await send(path+'?level='+level.id+'&level='+level.id)).status,400);
   assert.equal((await send(path+'?level='+level.id+'&movie='+uuid())).status,400);
+  const home='/studio/projects/'+p;
+  assert.ok((await (await send(home)).text()).includes(path+'?level='+level.id));
   const data={id:uuid(),parent:null,design:card};
   assert.equal((await post(data,Buffer.alloc(31))).status,400);
   assert.equal((await post({...data,design:{...card,image:uuid()}})).ok,false);
@@ -84,6 +86,14 @@ test('a private title versions exact pixels and saved play, retries safely and l
     title:'Night',help:'Jump',credit:'Stars & <script>throw 1</script>'}};
   assert.equal((await post(next)).status,201);
   const b=store.titles.open(p,next.id);
+  const activity=store.projectActivity(p);
+  assert.equal(activity.recent[0].path,'/titles/'+b.id);
+  assert.equal(activity.coach,'game_opening');
+  assert.equal(store.projectActivity(other).recent.length,0);
+  assert.equal(JSON.stringify(store.floor()).includes(privateTitle),false);
+  const resume=await (await send(home)).text();
+  assert.ok(resume.includes(path+'/'+b.id+'#motion=fade-4'));
+  assert.match(resume,/@menu-and-hud-specialist/);
   assert.equal(b.number,2);
   assert.equal(b.parent,a.id);
   assert.equal(store.titles.open(p,a.id).design.title,privateTitle);
@@ -342,6 +352,9 @@ test('scrubbing the reveal never changes the saved PNG. Render an MP4, edit it a
     await tm('download').waitFor({timeout:45000});
     const find=()=>store.titleMovies.find(p,saved.id,'iris',2);
     const clip=find();
+    const resume=store.projectActivity(p).recent[0];
+    assert.equal(resume.path,'/titles/'+saved.id+'#motion=iris-2');
+    assert.equal((await ctx.send(ctx.root)).status,200);
     const probe=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0','-show_entries',
       'stream=width,height,nb_frames,r_frame_rate','-of','json',join(dir,clip.id)]);
     assert.deepEqual(JSON.parse(probe.stdout).streams[0],{width:1280,height:720,nb_frames:'48',r_frame_rate:'24/1'});

@@ -135,6 +135,12 @@ export async function serveSplats([,p,id,op],tools) {
       scale:take.plan.scale,report:take.report,images,contacts},'camera-v'+take.version+'.json');
   }
   if(request.method!=='GET'||op&&op!=='edit')throw new StudioError('Choose a camera action.',405);
+  const frame=Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0)));
+  if(take){
+    const missing=captures.restore(p,id);
+    if(missing.length)return page(response,render({missing,project,work:'camera pass',
+      back:'/studio/projects/'+p,retry:base+'/'+id+(op?'/edit':'')+(frame?'?frame='+frame:'')}),409);
+  }
   const source=captures.source(p,take?.key??query.get('source')??'orrery',take?.stamp);
   const options=captures.choices(p);
   const starter=!id&&!query.has('source')&&query.has('photo')?store.library.photos.source(p,query.get('photo')):null;
@@ -149,6 +155,6 @@ export async function serveSplats([,p,id,op],tools) {
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
     versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
-    frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),
+    frame,
     games:take&&op!=='edit'?captures.games(p,take.id):[],canBuild:!!tools.webBuilds,notes}));
 }

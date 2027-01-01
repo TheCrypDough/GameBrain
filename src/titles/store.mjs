@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {missingPins} from '../library-restore.mjs';
 import {portableMediaLimit} from '../film-pack/portable-player.mjs';
 import {uuid,readDesign} from './model.mjs';
 
@@ -90,14 +91,8 @@ export function openingTitles(db,write,project,library,levels,art){
     if(!row)return [];
     const design=readDesign(JSON.parse(row.design));
     if(!design)return [];
-    const find=db.prepare(`SELECT v.id,v.asset_id AS asset,a.title,v.label
-      FROM library_version v JOIN library_asset a ON a.id=v.asset_id WHERE v.id=?
-      AND NOT EXISTS(SELECT 1 FROM project_library_version p WHERE p.project_id=? AND p.version_id=v.id)`);
-    return [['Title picture',row.picture],['Source picture',design.image],['Film',design.kind==='film'&&design.target]]
-      .flatMap(([role,key])=>{
-        const item=key&&find.get(key,p);
-        return item?[{role,...item}]:[];
-      });
+    return missingPins(db,p,[['Title picture',row.picture],['Source picture',design.image],
+      ['Film',design.kind==='film'&&design.target]]);
   }
   // Only the Studio build record links the playable bytes to the source.
   function games(p,id,label=null){

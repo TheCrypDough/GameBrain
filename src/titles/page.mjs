@@ -1,3 +1,4 @@
+import {pinRepair} from '../library-restore.mjs';
 import {moves,durations} from './motion.mjs';
 import {width,height,themes,alignments,genres,fields} from './model.mjs';
 
@@ -66,14 +67,7 @@ function delivery({saved,base,home,builds,project},e){
 }
 export function titleContent(view,e){
   const {home,base,saved,design:d,images,games,movies,titles,name,next}=view;
-  if(view.missing)return `<section class="ot-desk">
-    <a href="${base}#ot-shelf">← Saved openings</a>
-    <header><h1>Restore this opening</h1></header>
-    <p>Pin each version below to ${e(view.project.title)}. Return here and reload to open the original design.</p>
-    <div class="ot-list">${view.missing.map(m=>`<a target="_blank" rel="noopener"
-      href="/studio/library/assets/${e(m.asset)}#version-${e(m.id)}">
-      <span>${e(m.role)}</span>${e(m.title)} · ${e(m.label)} ↗</a>`).join('')}</div>
-    <a class="action" href="${base}/${view.id}">Reload opening</a></section>`;
+  if(view.missing)return pinRepair({...view,work:'opening',back:home,retry:base+'/'+view.id},e);
   const props={base,home,next,motion:view.motion,parent:saved?.id??null,design:d,picture:saved?.picture.id??null};
   const field=(key,label,hint='')=>`<label>${label}<input type="text" name="${key}" maxlength="${fields[key]}" dir="auto"
     ${key==='title'?'required':''} value="${e(d[key])}" placeholder="${hint}"></label>`;

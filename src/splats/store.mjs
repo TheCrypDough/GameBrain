@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
+import { missingPins } from '../library-restore.mjs';
 import { fileLimit } from './input.mjs';
 import { aligned } from './align.mjs';
 import { cameraMatch } from './scan-kit.mjs';
@@ -130,5 +131,9 @@ export function captures(db,write,project) {
       WHERE r.project_id=? AND b.build ->> '$.scanGame.walk'=? AND (? IS NULL OR r.label=?)
       ORDER BY r.rowid DESC LIMIT 6`).all(p,walk,label,label);
   }
-  return {choices,source,list,open,save,notes,review,games};
+  function restore(p,id){
+    const {key}=open(p,id);
+    return key==='orrery'?[]:missingPins(db,p,[['Original capture',key]]);
+  }
+  return {choices,source,list,open,restore,save,notes,review,games};
 }

@@ -182,9 +182,14 @@ test('the camera review follows the exact frame, pass and pin. Revising gets a c
     s.review(p,saved.id,note);
     s.review(p,saved.id,note);
     assert.equal(s.notes(p,saved.id).length,1);
+    assert.equal(store.projectActivity(p).recent[0].path,'/splats/'+saved.id);
+    assert.equal(store.projectActivity(p).coach,undefined);
+    assert.deepEqual(store.projectActivity(q).recent,[]);
+    assert.doesNotMatch(JSON.stringify(store.floor()),/hidden face|secret clock/);
     assert.throws(()=>s.review(p,saved.id,{...note,id:randomUUID()}),/changed/);
     s.review(p,saved.id,{...note,id:randomUUID(),previous:note.id,note:'Clear',frame:'287',decision:'approve',checked:'yes'});
     assert.equal(s.notes(p,saved.id)[0].decision,'approve');
+    assert.equal(store.projectActivity(p).coach,'approved_pass');
     const review=studioWorkReview(store,p,'splat.'+saved.id);
     assert.equal(review.crew.length,4);
     assert.doesNotMatch(JSON.stringify(review),/hidden face|secret clock/);
@@ -295,7 +300,11 @@ test(extension+' · only a verified private pin opens, writes or exports. Missin
   for(const s of [check.note,key,'Private title','original-private-name','Example\n',fields.id,p,plan.name])
     assert.ok(!JSON.stringify(report).includes(s));
   store.library.unpin(p,key);
-  assert.equal((await send(walk,undefined,cookie)).status,409);
+  const repair=await send(walk+'?frame=16',undefined,cookie);
+  assert.equal(repair.status,409);
+  const missing=await repair.text();
+  assert.ok(missing.includes('#version-'+key));
+  assert.ok(missing.includes(walk+'?frame=16'));
   store.library.pin(p,pin.asset_id,key);
   await writeFile(file,bytes.fill(12,bytes.length-8));
   const approve={...check,previous:check.id,id:randomUUID(),decision:'approve',checked:'yes'};

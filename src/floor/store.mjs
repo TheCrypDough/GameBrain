@@ -1,3 +1,4 @@
+import { recipe } from '../titles/motion.mjs';
 import { flags } from '../responsibilities/activity.mjs';
 import { createHash } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
@@ -50,6 +51,10 @@ const desks = {
   screenplay_revision:['Screenplay','/manuscript/screenplays?script=','created'],
   story_outline:['Outline','/manuscript/outlines?plan=','created'],
   writing_reference:['Continuity','/manuscript/continuity?ref=','created'],
+  opening_title:['Title Studio','/titles/','created_at','d.number'],
+  splat_walk:['Splat camera','/splats/','created'],
+  cover_trial:['Compare covers','/content/covers/','created'],
+  cover_feedback:['Cover feedback','/content/covers/','created','d.version','/feedback/','cover_trial','trial'],
   landscape_take:['Landscape','/landscape/'],
   location_scout:['Location scout','/scout/','created'],
   beat_take:['Story lab', '/story-lab/', 'created'],
@@ -81,6 +86,9 @@ const recentDesks = [
       ${key?'d.'+key:'NULL'} AS owner,NULL AS scene FROM ${table} d
       ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
       WHERE ${parent?'p':'d'}.${books.has(table)?'project':'project_id'}=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`),
+  `SELECT * FROM (SELECT 'title_movie',o.id,o.number,v.created_at,m.move,m.seconds
+    FROM opening_title o JOIN title_movie m ON m.title_id=o.id JOIN library_version v ON v.id=m.version_id
+    WHERE o.project_id=$project ORDER BY v.created_at DESC,m.rowid DESC LIMIT 1)`,
   `SELECT * FROM (SELECT 'performance_rehearsal',d.id,d.number,d.created_at,s.take,d.scene
     FROM performance_rehearsal d JOIN performance_scene s ON s.id=d.scene
     JOIN figure_take t ON t.id=s.take WHERE t.project_id=$project
@@ -92,12 +100,17 @@ const recentDesks = [
 
 function recentWork(statement,project){
   return statement.all({$project:project}).map(({desk,version,id,saved,owner,scene})=>{
+    if(desk==='title_movie'){
+      const plan=recipe(owner,scene);
+      return {desk,label:'Title motion · Opening '+version,saved,path:'/titles/'+encodeURIComponent(id)+
+        (plan?'#motion='+plan.move+'-'+plan.seconds:'')};
+    }
     if(desk==='performance_rehearsal')return {desk,label:'Playable rehearsal · v'+version,saved,
       path:'/actors/'+encodeURIComponent(owner)+'/stage/'+encodeURIComponent(scene)+'/inside?rehearsal='+encodeURIComponent(id)};
     if(desk==='production_plan')return {desk,label:'Production plan · v'+version,saved,
       path:'/production/'+encodeURIComponent(owner)+'/'+encodeURIComponent(id)};
     const [label,base,,,sub]=desks[desk];
-    const suffix=desk==='quest_party'?'Step ':desk==='performance_scene'?'Scene ':desk==='figure_shot'?'Shot ':'v';
+    const suffix=desk==='opening_title'?'Opening ':desk==='quest_party'?'Step ':desk==='performance_scene'?'Scene ':desk==='figure_shot'?'Shot ':'v';
     return {desk,label:label+(version==null?'':' · '+suffix+version),
       path:base+(sub?encodeURIComponent(owner)+sub:'')+encodeURIComponent(id)+(desk==='writing_reference'?'#reference':''),saved};
   });
@@ -108,6 +121,18 @@ const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=?
 export function projectActivity(db,id){
   const recent=recentWork(db.prepare(recentDesks),id);
   let coach;
+  if(recent[0]?.desk==='opening_title'){
+    const row=db.prepare(`SELECT design->>'$.kind' AS kind FROM opening_title
+      WHERE project_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1`).get(id);
+    if(row.kind==='game')coach='game_opening';
+    if(row.kind==='film')coach='film_opening';
+  }
+  if(recent[0]?.desk==='splat_walk'){
+    const row=db.prepare(`SELECT decision FROM splat_review WHERE walk=(
+      SELECT id FROM splat_walk WHERE project_id=? ORDER BY created DESC,rowid DESC LIMIT 1
+    ) ORDER BY rowid DESC LIMIT 1`).get(id);
+    if(row?.decision==='approve')coach='approved_pass';
+  }
   if(recent[0]?.desk==='performance_rehearsal'){
     const row=db.prepare(`SELECT d.content->>'$.incomplete' AS incomplete, json_type(d.content,'$.settings.talk') AS talk
       FROM performance_rehearsal d JOIN performance_scene s ON s.id=d.scene
