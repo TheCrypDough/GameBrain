@@ -480,6 +480,10 @@
 .ms-crew [data-crew-kept] { white-space:pre-wrap }
 .ms-crew [data-crew-paths] div { border-top:1px solid var(--rule); padding-top:.75rem }
 .ms-crew [data-crew-paths] p { color:var(--ink); margin-bottom:.65rem }
+.ms-crew [data-reaction] { margin:0 0 .85rem }
+.ms-crew [data-reaction] summary { min-height:44px; padding:.65rem 0; color:var(--ink); cursor:pointer }
+.ms-crew [data-reaction] textarea { min-width:0; width:100% }
+.ms-crew [data-reaction] button { min-height:44px }
 .ms-crew [data-crew-paths] strong { display:block; font-size:1.05rem; line-height:1.35 }
 .ms-crew [data-crew-destinations] { font-size:.95rem; color:var(--source) }
 .ms-crew [data-crew-turns] summary small { overflow-wrap:anywhere }

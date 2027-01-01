@@ -130,12 +130,91 @@ function editReading(form,el,outcomes,sync){
   };
   el('file').onclick=()=>download(draft(),note);
   const keyFor=data=>data.id+'/'+data.reviewed;
+  // Only keep the creator's edits between readings. An empty edit follows
+  // the selected action, even if the designer's button changes later.
+  const reactions=new Map();
+  const heard=data=>reactions.get(keyFor(data));
+  function reaction(part,data,path,letter,action){
+    const key=path+'Reply',original=data.proposal.fields[key];
+    const heading=document.createElement('small'),line=document.createElement('p');
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    const label=document.createElement('label'),input=document.createElement('textarea');
+    const actions=document.createElement('span'),before=document.createElement('p');
+    before.textContent='Crew reaction · '+original;
+    summary.textContent='Edit reaction '+letter;
+    details.dataset.reaction=path;
+    label.textContent='Reaction after '+letter;
+    input.rows=3;
+    input.autocomplete='off';
+    input.maxLength=form.elements.namedItem(key).maxLength;
+    input.placeholder='Repeat the action';
+    const previous=heard(data)?.[key];
+    if(previous&&!previous.text.trim())previous.action=action;
+    input.value=previous?.text??original;
+    label.append(input);
+    actions.className='ms-line';
+    const option=(title,value)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='quiet';
+      button.textContent=title;
+      button.onclick=()=>{
+        input.value=value;
+        change();
+        input.focus({preventScroll:true});
+      };
+      actions.append(button);
+      return button;
+    };
+    const actionButton=option('Use action '+letter,'');
+    const restore=option('Restore crew reaction',original);
+    function reflect(){
+      const words=input.value.trim();
+      heading.textContent=!words?'Now · Action '+letter:words===original?'Now · Crew reaction':'Now · Your edit';
+      line.textContent=words||action;
+      actionButton.disabled=!words;
+      before.hidden=restore.disabled=words===original;
+    }
+    function change(){
+      const copy=heard(data)??{};
+      if(input.value.trim()===original)delete copy[key];
+      else copy[key]={text:input.value,action:input.value.trim()?'':action};
+      if(Object.keys(copy).length)reactions.set(keyFor(data),copy);
+      else reactions.delete(keyFor(data));
+      reflect();
+    }
+    input.oninput=change;
+    reflect();
+    details.append(summary,before,label,actions);
+    part.append(heading,line,details);
+  }
   return {
+    reaction,
+    applyReactions(data,lines){
+      for(const path of ['left','right']){
+        const key=path+'Reply',edit=heard(data)?.[key];
+        if(edit)lines[key]=edit.text.trim()||lines[path];
+      }
+    },
+    unfilledReactions:()=>[...reactions.values()].some(copy=>Object.entries(copy).some(([key,{text,action}])=>
+      form.elements.namedItem(key).value.trim()!==(text.trim()||action))),
     // Local words must stay recoverable even when the crew's permission or
     // evidence has changed. No replay, fill or fresh request from this list.
     recover(data){
       const list=el('copies');
       list.replaceChildren();
+      for(const [key,copy] of reactions){
+        if(data?.proposal&&key===keyFor(data))continue;
+        const words=['leftReply','rightReply'].flatMap((name,i)=>copy[name]?
+          ['AB'[i]+' · '+(copy[name].text.trim()||'Repeat action '+'AB'[i])]:[]);
+        if(!words.length)continue;
+        const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');
+        summary.textContent='Your earlier reaction · '+words[0].slice(0,52);
+        body.className='prose';
+        body.textContent=words.join('\n');
+        details.append(summary,body);
+        list.append(details);
+      }
       for(const [key,{words,film,setting}] of copies){
         if(data?.proposal&&key===keyFor(data))continue;
         const details=document.createElement('details'),summary=document.createElement('summary');
