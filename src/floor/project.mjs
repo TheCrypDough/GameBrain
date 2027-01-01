@@ -1,6 +1,7 @@
 import {projectCoach,coachForm} from './coach.mjs';
 import {privateName,productionHome} from './pieces.mjs';
 import { cutaway } from './art.mjs';
+import {projectPicture} from './art-page.mjs';
 
 const start={
   film:['Block a film scene','Cast two performers, choose a set and cut between cameras.','Film stage','/film-stage'],
@@ -53,6 +54,7 @@ export function projectEntrance(data,e){
   const {project,media,path,idea,productionOrigin,conversation,activity={},dispatch=true,
     play,watch,listing,release,creator,history,restore}=data;
   const pieces=productionHome(data,e);
+  const picture=projectPicture(path,data.homeArt,e);
   const heading=data.workingTitle?.value||project.title.replace(/^(Untitled (?:idea|project)) · [a-f0-9]{8}$/u,'$1');
   const [title,explanation,action,href]=next({...data,activity});
   const recent=activity.recent?.[0];
@@ -77,10 +79,11 @@ export function projectEntrance(data,e){
     <div class="pj-bread"><a href="/studio">← Studio</a><a href="${home}">Studio floor</a>
       ${productionOrigin?link('/studio/projects/'+productionOrigin.owner+'#pieces','Production home'):''}
       ${dispatch?'':'<span>Mission dispatch held</span>'}</div>
-    <div class="pj-lead">
+    <div class="pj-lead${picture?' pj-illustrated':''}">
       <div class="pj-head"><p>${e(pieces.heading)} · ${e(project.creator)}</p><h1 id="pj-name">${e(heading)}</h1>
-        ${privateName(data,e)}</div>
-      <div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>
+        <div class="pj-personal">${privateName(data,e)}
+          ${data.homeArt&&!picture?link('/project-art',data.homeArt.version?'Change project art':'Set project art'):''}</div></div>
+      ${picture||`<div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>`}
       <div class="pj-action">
         <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}</p>
         <div class="pj-row"><a class="action" href="${e(url(href))}">${e(action)} <span aria-hidden="true">→</span></a>

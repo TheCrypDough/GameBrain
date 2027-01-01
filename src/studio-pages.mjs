@@ -173,6 +173,7 @@ import { momentPath } from './scene-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { projectEntrance } from './floor/project.mjs';
+import {artSettings} from './floor/art-page.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats, councilScoreLine, councilScorePairs } from './review-council.mjs';
@@ -1418,6 +1419,9 @@ export function lookPage(view){
   return layout('Look Studio',lookContent(view,e),'studio');
 }
 
+export function homeArtPage(view){
+  return layout('Project art',artSettings(view,e),'studio');
+}
 export function coverTrialsPage(view){
   return layout('Compare covers',coverTrialContent(view,e),'studio');
 }
@@ -5173,7 +5177,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers,
-    hasFilmScreeningDraft, activity, dispatch, play, watch } = {}) {
+    hasFilmScreeningDraft, homeArt, activity, dispatch, play, watch } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -5191,7 +5195,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
   const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
     ${projectEntrance({ project, media:mediaTypes[project.media], path, idea, productionOrigin, productionPlan, workingTitle, conversation,
-      workingRevision, pinned, activity, dispatch, play, watch, listing, restore:lastRestoreId,
+      workingRevision, pinned, homeArt, activity, dispatch, play, watch, listing, restore:lastRestoreId,
       creator:'/studio'+creatorPath(creatorProfileId), history:revisions.some(item=>item.published),
       release:listing&&releasePath(listing.release_id) },e)}
     ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,

@@ -133,6 +133,95 @@ async function viewer(t,ctx,path=ctx.path){
   return {ui,el,errors};
 }
 
+test('private art follows an exact pin, rejects a stale phone and stays off public pages',async t=>{
+  const {s,p,other,root,send,files,dir}=await host(t,'game',[second,png]);
+  const [one,two]=files,path=root+'/project-art',url=path+'/image/'+one.id;
+  const submit={prior:'',version:one.id,action:'set',position:0};
+  assert.equal((await send(url,null,false)).status,303);
+  assert.equal((await send(path,submit,false)).status,401);
+  assert.equal((await send(path,submit,true,'https://example.org')).status,403);
+  assert.equal((await send(url.replace(p,other))).status,404);
+  assert.equal((await send(path,{...submit,position:'10.0'})).status,400);
+  assert.equal((await send(path+'?page=1&page=2')).status,400);
+  assert.equal((await send(path,submit)).headers.get('location'),root);
+  const current=s.homeArt.current(p),image=path+'/current/'+current.token;
+  assert.equal(current.version,one.id);
+  assert.equal(current.position,0);
+  assert.ok((await (await send(root)).text()).includes(image));
+  assert.equal((await send(image,null,false)).status,303);
+  assert.equal((await send(image.replace(p,other))).status,404);
+  const pic=await send(image);
+  assert.equal(pic.headers.get('cache-control'),'no-store');
+  assert.deepEqual(Buffer.from(await pic.arrayBuffer()),second);
+  for(const publicPath of ['/','/community','/studio/floor']){
+    const body=await (await send(publicPath)).text();
+    assert.ok(!body.includes(current.token)&&!body.includes(one.id));
+  }
+  assert.equal((await send(path,{...submit,version:two.id})).status,409);
+  assert.equal(s.coverTrials.list(p).length,0);
+  assert.equal(s.artDirection.pinnedImage(p,one.id).decision,null);
+  s.library.unpin(p,one.id);
+  s.library.pin(p,one.assetId,one.id);
+  assert.equal(s.homeArt.current(p).version,null);
+  assert.equal((await send(image)).status,404);
+  assert.equal((await send(path,{...submit,prior:current.token})).status,409);
+  await writeFile(join(dir,one.id),png);
+  assert.ok((await send(path,{...submit,prior:s.homeArt.current(p).token})).status>=400);
+  assert.equal(s.homeArt.current(p).version,null);
+});
+
+test('a phone can crop a still on the second page, return home and restore the room',{skip:!browser},async t=>{
+  const ctx=await host(t,'content',Array(7).fill(second));
+  const {ui,errors}=await viewer(t,ctx,ctx.root);
+  const art=ctx.origin+ctx.root+'/project-art';
+  await ui.setViewportSize({width:320,height:780});
+  await ui.getByText('Set project art',{exact:true}).tap();
+  await ui.waitForURL(art);
+  await ui.getByRole('link',{name:'Next',exact:true}).tap();
+  await ui.waitForURL('**/*page=2*');
+  await ui.locator('.ha-grid a').tap();
+  await ui.waitForURL('**/*#ha-preview');
+  await ui.locator('#ha-align').press('End');
+  assert.equal(await ui.locator('.pj-still').getAttribute('data-align'),'10');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await ui.locator('[value=set]').tap();
+  await ui.waitForURL(ctx.origin+ctx.root);
+  assert.equal(ctx.s.homeArt.current(ctx.p).version,ctx.files[0].id);
+  assert.equal(await ui.locator('.pj-still').evaluate(el=>getComputedStyle(el).objectPosition),'100% 100%');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await ui.locator('.pj-picture').tap();
+  await ui.waitForURL(art);
+  await ui.locator('[value=room]').tap();
+  await ui.waitForURL(ctx.origin+ctx.root);
+  await ui.locator('.pj-art svg').waitFor({state:'attached'});
+  assert.equal(ctx.s.homeArt.current(ctx.p).version,null);
+  assert.deepEqual(errors,[]);
+});
+
+test('an offline 261 upgrade and relocated restore preserve project art and the original Library bytes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-home-art-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const source=join(dir,'source'),db=join(source,'studio.sqlite'),archive=join(dir,'archive'),copy=join(dir,'restored');
+  await mkdir(join(source,'library'),{recursive:true});
+  const s=openStudio(db),p=project(s,'film'),file=pin(s,p,'Light',second);
+  s.close();
+  await writeFile(join(source,'library',file.id),second);
+  const old=new DatabaseSync(db);
+  old.exec('DROP TRIGGER remove_home_art; DROP TABLE project_home_art; PRAGMA user_version=261');old.close();
+  const fresh=openStudio(db);
+  try{fresh.homeArt.choose(p,'',file.id,3)}finally{fresh.close()}
+  assert.equal((await backupStudio(source,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,copy);
+  const restored=openStudio(join(copy,'studio.sqlite'));
+  try{
+    const art=restored.homeArt.current(p);
+    assert.equal(art.version,file.id);
+    assert.equal(art.position,3);
+    assert.deepEqual(await createLibraryFiles({storageDirectory:join(copy,'library')}).readImage(
+      restored.homeArt.picture(p,art.version)),second);
+  }finally{restored.close()}
+});
+
 test('review routes require a session and every exact movie or game image, even after first save',async t=>{
   const {p,other,path,s,files,dir,send,root}=await host(t);
   const data=plan(files[0]),body={data:JSON.stringify(data)};

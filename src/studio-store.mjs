@@ -410,11 +410,12 @@ import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
 import {framingSchema} from './bloodshot/take-store.mjs';
+import {homeArtSchema,projectArt} from './floor/art-store.mjs';
 import {detailSchema,detailWindowSchema} from './bloodshot/detail-store.mjs';
 import {knowledgeSchema} from './manuscript/knowledge-store.mjs';
 import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
-export const studioSchemaVersion = 261;
+export const studioSchemaVersion = 262;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -723,6 +724,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 258) db.exec(detailSchema);
       if (version <= 259) db.exec(detailWindowSchema);
       if (version <= 260) db.exec(framingSchema);
+      if (version <= 261) db.exec(homeArtSchema);
     });
   } catch (error) {
     db.close();
@@ -1593,6 +1595,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     castRehearsals:castRehearsals(db,write,{workflows,outputs,visits,stage:scenes}),
     workflowOutputs:outputs,
     visits,
+    homeArt:projectArt(db,write,artDirection),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),
