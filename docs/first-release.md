@@ -5525,6 +5525,17 @@ In Studio choose **Try a playable film**. You can also open *The Second Bell* af
 
 A local OpenBot handoff supplied the wardrobe suggestions and test. The Technical Art Lead assigned the Fashion and Costume Designer, the Cloth and Deformation Specialist and the Animator. The implementation and measurements are separate from their text proposals. [Cloth, sound and timing tests](../test/cue-rehearsal.test.mjs) · [Film to play checks](../test/playable-cut.test.mjs) · [Studio and offline checks](../test/live-canvas.test.mjs)
 
+#### Combine replies
+
+A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence before the first step. You can hand both ideas to the next specialist without sending their whole discussion.
+
+1. Ask two or more people one question on Live Canvas. When two specialist answers to that question are visible in recent chat, use **Combine replies** on the latest one. Finish any draft or marked note first.
+2. Pick a sentence from each of two or three people. **Hide names while choosing** lets you read without the role labels. Select another line from the same person to switch, or clear that person's check to leave them out.
+3. Choose a next step such as **Make it playable** or **Shape a scene**. Drafting brings an editable question to Canvas. Expand **Review selected lines** to check the text and authors. Use **Change team** for different readers. Each gets the same passages and can reply independently.
+4. Review the models and send when ready. A mission needs approval. Scoped YOLO starts replies on send. Studio keeps the links to the exact original replies in chat. The request includes the selected lines, role names, your new direction and project type. The earlier question, unchosen sentences, current preview and private material stay out. **Clear** detaches the quotes and recipients while keeping your words.
+
+[Selection, routing and privacy checks](../test/selected-replies.test.mjs)
+
 #### Check advice
 
 Use **Check advice** on a specialist's shared Canvas answer. Select the numbered passage containing the recommendation and the one describing its test. The first two passages are preselected. You can choose the same passage for both if needed. The reviewer gets up to the first 1,600 characters of the reply, the original question and that answer's saved version evidence. Keep your current preview and unsent message open.

@@ -1964,6 +1964,11 @@ export function comparisonIndex(project, revisions, history, experiment) {
     </section></div>`, 'studio');
 }
 
+function chosenReplies(base, {missionId,quotes}) {
+  return quotes.map(({author,postId,line})=>`<p class="prose"><a href="${base}/missions/${e(missionId)}#task-${e(postId)}"
+    target="_blank" rel="noopener">${e(author)} ↗</a> · ${e(line)}</p>`).join('');
+}
+
 export function questionContext(base, post) {
   if(post.studio_work?.startsWith('opinion.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
@@ -2058,7 +2063,9 @@ function discussionContext(base, post) {
   }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
-  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId, revisionReview } = JSON.parse(post.question_source);
+  const { selection, author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId, revisionReview } = JSON.parse(post.question_source);
+  if (selection) return `<details class="lc-excerpts"><summary>Selected from ${selection.quotes.length} replies</summary>
+    ${chosenReplies(base,selection)}</details>`;
   if (revisionReview?.resultId) return `<a class="lc-reference" href="${base}/canvas?try=${e(revisionReview.testId)}&amp;result=${e(revisionReview.resultId)}" target="_blank" rel="noopener">${e(canvasReference.label)} · Saved test result ↗</a>`;
   if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;
   if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#${canvasReference.source === 'First report' ? 'first' : 'repeat'}-review">${e(canvasReference.label)} · ${e(canvasReference.source)}</a>`;
@@ -10837,7 +10844,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}
         ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
-        <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
+        ${mission.canvasQuestion.source.selection ? chosenReplies(projectPath(project.id),mission.canvasQuestion.source.selection) :
+          `<p class="prose">${e(mission.canvasQuestion.source.body)}</p>`}
         ${mission.canvasQuestion.advice ? `<p><strong>Recommendation</strong> · ${e(mission.canvasQuestion.advice.recommendation)}</p>
           <p><strong>Proposed test</strong> · ${e(mission.canvasQuestion.advice.test)}</p>` : ''}
         ${playtestEvidence(mission.canvasQuestion.source.playtest)}

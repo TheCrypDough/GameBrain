@@ -424,3 +424,40 @@ details.lc-crew { padding-block: 0 4px; }
   .lc-guide [data-entries] { max-block-size: 9rem; }
   .lc-guide [data-prepare] { inline-size: 100%; }
 }
+
+.lc:not(.lc-chat-enabled) [data-combine],
+.lc:has([data-compose] :is([name=studioWork],[name=cameraMove],[name=recordingEdit],[name=referenceSet])) [data-combine] { display: none; }
+.lc-combine {
+  width: min(624px, calc(100% - 20px)); max-height: calc(100dvh - 20px); padding: 0;
+  background: var(--panel); border: 1px solid #67695d; color: var(--ink); font-size: .94rem;
+}
+.lc-combine[open] { display: flex; flex-direction: column; }
+.lc-combine::backdrop { background: rgb(0 0 0 / .7); }
+.lc-combine header, .lc-combine footer, .lc-combine-scroll { padding: 12px 18px; }
+.lc-combine header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 6px; }
+.lc-combine header button { color: var(--mint); cursor: pointer; border: 0; background: transparent; min-height: 44px; }
+.lc-combine-scroll { overflow-y: auto; min-height: 155px; overscroll-behavior: contain; border-block: 1px solid #525750; }
+.lc-combine-scroll summary, .lc-combine legend { color: var(--mint); font-weight: 650; }
+.lc-combine fieldset { border: none; padding: 0; margin: 14px 0 8px; min-width: 0; }
+.lc-combine-scroll label {
+  display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px; margin-top: 3px; white-space: pre-wrap;
+  cursor: pointer; min-height: 44px; font-weight: 400; border-left: 3px solid transparent;
+}
+.lc-combine-scroll label:has(:disabled) { cursor: default; color: var(--muted); }
+.lc-combine-scroll label:has(:checked), .lc-combine fieldset label:has(:enabled):hover { background: #203933; border-color: var(--mint); }
+.lc-combine input { flex: none; width: 18px; min-height: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--mint); }
+.lc-combine :is(p,legend) { margin: 5px 0; }
+.lc-combine footer { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; font-size: .85rem; }
+.lc-combine footer :is(label,[data-direction],small) { grid-column: 1/-1; min-width: 0; }
+.lc-combine footer select { width: 100%; min-height: 44px; font-size: 1rem; }
+.lc-combine footer .action { min-height: 44px; font-size: .88rem; }
+.lc-combine footer small { font-size: .8rem; color: var(--muted); }
+.lc-combine footer [data-count-lines] { line-height: 1.32; }
+[data-picked-lines] p { white-space: pre-wrap; }
+@media (max-width: 500px) {
+  .lc-combine header, .lc-combine footer, .lc-combine-scroll { padding-inline: 12px; }
+  .lc-combine footer { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 570px) {
+  .lc-combine[open], .lc-combine-scroll { display: block; overflow-y: auto; }
+}

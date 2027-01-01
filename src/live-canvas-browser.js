@@ -1,5 +1,6 @@
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
+import { combineReplies } from './selected-replies-browser.mjs';
 
 const root = document.querySelector('.lc');
 const find = selector => root.querySelector(selector);
@@ -389,6 +390,24 @@ function teamComposer(picker) {
   let offered;
   const saved = find('[data-saved-check]');
   const resume = find('[data-resume-check]');
+  const picked = find('[data-picked-lines]');
+  const showCombination = combineReplies(root, {
+    limit: Number(picker.dataset.length),
+    prepare(mix, id, question, close) {
+      if (text.value || text.disabled || text.readOnly || !targets.hidden || compose.getAttribute('aria-busy') === 'true')
+        return 'Finish or clear the current question and recipients first. Nothing changed.';
+      if (compose.elements.positionMs?.value) return 'Clear the marked time before combining earlier replies.';
+      const member = members.find(input => input.dataset.member === id);
+      if (!member || previous && !previous.chat) return 'Check team permissions and reopen Canvas.';
+      if (question.length > Math.min(Number(picker.dataset.length),originalLength)) return 'Shorten your direction on Canvas.';
+      close();
+      commit([member], false, {mix, author: 'selected replies'});
+      text.value = question;
+      text.dispatchEvent(new Event('input', {bubbles:true}));
+      notice(result, 'Review the lines and edit your question. Change team lets you pick other readers.');
+      text.focus();
+    }
+  });
 
   const arrange = picker.querySelector('[data-arrange]');
   const order = picker.querySelector('.lc-order');
@@ -519,7 +538,15 @@ function teamComposer(picker) {
     setTriggers();
     const observing = Boolean(reply?.checkInTask);
     const active = observing || roles.length > 0;
-    if (resume) resume.hidden = reply?.checkInTask === saved.dataset.savedCheck;
+    if (resume) resume.hidden = Boolean(reply?.mix) || reply?.checkInTask === saved.dataset.savedCheck;
+    if (mark) mark.hidden = Boolean(reply?.mix);
+    const caption = compose.querySelector('[for="lc-text"]');
+    caption.dataset.base ??= caption.textContent;
+    caption.textContent = reply?.mix ? 'Direction for the selected replies' : caption.dataset.base;
+    picked.hidden = !reply?.mix;
+    if (!reply?.mix) picked.open = false;
+    picked.querySelector('summary').textContent = reply?.mix ? 'Review ' + reply.mix.quotes.length + ' selected lines' : '';
+    picked.querySelector('p').textContent = reply?.mix?.quotes.map(({author,line})=>author+' · '+line).join('\n\n') ?? '';
     targets.hidden = !active;
     models.render([...(handoff ? [handoff.id] : []), ...roles.map(input => input.dataset.member),
       ...(plan ? ['main-studio-agent'] : [])]);
@@ -563,11 +590,11 @@ function teamComposer(picker) {
   }
   function count() {
     const n = checked().length;
-    if (n < 2) compare.checked = false;
-    compare.disabled = n < 2 || Boolean(chain && !order.hidden);
+    if (reply?.mix || n < 2) compare.checked = false;
+    compare.disabled = Boolean(reply?.mix) || n < 2 || Boolean(chain && !order.hidden);
     const limit = Number(picker.dataset.limit) - Number(compare.checked);
-    apply.disabled = n > limit;
-    arrange.hidden = !canArrange(checked());
+    apply.disabled = n > limit || Boolean(reply?.mix && !n);
+    arrange.hidden = Boolean(reply?.mix) || !canArrange(checked());
     if (chain) {
       arrange.textContent = 'Use saved connections →';
       compare.parentElement.hidden = !order.hidden || !offered.compare;
@@ -618,7 +645,8 @@ function teamComposer(picker) {
     // Reusing the people never pins a previous scene's cues to a new version.
     filmCue.value = crew ? '' : handoff?.filmCue ?? '';
     playCue.value = crew ? '' : handoff?.playCue ?? '';
-    compare.parentElement.hidden = !offered.compare;
+    picker.querySelector('[data-suggest-crew]').hidden = Boolean(reply?.mix);
+    compare.parentElement.hidden = Boolean(reply?.mix) || !offered.compare;
     compare.checked = !crew && offered.compare && plan;
     search.value = crew && sequence.length === 1 ? name(sequence[0]) : '';
     filter();
@@ -665,6 +693,20 @@ function teamComposer(picker) {
   });
   find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
   posts.addEventListener('click', event => {
+    const combine = event.target.closest('[data-combine]');
+    if (combine) {
+      if (compose.getAttribute('aria-busy') === 'true') return;
+      if (!targets.hidden || text.value || compose.elements.positionMs?.value) {
+        notice(result, 'Finish or clear the current draft, recipients and marked time before combining replies.');
+        text.focus();
+        return;
+      }
+      return showCombination(JSON.parse(combine.dataset.combine));
+    }
+    if (reply?.mix && event.target.closest('[data-reuse-crew],[data-observe],[data-recommendation],[data-reply]')) {
+      notice(result, 'Finish your combined question or clear the selected lines first.');
+      return;
+    }
     const buttonForCrew = event.target.closest('[data-recommendation]');
     if (buttonForCrew && compose.getAttribute('aria-busy') !== 'true') {
       return openPicker(JSON.parse(buttonForCrew.dataset.recommendation), buttonForCrew.closest('[data-source-id]').dataset);
@@ -723,7 +765,10 @@ function teamComposer(picker) {
         fields.set('playCue',play.value.trim());
       }
       for (const input of selected) fields.set('role-' + input.dataset.member, 'yes');
-      if (reply) fields.set('replyTo', reply.id);
+      if (reply?.mix) {
+        for (const name of ['revisionId','source','clipId','positionMs']) fields.delete(name);
+        fields.set('selectedLines', JSON.stringify(reply.mix.keys));
+      } else if (reply) fields.set('replyTo', reply.id);
       if (plan) fields.set('teamPlan', 'yes');
     }
   };

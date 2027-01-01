@@ -487,7 +487,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'field-guide.mjs', 'field-guide-browser.mjs',
+  'field-guide.mjs', 'field-guide-browser.mjs', 'selected-replies-browser.mjs',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
@@ -3755,6 +3755,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            if (fields.selectedLines !== undefined && (fields.askTeam !== 'yes' ||
+                Object.keys(fields).some(key=>!key.startsWith('role-')&&!key.startsWith('model-')&&
+                  !['id','brief','scopeId','askTeam','selectedLines'].includes(key)))) {
+              throw new StudioError('Ask a separate team question using only the selected replies.');
+            }
             let camera,reviewDraft;
             const { referenceSet, recordingEdit, studioWork }=fields;
             if(studioWork!==undefined){
@@ -3840,6 +3845,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 throw new StudioError('Choose a team question or a new brief.');
               }
               const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet, recordingEdit, studioWork, reviewDraft,
+                selectedLines: fields.selectedLines,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {

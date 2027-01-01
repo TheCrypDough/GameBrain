@@ -63,7 +63,7 @@ import { matchBrief, suggestCrew } from './crew-suggestions.mjs';
 import { continuityDirection } from './story-direction.mjs';
 import { inputDirection } from './control-direction.mjs';
 import { inputLesson } from './control-feedback.mjs';
-import { checkProposalVoice, checkTransfer, creatorHandoff, handoffFocus, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
+import { checkProposalVoice, checkTransfer, combineDirection, creatorHandoff, handoffFocus, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
@@ -312,7 +312,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const practice = work?.creatorHandoff?.practice;
     const cut=cutLead(work);
     const encounter=encounterLead(work);
-    const creator = work?.continuity ? continuityDirection(work)
+    const creator = canvasSource?.selection ? combineDirection(role)
+      : work?.continuity ? continuityDirection(work)
       : practice?.kind === 'control' ? inputDirection(work)
       : work?.scoreBrief ? composeScore(work.scoreBrief)
       : work?.effectBrief ? designEffects(work.effectBrief)
