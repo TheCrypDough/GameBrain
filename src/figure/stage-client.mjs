@@ -347,6 +347,7 @@ function availability(){
   el('cut-check').hidden=plan.shots.length<2;
   button('cut-check',!draw||incomplete()||!!cameras.display());
   button('choice',!draw||incomplete()||!!cameras.display());
+  button('play-floor',el('choice').disabled);
   if(el('capture')){
     const shown=rehearsalView().mode==='cut'&&!cameras.display()&&!compare;
     el('capture').hidden=!shown;
@@ -1141,6 +1142,7 @@ function sceneRequest(){
 }
 
 let choiceRequest;
+el('play-floor').onclick=()=>el('choice').click();
 const trial=trialRoom({
   button:el('choice'),template:el('trial'),canvas,fail,story:setup.story,
   prepare(){

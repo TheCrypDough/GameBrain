@@ -415,6 +415,7 @@
   if (find('[data-film-stage]')) add('Direct a scene', [
     ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
     ['Choose a setting', 'Open Set & light and choose a Landscape version from this project. Try the lookout and Find an open view. The stage keeps the saved terrain intact.', '[data-fs-tab="set"]'],
+    ['Make the set playable', 'Open Set & light and Dress the set. Place an entry hall. Suggest two choices assigns the door and the arch. Try a choice on this set, then watch or skip and confirm an action.', '[data-fs-tab="set"]'],
     ['Direct a glance', 'Open Set & light and Dress the set. Place a dining room and select a chair. Pause and use Direct a glance. Remove the chair and play from the start. What does your actor see?', '[data-fs-tab="set"]'],
     ['Show what they see', 'Choose a piece of scenery and use Frame object. Try Find a clearer angle. A 12-frame cutaway gives the audience half a second, then the original camera continues.', '[data-fs-tab="set"]'],
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],

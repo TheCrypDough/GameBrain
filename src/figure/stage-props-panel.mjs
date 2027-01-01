@@ -1,4 +1,4 @@
-import {props,paints,layouts,distances} from './stage-dressing.mjs';
+import {props,paints,layouts,distances,gameRoles} from './stage-dressing.mjs';
 
 export function dressingPanel(options){
   return `<details class="fs-dressing" data-fs-dressing>
@@ -40,15 +40,20 @@ export function dressingPanel(options){
       </div>
     </details>
     <div data-dress-transform hidden>
+      <button type="button" data-dress-suggest>Suggest two choices</button>
+      <label>When the player takes control<select data-dress-role aria-describedby="fs-floor-note">${options(gameRoles)}</select></label>
+      <p id="fs-floor-note" data-dress-path></p>
+      <p role="alert" data-dress-blocked hidden></p>
       <p data-dress-instruction>Drag a dot or use the sliders. Each square is one metre. A and B mark the performers’ starting places.</p>
       <button type="button" data-dress-zoom aria-pressed="false">Zoom to selection</button>
       <canvas width="664" height="564" data-dress-map role="img" aria-label="Overhead view of the set"></canvas>
+      <button type="button" data-fs-play-floor hidden>Try a choice on this set</button>
       <label>Finish<select data-dress-paint>${options(paints)}</select></label>
       ${Object.entries(distances).map(([key,[label,min,max]])=>`<label>${label} <span class="fs-reading" data-dress-read="${key}" aria-hidden="true"></span>
         <input type="range" min="${min}" max="${max}" step="1" data-dress-value="${key}"></label>`).join('')}
       <div class="fs-prop-pair"><button type="button" data-dress-copy>Duplicate</button>
         <button type="button" data-dress-remove>Remove</button></div>
-      <p>The objects are scenery. Players can walk through them. Use Undo to restore an earlier arrangement.</p>
+      <p>Each action can belong to one object. Reassign it and the previous destination stays solid. Use Undo to restore an earlier arrangement.</p>
     </div>
     <p role="status" data-dress-status></p>
   </details>`;

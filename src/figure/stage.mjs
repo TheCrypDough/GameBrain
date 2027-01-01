@@ -1,3 +1,4 @@
+import {walkMap} from './stage-floor.mjs';
 import {readDressing} from './stage-dressing.mjs';
 import {readOptics,isLens} from './stage-optics.mjs';
 export {lenses,lensCue,opticsAt} from './stage-optics.mjs';
@@ -242,13 +243,18 @@ export function readStage(plan,pair){
       ...(aimed&&{pull:readPull(s.pull,frames,pair)}),...(colored&&{look:readFinish(s.look)})};
   });
   const {format,set,light,gap}=plan;
+  const dressing=dressed?readDressing(plan.dressing):null;
+  if(dressing?.some(obj=>obj.role)){
+    walkMap(dressing,pair,gap);
+    if(pair)walkMap(dressing,true,gap,'b');
+  }
   if(Object.hasOwn(plan,'balance')&&(!['a','b'].includes(plan.balance)||!plan.sound?.a||!plan.sound.b))
     throw Error('Choose a focus for two active voice tracks.');
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
   return {format,set,light,...(named&&{title:plan.title.trim()}),marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
     ...(Object.hasOwn(plan,'cues')&&{cues:readCues(plan.cues)}),
     ...(Object.hasOwn(plan,'sound')&&{sound:readVoices(plan.sound,pair)}),...(plan.balance&&{balance:plan.balance}),
-    ...(dressed&&{dressing:readDressing(plan.dressing)}),
+    ...(dressed&&{dressing}),
     ...(set==='location'&&{site:readSite(plan.site)}),
     ...(set==='photo'&&{plate:readPlate(plan.plate)}),...(Object.hasOwn(plan,'piece')&&{piece:readPiece(plan.piece)})};
 }
