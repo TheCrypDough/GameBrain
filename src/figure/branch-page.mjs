@@ -6,7 +6,8 @@ export function branchContent(view,e){
     team:team?{id:team.id,version:team.version,decision:team.decision,groups:team.groups}:null};
   const title=starting?.title??'';
   const ready=previous?`<section class="bf-saved">
-    <div><strong>${e(previous.title)}</strong><p>${e(previous.label)} · Saved film</p></div>
+    <div><strong>${e(previous.title)}</strong><p>${e(previous.label)} · Saved film</p>
+      ${previous.captionScenes?.length?`<p>Story captions in scenes ${previous.rows.flatMap((r,i)=>previous.captionScenes.includes(r.id)?[i+1]:[]).join(', ')}</p>`:''}</div>
     <div class="ip-files">
       <a href="${base}/canvas?revision=${e(previous.id)}" data-bf-play>Play on Canvas →</a>
       <a href="${base}/revisions/${e(previous.id)}/play/export?format=html" download data-bf-download>Download offline HTML ↓</a>
@@ -62,6 +63,12 @@ export function branchContent(view,e){
           <label>Private revision label<input name="label" maxlength="80" dir="auto" placeholder="First cut" required value="${e(team?.draft.label??'')}"></label>
           <div data-bf-credits></div>
           <p class="bf-fine">The full movie includes every path. Scene titles, actions, conditional lines and endings will be public to anyone with the file. Private labels and crew notes stay in Studio.</p>
+          <fieldset class="ip-captions" data-bf-tracks hidden>
+            <legend>Story captions</legend>
+            <p class="bf-fine">Open a scene to review both endings. Only the tracks you check travel with this film and its Godot project.</p>
+            <div data-bf-picks></div>
+            <p role="status" data-bf-caption-status></p>
+          </fieldset>
           <label data-bf-permit class="bf-permit" hidden>
             <input type="checkbox" name="include"><span data-bf-media></span>
           </label>

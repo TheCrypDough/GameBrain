@@ -213,21 +213,28 @@ test('a saved scene and film produce editable, private Godot projects with voice
   assert.equal((await send(route+'?godot='+movie)).status,409);
 });
 
-test('a reviewed scene travels as audience captions only after consent, through HTML and an editable Godot download',
-  {timeout:90000},async t=>{
-  const {s,p,base,tmp,launch,send,cookie}=await stageHost(t);
+function reviewedPerformance(s,p,base,scene){
   const id=randomUUID(),review=randomUUID(),decision=id+'.'+review;
-  const secret='Only the writer can know this detail';
-  const scene={...sceneExample,prose:secret,secret,opening:'The door </script> opens.',reveal:8,handoff:24,reaction:15,payoff:15};
   const answers=Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']));
   s.storyLab.save(p,{id,scene,parent:null,fact:null});
-  s.storyLab.review(p,id,{id:review,prior:null,decision:'approve',answers,note:secret});
+  s.storyLab.review(p,id,{id:review,prior:null,decision:'approve',answers,note:scene.secret});
   const {cues}=stageStory(s.storyLab,p,decision);
   const plan=blockingFor({cues}),settings=firstPlay(plan),range=storyRange(cues,stageTime(plan));
   settings.at=scene.handoff-1;
+  settings.name=scene.title;
   for(const side of ['left','right'])Object.assign(settings[side],range,{label:scene[side],reply:scene[side+'Reply']});
   const saved=s.filmStage.saveDirection(p,null,{id:randomUUID(),plan,partner:null,choice:{id:randomUUID(),decision,settings}});
   const url=base+'/actors/'+saved.take+'/stage/'+saved.id+'/inside';
+  const revoke=()=>s.storyLab.review(p,id,{id:randomUUID(),prior:review,decision:'revise',answers,note:scene.secret});
+  return {id,review,decision,settings,saved,url,revoke};
+}
+
+test('a reviewed scene travels as audience captions only after consent, through HTML and an editable Godot download',
+  {timeout:90000},async t=>{
+  const {s,p,base,tmp,launch,send,cookie}=await stageHost(t);
+  const secret='Only the writer can know this detail';
+  const scene={...sceneExample,prose:secret,secret,opening:'The door </script> opens.',reveal:8,handoff:24,reaction:15,payoff:15};
+  const {id,review,decision,settings,saved,url,revoke}=reviewedPerformance(s,p,base,scene);
   const body={label:'First decision',settings,request:randomUUID()};
   const pageFor=async id=>Buffer.from(await (await send(base+'/revisions/'+id+'/play/export?format=html')).arrayBuffer());
   const no=await send(url,body);
@@ -303,7 +310,103 @@ test('a reviewed scene travels as audience captions only after consent, through 
     assert.deepEqual(errors,[]);
     await page.close();
   });
-  s.storyLab.review(p,id,{id:randomUUID(),prior:review,decision:'revise',answers,note:secret});
+  revoke();
   assert.equal((await send(url,{...yes,label:'Withdrawn',request:randomUUID()})).status,409);
   assert.ok((await pageFor(revision)).equals(bytes));
+});
+
+test('keep captions for selected scenes only and refuse a mismatched remembered result', {timeout:75000},async t=>{
+  const {s,p,other,base,tmp,launch,send,cookie}=await stageHost(t);
+  const secret='Notes outside the film.';
+  async function stage(name){
+    const scene={...sceneExample,prose:secret,secret,title:name,clue:name+' · behind the glass.',
+      leftLater:name+' · lights return.',rightLater:name+' · the gate opens.',reveal:6,handoff:14,reaction:12,payoff:12};
+    const {url,decision,saved,settings,revoke}=reviewedPerformance(s,p,base,scene);
+    const result=await send(url,{label:'Private '+name,settings,request:randomUUID(),includeCaptions:true,
+      captions:{source:'rehearsal.'+saved.rehearsal,decision}});
+    assert.equal(result.status,201,result.ok?'':await result.text());
+    return {revision:(await result.json()).id,scene,revoke};
+  }
+  const a=await stage('North reef'),b=await stage('South reef');
+  const url=base+'/branching-film';
+  const peek=target=>send(target+'?captions='+a.revision);
+  assert.equal((await peek(url.replace(p,other))).status,404);
+  const preview=await (await peek(url)).json();
+  assert.equal(preview.leftLater,a.scene.leftLater);
+  assert.ok(!JSON.stringify(preview).includes(secret));
+  const rows=[{id:a.revision,left:b.revision,right:b.revision},{id:b.revision,left:null,right:null}];
+  const rule={from:a.revision,target:b.revision,side:'left',question:'Do you trust the second light?',left:'',right:''};
+  const body={request:randomUUID(),title:'The signal',label:'Two paths',rows,memories:[rule],captionScenes:[b.revision]};
+  for(const captionScenes of [false,[a.revision,a.revision],[randomUUID()]])
+    assert.equal((await send(url,{...body,captionScenes})).status,400);
+  assert.equal((await send(url,{...body,memories:[{...rule,left:'Change the signal.'}]})).status,409);
+  const res=await send(url,body);
+  assert.equal(res.status,201,res.ok?'':await res.text());
+  const {id}=await res.json();
+  assert.equal((await (await send(url,body)).json()).id,id);
+  assert.equal((await send(url,{...body,captionScenes:[]})).status,409);
+  const {film}=await unpack(await send(url+'?godot='+id),[secret,a.scene.clue,b.scene.leftValue,a.revision,b.revision,p,id]);
+  assert.ok(!film.scenes[0].cues);
+  assert.equal(film.scenes[1].cues.leftLater,b.scene.leftLater);
+  await t.test('trace a captioned choice at phone width, revise the memory and play the result offline',
+    {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async()=>{
+    const app=await launch(),origin=new URL(base).origin;
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:origin}]);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    await page.goto(url+'?revision='+id);
+    const el=k=>page.locator('[data-bf-'+k+']');
+    await page.locator('[data-bf-layout]:not([inert])').waitFor();
+    assert.ok(!(await page.content()).includes(b.scene.leftLater));
+    await el('picks').locator('summary').last().tap();
+    const track=el('track="'+b.revision+'"');
+    await track.waitFor();
+    assert.ok(!await track.isChecked());
+    await track.check();
+    await el('choose=left').tap();
+    assert.ok((await el('rehearse').innerText()).includes(b.scene.clue));
+    await el('choose=right').tap();
+    assert.ok((await el('rehearse').innerText()).includes(b.scene.rightLater));
+    const line=el('line=right');
+    await line.evaluate(n=>n.closest('details').open=true);
+    await line.fill('Other answer.');
+    assert.ok(await el('save').locator('button').isDisabled());
+    assert.ok(await track.isChecked());
+    await line.fill(b.scene.rightReply);
+    assert.ok(await el('save').locator('button').isEnabled());
+    await line.fill('');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('picks').locator('summary').first().tap();
+    await el('track="'+a.revision+'"').check();
+    await el('save').locator('[name=label]').fill('Two captions');
+    await el('save').locator('button').tap();
+    await page.waitForURL(value=>value.searchParams.has('revision')&&value.searchParams.get('revision')!==id);
+    const saved=new URL(page.url()).searchParams.get('revision');
+    const asset=await send(base+'/revisions/'+saved+'/play/export?format=html');
+    const file=join(tmp,'Two captions.html');
+    await writeFile(file,Buffer.from(await asset.arrayBuffer()));
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    const pick=k=>page.locator('[data-ip-'+k+']');
+    await pick('skip').tap();
+    assert.equal(await pick('clue').innerText(),a.scene.clue);
+    await pick('left').tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+    await pick('choose').tap();
+    await pick('next').waitFor();
+    assert.equal(await pick('caption').innerText(),a.scene.leftLater);
+    await pick('next').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-ip-mode=move]'));
+    assert.equal(await pick('clue').innerText(),b.scene.clue);
+    assert.equal(await pick('question').innerText(),rule.question);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  });
+  b.revoke();
+  assert.equal((await send(url+'?captions='+b.revision)).status,409);
+  assert.equal((await send(url,{...body,request:randomUUID(),label:'Revoked'})).status,409);
+  assert.equal((await send(url,{...body,captionScenes:[],request:randomUUID(),label:'No captions'})).status,201);
 });

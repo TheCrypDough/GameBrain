@@ -604,6 +604,14 @@ Watch the opening, or choose **Take control now**. Walk with arrows or WASD, or 
 
 The original camera, timing, spoken lines, visits and branch rules travel with the scene. Studio actors carry six movements and speaking faces. Imported avatars use the assigned clip. Godot renders its own materials and sky, with seeded waves, rain and wind outdoors. Compare against the saved HTML for grading, depth of field and the original shaders. The README explains editing the story and adapting the frame data to another engine.
 
+### Direct captions across a branching film
+
+In **Make it playable**, build one or more scenes with their approved story captions. Choose **Connect to another scene**, add a second playable scene and select where each choice leads.
+
+In **Trace & build → Story captions**, open a scene to review the clue, reminder after Skip and both payoffs. Choose which tracks to include in this edition. Follow an action under **Trace a path** to compare the payoff with the next clue. These tracks travel with the standalone HTML and the editable Godot film. A new build starts with none selected.
+
+A remembered question can change between visits. If a remembered result changes, the original payoff might contradict it. Uncheck the track for that scene, restore both original results or connect a separate scene for the alternate ending.
+
 ### Carry a promise into a later scene
 
 Make two playable revisions on Film stage. From the first revision choose **Connect to another scene**. Add the second and send an action there. In the later scene open **Remember a choice**. Along with earlier paths you can now choose a meeting, making a promise or returning after making it. These events appear only if someone could reach this scene without them. A path that opens only on return cannot count as an alternative by itself.
