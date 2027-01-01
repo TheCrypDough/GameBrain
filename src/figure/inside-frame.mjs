@@ -88,6 +88,7 @@ export function playerLayer(state,plan,reduced){
   let focus=0,previous=0;
   return {
     slot:state.slot,
+    reaction:state,
     other,
     avatar(n,player,guest,yaw){
       const actor=guest?other:state;

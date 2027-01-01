@@ -115,8 +115,8 @@ export function playPicture(root,spec,draw,sound,session={}){
     frame=n;lastDraw=n;
     if(phase==='opening'||phase==='ending')captions?.show(phase,n,walk?.chosen);
     const pixels=Math.min(1280,Math.max(560,Math.round(canvas.clientWidth*Math.min(1.7,devicePixelRatio))));
-    const returning=!control&&walk?.chosen&&walk.floor?.routes[walk.chosen].face;
-    draw(n,plan,Math.min(1,pixels/film.width),false,sound?.mouths,returning?{returnMark:walk}:control);
+    const playback=control??(walk?.chosen?{outcome:walk}:null);
+    draw(n,plan,Math.min(1,pixels/film.width),false,sound?.mouths,playback);
   }
   const filming=()=>phase==='opening'||phase==='ending';
   function refresh(){

@@ -1,4 +1,4 @@
-import {props,paints,layouts,distances,gameRoles} from './stage-dressing.mjs';
+import {props,paints,layouts,distances,gameRoles,responseTriggers} from './stage-dressing.mjs';
 
 export function dressingPanel(options){
   return `<details class="fs-dressing" data-fs-dressing>
@@ -43,6 +43,10 @@ export function dressingPanel(options){
       <button type="button" data-dress-suggest>Suggest two choices</button>
       <label>When the player takes control<select data-dress-role aria-describedby="fs-floor-note">${options(gameRoles)}</select></label>
       <p id="fs-floor-note" data-dress-path></p>
+      <div data-dress-action hidden>
+        <label>Move a detail<select data-dress-response aria-describedby="fs-cue-note">${options(responseTriggers)}</select></label>
+        <p id="fs-cue-note" data-dress-cue></p>
+      </div>
       <p role="alert" data-dress-blocked hidden></p>
       <p data-dress-instruction>Drag a dot or use the sliders. Each square is one metre. A and B mark the performers’ starting places.</p>
       <button type="button" data-dress-zoom aria-pressed="false">Zoom to selection</button>

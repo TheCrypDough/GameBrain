@@ -601,13 +601,21 @@ Select a number in the overhead view or choose an object by name. Drag the marke
 
 #### Give the player a destination
 
-In **Dress the set**, place a room and choose **Suggest two choices**. An entry hall offers the door and the arch. **Try a choice on this set** lets you watch the opening or skip it, walk to an object, then confirm. Edit the suggested question, actions, reactions and outcomes before saving. Existing story cues and your edits take precedence. A choice is a story event. The action can lead into shots of your own. The door itself does not animate.
+In **Dress the set**, place a room and choose **Suggest two choices**. An entry hall offers the door and the arch. **Try a choice on this set** lets you watch the opening or skip it, walk to an object, then confirm. Edit the suggested question, actions, reactions and outcomes before saving. Existing story cues and your edits take precedence. A choice is a story event. The action can lead into shots of your own. Select the door and use **Move a detail** to animate the handle.
 
 To place the choices yourself, select an object. Under **When the player takes control**, choose **Left choice**, **Right choice** or **Walk around**. The overhead map shows a blue floor outline, solid footprints and two approach points. Drag the item or use the sliders to adjust it. Put a left action on the left half of the set. Leave each actor room to start, reach both marks and meet their partner. A blocked edit keeps the last working placement. Switching an action to another object leaves the earlier one solid. Duplicates start as scenery.
 
 People walk through ordinary scenery. The other roles block a simplified footprint on a 10 cm grid, even if the object is lifted. Plants and trees block at the pot or trunk. In a duet the map shows A’s approach. Changing who you control recalculates the paths. The same placements work in the offline game and the editable Godot download. The motion you see in the opening belongs to the film and may cross a footprint.
 
 On a choice tied to an object, the performer resumes the filmed action where the player stopped, facing the object. A follow shot or a solo stage camera moves with them. An object shot, recorded camera or full stage with two actors keeps its original framing. Check both manual and assisted stops for anything blocking the view. An ordinary floor mark returns to the original film position.
+
+#### Let the set answer
+
+Inside **Dress the set**, select a door, clock, bookcase, bench, crate, lamp, table, plant, tree, console or lantern. Choose **Move a detail**. Let one prop react when control begins and another after a particular choice. For a silent clue, put a clock on the right, assign it the right choice and tell it to turn back after the left choice. Now try the door. Can you spot the change?
+
+**Close-up on its choice** is for a prop that is itself a destination. During the reaction, the camera cuts to the moving part, then returns before the next shot. For instance, a lever dips twice or a lid lifts. Select **Still** to remove the reaction. Watch the opening, skip and retry. Each new run resets the prop. Action timing and the floor footprint are independent. A moving handle does not make a solid door passable.
+
+New playable film suggestions can include these close-ups. Existing saved arrangements stay still until you direct them. Replies and outcome text stay editable. The player, offline HTML and Godot run the reactions. A plain film render has no player input.
 
 #### Direct a glance
 

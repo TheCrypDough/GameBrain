@@ -18,6 +18,76 @@ export const distances={
 export const prop=(kind,x=92,z=-55,paint='oak',yaw=0,scale=100,y=0)=>({kind,x,z,paint,yaw,scale,y});
 
 export const gameRoles={scenery:'Scenery only',block:'Walk around',left:'Left choice',right:'Right choice'};
+// A move belongs to a physical part, not to the whole mesh. Keep the
+// floor footprint in place. Curves are normalized to the actor's reaction
+// or the first 1.5 seconds of control, including a skipped opening.
+export const responseTriggers={
+  none:'Still',detail:'Close-up on its choice',control:'When control begins',left:'After the left choice',
+  right:'After the right choice',either:'After either choice'
+};
+export const handoffSeconds=1.5;
+function response(label,pivot,axis,keys,channel='rotation'){
+  // Equally spaced, eased keys keep the same pose on a render, a seek
+  // or a retry. Both Studio and engine exports read these exact samples.
+  const samples=Array.from({length:49},(_,index)=>{
+    const x=index*(keys.length-1)/48,lo=Math.min(keys.length-2,Math.floor(x)),f=x-lo;
+    return +(keys[lo]+(keys[lo+1]-keys[lo])*f*f*(3-2*f)).toFixed(7);
+  });
+  return {label,pivot,axis,samples,channel};
+}
+export const responses={
+  bench:response('The seat lifts to reveal a sealed letter.',[0,.442,-.23],'x',[0,-.14,-.96,-.82,-.85]),
+  door:response('The brass handle dips twice.',[.474,1.203,.218],'z',[0,0,.46,.03,.46,.09,0,0,0]),
+  clock:response('The minute hand turns back a quarter hour.',[0,1.752,.264],'z',[0,.04,.82,1.61,Math.PI/2]),
+  books:response('A volume slides forward.',[0,0,0],'z',[0,0,.055,.147,.122],'position'),
+  plant:response('The leaves sway.',[0,.45,0],'z',[0,.22,-.12,.07,-.04,.015,0]),
+  tree:response('The pine bends in a gust.',[0,.38,0],'z',[0,.135,-.072,.044,-.019,.01,0]),
+  lamp:response('The lampshade rocks.',[0,1.417,0],'z',[0,-.32,.19,-.105,.047,-.013,0]),
+  crate:response('A lid lifts and settles ajar.',[0,.894,-.437],'x',[0,-.04,-.73,-.48,-.52]),
+  console:response('The signal rises on the display.',[0,1.059,0],'y',[1,.41,1.35,.82,1.42],'scale'),
+  table:response('The candle flame flickers.',[0,.955,0],'z',[0,-.69,.5,-.6,.38,-.21,0]),
+  post:response('The lantern dims and comes back.',[0,1.434,0],'y',[1,.1,.32,.06,1],'scale')
+};
+// Detail targets are measured in the object's local space. Keep a little
+// depth in front of the moving part. Nearer actors and markers stay out
+// of the insert even if the player walks right up to the object.
+const detailFraming={
+  // centre X, Y, Z, width, height, forward clearance, camera elevation
+  bench:[0,.46,0,1.38,.83,.68,.69],
+  door:[.342,1.158,.226,.82,.58,.20,0],
+  clock:[0,1.72,.26,.78,.68,.14,0],
+  books:[.09,1.48,.13,.67,.62,.27,.13],
+  plant:[0,.94,0,1.55,1.28,.71,.16],
+  tree:[0,1.87,0,2.35,3.65,1,.08],
+  lamp:[0,1.59,0,1.13,.94,.51,.08],
+  crate:[0,1.06,0,1.58,1.27,.84,.35],
+  console:[0,1.23,-.14,1.45,.87,.32,.08],
+  table:[0,.908,0,.53,.49,.18,.1],
+  post:[0,1.43,0,.67,.8,.28,.02]
+};
+export function responseCamera(item,aspect){
+  const [x,y,z,width,height,pad,pitch]=detailFraming[item.kind];
+  const yaw=item.yaw*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+  const scale=item.scale/100,span=Math.max(height,width/aspect);
+  const center=[item.x/100+(c*x+s*z)*scale,item.y/100+y*scale,item.z/100+(c*z-s*x)*scale];
+  const fov=34,arm=span*scale/(2*Math.tan(fov*Math.PI/360));
+  const position=[s*Math.cos(pitch),Math.sin(pitch),c*Math.cos(pitch)].map((v,i)=>center[i]+v*arm);
+  return {position,center,fov,near:Math.max(.025,arm-pad*scale),arm};
+}
+export const responseEvent=item=>item.response==='detail'?item.role:item.response;
+
+export const motionName=index=>'Cue_'+String(index+1).padStart(2,'0');
+export function cueValue(samples,progress){
+  const x=Math.min(1,Math.max(0,progress))*(samples.length-1);
+  const lo=Math.min(samples.length-2,Math.floor(x));
+  return samples[lo]+(samples[lo+1]-samples[lo])*(x-lo);
+}
+export function propProgress(event,walk){
+  if(!walk)return 0;
+  if(event==='control')return walk.time/handoffSeconds;
+  return walk.chosen&&(event==='either'||walk.chosen===event)?walk.phase:0;
+}
+
 export const actionFor={
   chair:'Check the chair',table:'Inspect the table',stool:'Check the stool',couch:'Search the sofa',
   books:'Check the books',lamp:'Check the lamp',plant:'Inspect the plant',rug:'Inspect the rug',
@@ -43,12 +113,19 @@ export function readDressing(items){
   const occupied=new Set();
   return Array.from(items,item=>{
     const assigned=item&&Object.hasOwn(item,'role');
-    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==(assigned?8:7)||
+    const animated=item&&Object.hasOwn(item,'response');
+    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==7+Number(assigned)+Number(animated)||
       typeof item.kind!=='string'||!Object.hasOwn(props,item.kind)||typeof item.paint!=='string'||!Object.hasOwn(paints,item.paint))invalid();
     for(const [key,[,min,max]] of Object.entries(distances)){
       if(!Number.isInteger(item[key])||item[key]<min||item[key]>max)invalid();
     }
     const placed=prop(item.kind,item.x,item.z,item.paint,item.yaw,item.scale,item.y);
+    if(animated){
+      if(!Object.hasOwn(responses,item.kind)||typeof item.response!=='string'||item.response==='none'||
+          !Object.hasOwn(responseTriggers,item.response))invalid();
+      if(item.response==='detail'&&(!assigned||!['left','right'].includes(item.role)))invalid();
+      placed.response=item.response;
+    }
     if(assigned){
       const {role}=item;
       if(!['block','left','right'].includes(role)||occupied.has(role))invalid();

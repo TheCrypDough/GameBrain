@@ -1,4 +1,5 @@
 import {dressingRig,objectBounds} from './stage-furniture.mjs';
+import {responseCamera} from './stage-dressing.mjs';
 import {modelSlot} from './stage-model.mjs';
 import {decodePlate,photoSet} from './stage-photo.mjs';
 import {lensPass} from './stage-material.mjs';
@@ -7,7 +8,7 @@ import {shotStyle} from './stage-style.mjs';
 import {stageTime,frameAt,fps,inspectForeground} from './stage.mjs';
 import {scenery,stageLight} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
-import {mark,performer,stageCamera,frameCamera,screenMarks,rejoinPlayer} from './stage-blocking.mjs';
+import {mark,performer,stageCamera,frameCamera,screenMarks,rejoinPlayer,playbackState} from './stage-blocking.mjs';
 import {exterior} from './stage-landscape.mjs';
 
 // Two camera views of the same moment, with one renderer and a single
@@ -71,11 +72,12 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   let set,environment;
   const actors=figures.map(data=>performer(T,scene,data));
   function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,playback,faces=false,inspect){
-    const arrival=playback?.returnMark,control=arrival?null:playback;
+    const {arrival,control,reaction}=playbackState(playback);
     const {width,height}=stageTime(plan);
     const w=faces?960:Math.round(width*factor),h=faces?480:Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
     dressing.arrange(plan.dressing);
+    dressing.respond(reaction);
     const site=plan.site;
     const keyForSet=site?JSON.stringify([site.land,site.surface,site.point]):plan.set;
     if(keyForSet!==set){
@@ -109,7 +111,21 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       models[slot].place(view.time??n,view,step);
       return models[slot].subject(avatar);
     });
-    const lensFocus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
+    camera.near=.04;
+    const walk=control?.reaction;
+    const insert=walk?.chosen&&walk.phase<.94&&plan.dressing?.find(item=>item.response==='detail'&&item.role===walk.chosen);
+    let lensFocus;
+    if(insert){
+      const cue=responseCamera(insert,w/h);
+      camera.fov=cue.fov;
+      camera.aspect=w/h;
+      camera.near=cue.near;
+      camera.position.fromArray(cue.position);
+      camera.lookAt(...cue.center);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      lensFocus={distance:cue.arm,strength:0};
+    }else lensFocus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
     const focus=arrival?rejoinPlayer(T,arrival,camera,subjects,plan,n,lensFocus):lensFocus;
     const {distance,strength}=focus;
     picture.focus=focus;

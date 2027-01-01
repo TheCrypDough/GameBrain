@@ -66,6 +66,17 @@ export function performer(T,scene,data){
   }};
 }
 
+// A consequence keeps its set changes even on ordinary floor marks.
+// Only an object destination carries the player position into the shot.
+export function playbackState(playback){
+  const outcome=playback?.outcome;
+  return {
+    control:outcome?null:playback,
+    arrival:outcome?.floor?.routes[outcome.chosen].face?outcome:null,
+    reaction:outcome??playback?.reaction
+  };
+}
+
 // Resume the recorded performance at the position actually reached,
 // including manual stops near the edge of the interaction circle. Move
 // a following lens by the same distance. Set marks and tracks stay put.

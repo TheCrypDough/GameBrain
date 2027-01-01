@@ -1,6 +1,6 @@
 import {interactivePicture} from '../workspace/screen.mjs';
 import {choiceObjects} from './set-direction.mjs';
-import {actionFor,maxDressing,prop} from './stage-dressing.mjs';
+import {actionFor,maxDressing,prop,responses} from './stage-dressing.mjs';
 import {footprint,walkMap,withChoices} from './stage-floor.mjs';
 
 // Propose a missing object in a clear space. Existing scenery stays on its
@@ -54,5 +54,7 @@ export function choiceDirection(text,cues,context,room,pair,gap){
     if(pair)walkMap(floor,true,gap,'b');
   }catch{return missing;}
   const names=['left','right'].map(role=>actionFor[items.find(item=>item.role===role).kind]);
-  return {items:floor,label:'Suggested choices · '+names.join(' or ')};
+  const reactive=floor.map(item=>item.role&&item.role!=='block'&&Object.hasOwn(responses,item.kind)?
+    {...item,response:'detail'}:item);
+  return {items:reactive,label:'Suggested choices · '+names.join(' or ')};
 }

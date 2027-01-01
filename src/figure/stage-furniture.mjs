@@ -1,3 +1,5 @@
+import {cueValue,motionName,propProgress,responses,responseEvent} from './stage-dressing.mjs';
+
 // Original low-poly props in metres. Bake the small parts of each object
 // into one solid and, when needed, one light. The same geometry goes to
 // the screen, the movie renderer and the editable engine handoffs.
@@ -9,7 +11,7 @@ const finish={
 };
 const gold='#dda84f',ink='#182031',wood='#542c20',cream='#f9db95',cyan='#64fcf2';
 
-function shapes(item,place){
+function shapes(item,place,moving){
   const [main,dark,bright]=finish[item.paint];
   const b=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>place('box',c,x,y,z,w,h,d,rx,ry,rz);
   const round=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>place('sphere',c,x,y,z,w,h,d,rx,ry,rz);
@@ -61,6 +63,7 @@ function shapes(item,place){
       }
       tube(dark,0,.774,0,.092,.025);
       tube(cream,0,.871,0,.039,.17);
+      moving(true);
       round(lit('#ffca58'),0,.992,0,.019,.044,.019,.08);
       break;
     case 'stool':
@@ -94,8 +97,10 @@ function shapes(item,place){
           if(code%8===0)continue;
           const x=(j-6)*.091,h=.19+.12*code/31;
           const tint=['#225869','#a34a2b','#a97543','#655274','#7d2738','#2a6659'][code%6];
+          moving(row===3&&j===7);
           b(tint,x,y+.022+h/2,.028,.078,h,.294);
           b(gold,x,y+.048+h*.62,.178,.071,.018,.006);
+          moving(false);
         }
       }
       b(main,0,2.514,0,1.398,.113,.504);
@@ -108,6 +113,7 @@ function shapes(item,place){
       tube(dark,0,.823,0,.021,1.498);
       for(const y of [.21,1.17,1.24,1.76])tube(gold,0,y,0,.039,.042);
       round(main,0,1.331,0,.079,.135,.079);
+      moving(true);
       taper(lit(item.paint==='teal'?cyan:'#ffda8a'),0,1.601,0,.319,.362);
       tube(main,0,1.417,0,.322,.028);
       tube(gold,0,1.785,0,.188,.026);
@@ -118,6 +124,7 @@ function shapes(item,place){
       tube(dark,0,.424,0,.251,.063);
       tube(gold,0,.388,0,.224,.016);
       tube(wood,0,.456,0,.22,.024);
+      moving(true);
       for(let j=0;j<13;j++){
         const t=j*2.399,r=.09+j*.019,h=1.057-.031*j;
         round(['#579453','#235950','#729948'][j%3],Math.sin(t)*r,h,Math.cos(t)*r,.078,.418,.047,.296+j*.068,t);
@@ -143,7 +150,25 @@ function shapes(item,place){
       for(const i of [-1,1])tube(bright,.25*i,.86,.18,.038,1.33);
       tube(gold,0,1.752,.21,.226,.077,Math.PI/2);
       tube(cream,0,1.752,.251,.194,.014,Math.PI/2);
-      b(dark,0,1.824,.264,.012,.144,.009);
+      if(item.response){
+        for(let i=0;i<60;i++){
+          const angle=i*Math.PI/30,major=i%5===0,arm=major ? .167 : .178;
+          b(major?ink:main,Math.sin(angle)*arm,1.752+Math.cos(angle)*arm,.260,
+            major ? .009 : .0035,major ? .031 : .01,.003,0,0,-angle);
+        }
+        for(const side of [-1,1]){
+          b(gold,.247*side,1.763,.196,.011,.425,.016);
+          for(const y of [1.608,1.89])b(bright,.241*side,y,.201,.039,.039,.012,0,0,Math.PI/4);
+        }
+        tube(gold,0,1.752,.287,.023,.019,Math.PI/2);
+        tube(ink,0,1.752,.3,.011,.012,Math.PI/2);
+      }
+      moving(true);
+      if(item.response){
+        b('#813d2f',0,1.814,.276,.012,.187,.01);
+        b(ink,0,1.891,.276,.022,.022,.012,0,0,Math.PI/4);
+      }else b(dark,0,1.824,.264,.012,.144,.009);
+      moving(false);
       b(dark,.057,1.751,.265,.114,.018,.009);
       b(gold,0,.941,.198,.021,.852,.014);
       tube(gold,0,.515,.208,.097,.037,Math.PI/2);
@@ -186,7 +211,26 @@ function shapes(item,place){
           b(bright,i*.29,1.23+j*.517,.11,.38,.814,.029);
         }
         b(dark,.474,1.188,.142,.104,.236,.044);
+        if(item.response){
+          b(gold,.474,1.188,.166,.088,.22,.008);
+          b(wood,.474,1.188,.172,.074,.207,.006);
+          for(const y of [1.102,1.274])for(const x of [.452,.496])
+            round(gold,x,y,.176,.005,.005,.004);
+          tube(gold,.474,1.127,.18,.023,.011,Math.PI/2);
+          tube(ink,.474,1.134,.189,.009,.012,Math.PI/2);
+          b(ink,.474,1.121,.189,.012,.019,.012);
+          for(const x of [.209,.387])b(gold,x,1.228,.13,.122,.009,.004);
+          for(const i of [-1,1])b(bright,.29,1.228+i*.006,.127,.025,.025,.012,0,0,Math.PI/4);
+        }
+        moving(true);
         round(gold,.474,1.203,.218,.058,.058,.085);
+        if(item.response){
+          tube(gold,.335,1.203,.251,.029,.291,0,0,Math.PI/2);
+          tube(wood,.311,1.203,.251,.031,.16,0,0,Math.PI/2);
+          for(const x of [.222,.241,.381,.4])tube(gold,x,1.203,.251,.033,.012,0,0,Math.PI/2);
+          round(lit('#ffce75'),.188,1.203,.251,.044,.042,.042);
+        }
+        moving(false);
         b(lit('#ffbd59'),0,.023,.067,1.21,.046,.012);
       }
       if(gate)for(let j=0;j<7;j++)b(j===4?lit(cyan):main,(j-3)*.154,2.722,.065,.077,.093,.148,0,0,.42);
@@ -198,6 +242,12 @@ function shapes(item,place){
     }
     case 'crate':
       b(main,0,.45,0,.908,.876,.905);
+      if(item.response){
+        moving(true);
+        b(main,0,.93,0,.946,.059,.947);
+        b(gold,0,.929,.48,.15,.061,.019);
+        moving(false);
+      }
       for(const i of [-1,1]){
         for(const j of [-1,1])b(dark,.38*i,.45,.401*j,.123,.897,.151);
         for(const y of [.076,.827]){
@@ -219,13 +269,16 @@ function shapes(item,place){
       for(let j=0;j<11;j++){
         b(lit(j%3===1?cyan:'#ffbc70'),-.452+j*.089,.97,.1,.052,.041,.073);
         const h=.09+(j*7%11)*.023;
+        moving(true);
         b(lit(j%3===1?'#5d9bfa':cyan),-.461+j*.093,1.059+h/2,-.121,.066,h,.02,-.13);
+        moving(false);
       }
       b(main,0,1.58,-.29,1.18,.052,.14);
       for(const i of [-1,1])b(lit(cyan),i*.308,.455,.214,.023,.495,.033);
       break;
     case 'tree':
       taper(wood,0,.676,0,.148,1.352);
+      moving(true);
       for(let i=0;i<4;i++)place('cone',[dark,main,'#286854','#54825a'][i],0,.998+i*.516,0,.79-i*.12,1.29-i*.066,.76-i*.121,0,i*.57,0);
       break;
     case 'stone':
@@ -238,12 +291,22 @@ function shapes(item,place){
       b(gold,0,1.242,0,.15,.027,.15);
       b(main,0,1.554,0,.31,.042,.31);
       b(main,0,1.319,0,.272,.029,.272);
+      moving(true);
       b(lit(item.paint==='teal'?cyan:'#ffcb70'),0,1.434,0,.186,.216,.186);
+      moving(false);
       place('cap',dark,0,1.657,0,.241,.201,.241,0,Math.PI/4,0);
       break;
     case 'bench':
       legs(.781,.181,.45,.101);
+      if(item.response){
+        b(dark,0,.31,0,1.62,.17,.416);
+        b(ink,0,.395,0,1.54,.012,.361);
+        b(cream,.13,.403,0,.32,.005,.195,0,.06);
+        b('#ad2e25',.13,.405,0,.047,.002,.047,0,Math.PI/4);
+      }
+      moving(true);
       for(let i=-2;i<=2;i++)b(main,0,.439,i*.098,1.905,.066,.078);
+      moving(false);
       for(const i of [-1,1])b(dark,i*.779,.635,-.211,.065,.397,.063,-.13);
       for(const y of [.677,.809])b(bright,0,y,-.212,1.901,.109,.05,-.13);
       break;
@@ -273,11 +336,16 @@ function assets(T,make){
 function build(T,item,shape){
   const part=new T.Group();
   const matrix=new T.Matrix4(),normal=new T.Matrix3(),v=new T.Vector3(),c=new T.Color();
-  const batches=[0,1].map(()=>({vertices:[],normals:[],colors:[],indices:[]}));
+  const pivot=item.response?responses[item.kind].pivot:null;
+  const detail=new T.Group();
+  if(pivot)detail.position.fromArray(pivot);
+  let active=false;
+  const batches=[0,1,2,3].map(()=>({vertices:[],normals:[],colors:[],indices:[]}));
   shapes(item,(type,color,x,y,z,w,h,d,rx,ry,rz)=>{
     const src=shape(type);
     const glow=color[0]==='!';
-    const {vertices,normals,colors,indices}=batches[Number(glow)];
+    const {vertices,normals,colors,indices}=batches[Number(glow)+(active?2:0)];
+    if(active){x-=pivot[0];y-=pivot[1];z-=pivot[2];}
     const offset=vertices.length/3;
     matrix.makeRotationFromEuler(new T.Euler(rx,ry,rz,'YXZ')).scale(v.set(w,h,d)).setPosition(x,y,z);
     normal.getNormalMatrix(matrix);
@@ -289,8 +357,9 @@ function build(T,item,shape){
     }
     for(let i=0;i<(src.index?.count??src.attributes.position.count);i++)
       indices.push(offset+(src.index?src.index.getX(i):i));
-  });
-  for(const [glow,batch] of batches.entries()){
+  },enabled=>{active=!!pivot&&enabled;});
+  for(const [slot,batch] of batches.entries()){
+    const glow=slot%2;
     if(!batch.indices.length)continue;
     const g=new T.BufferGeometry();
     g.setIndex(batch.indices);
@@ -301,7 +370,11 @@ function build(T,item,shape){
       new T.MeshStandardMaterial({vertexColors:true,roughness:.75});
     const mesh=new T.Mesh(g,mat);
     mesh.castShadow=mesh.receiveShadow=!glow;
-    part.add(mesh);
+    (slot>=2?detail:part).add(mesh);
+  }
+  if(pivot){
+    if(!detail.children.length)throw Error('Missing moving part on '+item.kind);
+    part.add(detail);
   }
   return part;
 }
@@ -314,12 +387,12 @@ export function objectBounds(T,item){
 }
 
 export function dressingRig(T){
-  const group=new T.Group(),cache=new Map();
+  const group=new T.Group(),cache=new Map(),details=[];
   group.name='Set dressing';
   function trim(keep){
     for(const [key,part] of cache){
       if(keep?.has(key))continue;
-      for(const mesh of part.children){mesh.geometry.dispose();mesh.material.dispose();}
+      part.traverse(mesh=>{if(mesh.isMesh){mesh.geometry.dispose();mesh.material.dispose();}});
       cache.delete(key);
     }
   }
@@ -327,14 +400,20 @@ export function dressingRig(T){
   function arrange(items){
     if(prior===items)return;
     prior=items;
+    details.length=0;
     const keep=new Set();
     group.clear();
     assets(T,shape=>{
       for(const [i,item] of (items??[]).entries()){
-        const key=item.kind+'-'+item.paint;
+        const key=item.kind+'-'+item.paint+(item.response?'-response':'');
         if(!cache.has(key))cache.set(key,build(T,item,shape));
         keep.add(key);
         const part=cache.get(key).clone();
+        if(item.response){
+          const node=part.children.at(-1);
+          node.name=motionName(i);
+          details.push({node,event:responseEvent(item),move:responses[item.kind]});
+        }
         // Draw after the floor, in placement order. A newly arranged set
         // and a reloaded one can allocate their materials in opposite order.
         part.renderOrder=i+1;
@@ -347,5 +426,10 @@ export function dressingRig(T){
     });
     trim(keep);
   }
-  return {group,arrange,close(){group.clear();trim();}};
+  function respond(walk){
+    for(const {node,event,move} of details){
+      node[move.channel][move.axis]=cueValue(move.samples,propProgress(event,walk));
+    }
+  }
+  return {group,arrange,respond,close(){details.length=0;group.clear();trim();}};
 }
