@@ -503,6 +503,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return pin;
       });
     },
+    saveOpeningTitle(projectId,n,title,file){
+      if(!db.isTransaction||file.kind!=='image'||file.preview!=='image/png'||file.filename!=='title-card.png'||file.size>4194304)
+        throw new StudioError('Check the title picture.',409);
+      const item=saveVersion(null,{title,label:'Opening '+n+' · 1280 × 720',tool:'GameBrain · Title studio',
+        credit:'Private title artwork',rights:'Check image, type and design permissions before distribution.'},file);
+      pinVersion(projectId,item.versionId);
+      return item;
+    },
     keepDeviceFrame(projectId,{title,label},file){
       const tool='GameBrain · Device capture';
       if(file.kind!=='image'||file.preview!=='image/png'||file.filename!=='studio-frame.png'||file.size>4194304)

@@ -21,12 +21,12 @@ import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
-export async function platformHTML(settings,art=null,sounds=null,playHints=[],playerColor=null){
+export async function platformHTML(settings,art=null,sounds=null,playHints=[],playerColor=null,opening=null){
   const {readLevel,problem,layout,player}=levelKind(genreOf(settings));
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints,playerColor},portable:true},escape),player==='quest'?'questroads':genreOf(data));
+  return standalone(player,escape=>levelContent({view:{data,art,sounds,playHints,playerColor},portable:true},escape),player==='quest'?'questroads':genreOf(data),opening);
 }
 
 // Open a new level with the held and moving actions linked to the same

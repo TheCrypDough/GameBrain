@@ -22,6 +22,7 @@ export function photoPage(){
         <div class="lp-reply"><p role="status" data-photo-status></p>
           <div data-photo-links hidden>
             <a data-photo-film target="_blank" rel="noopener">Stage a shot here ↗</a>
+            <a data-photo-title target="_blank" rel="noopener">Design a title ↗</a>
             <a data-photo-art target="_blank" rel="noopener">Try as project art ↗</a>
             <a data-photo-library target="_blank" rel="noopener">Open in Library ↗</a>
           </div></div>

@@ -28,6 +28,7 @@ export function artSettings({home,current,choice,title,rows,n,more,connected},e)
         ${prior}<input type="hidden" name="version" value="${choice.id}">
         <div class="ha-row"><button class="action" name="action" value="set">Use on project home</button>
           <a href="${home}">Cancel</a></div>
+        <a href="${home}/titles?image=${choice.id}">Design a title with this picture →</a>
         <p role="status"></p>
       </form>
       <section id="ha-library"><h2>Pinned images</h2>

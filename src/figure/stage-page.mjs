@@ -213,6 +213,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         ${canPin?`<div class="fs-captured" data-fs-captured hidden>
           <span role="status" data-fs-kept></span>
           <a data-fs-open-still target="_blank" rel="noopener" hidden>Open in Library ↗</a>
+          <a data-fs-make-title target="_blank" rel="noopener" hidden>Design a title ↗</a>
           <a data-fs-try-art target="_blank" rel="noopener" hidden>Try as project art ↗</a>
           <button type="button" data-fs-dismiss aria-label="Dismiss picture links">×</button>
         </div>`:''}

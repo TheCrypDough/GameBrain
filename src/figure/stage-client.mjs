@@ -1038,7 +1038,7 @@ if(el('capture')){
     const at=frame+1,shot=selected+1;
     busy='Pinning frame '+at+'…';
     text.textContent=busy;
-    asset.hidden=art.hidden=el('dismiss').hidden=true;
+    asset.hidden=art.hidden=el('make-title').hidden=el('dismiss').hidden=true;
     box.hidden=false;
     availability();
     try{
@@ -1047,8 +1047,9 @@ if(el('capture')){
       const saved=await pinPicture(base,picture,{source:'film',frame:at,shot});
       asset.href=saved.asset;
       art.href=saved.art;
+      el('make-title').href=base+'/titles?image='+saved.version;
       text.textContent='Shot '+shot+' · Frame '+at+' pinned privately.';
-      asset.hidden=art.hidden=false;
+      asset.hidden=art.hidden=el('make-title').hidden=false;
     }catch(err){text.textContent=err.message||'Could not pin this picture. Your scene is still here.';}
     finally{busy='';el('dismiss').hidden=false;paint();}
   };

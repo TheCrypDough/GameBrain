@@ -153,6 +153,7 @@ function delivery(view,path,base,e){
       ${saved.genre==='quest'?`<a href="${base}/parties/quest/${saved.id}">Play together · 2–4 seats →</a>`:''}
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
       <a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>
+      ${view.canPin?`<a href="${base}/titles?level=${saved.id}">Design a start screen →</a>`:''}
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-film href="${base}/revisions/${built??''}/cinematics">Add a film scene →</a>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
