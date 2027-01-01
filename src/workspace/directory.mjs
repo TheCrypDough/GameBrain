@@ -112,6 +112,7 @@ const tools={
     ['content/sounds/design','Compare effects','sound design timing audio']
   ],
   Release:[
+    ['production/audience','First audience','day one marketing find readers viewers players audience test first pitch'],
     ['marketing','Marketing','ad trailer campaign share socials launch audience'],
     ['marketing/launch','Launch plan','publish release kit campaign tasks'],
     ['content/launch-clips','Launch clip','ad promo trailer shorts vertical video'],

@@ -22,6 +22,7 @@ const play=[
   [/\b(?:combat|action battle|boss fight)\b/iu,'combat']
 ];
 const starts={
+  launch:['Find your first audience','production/audience'],
   quest:['Open RPG quest','Try declining an offer, return twice and check that you receive only one reward.'],
   voxel:['Open voxel island','Change a block where four chunks meet, then walk the island and save your edit.'],
   life:['Open household','Try a missed meeting. See who changes plans and why.'],
@@ -56,7 +57,7 @@ const labels={design:'Game',scroll:'Platformer',quest:'RPG',online:'Online game'
   shooter:'Shooter',combat:'Combat',life:'Life sim',voxel:'Voxel',stealth:'Stealth',
   board:'Film',staging:'3D film',cel:'Animation',duet:'Drawn duet',miniature:'Stop motion',
   takeover:'Playable scene',play:'Playable film',fiction:'Book',lore:'Shared world',
-  adaptation:'Adaptation',trailer:'Trailer',campaign:'Campaign'};
+  adaptation:'Adaptation',trailer:'Trailer',campaign:'Campaign',launch:'Marketing'};
 
 export function openingCrew(brief,media){
   return openingStarts(brief,media)[0]??null;
@@ -99,6 +100,18 @@ export function openingStarts(brief,media){
     const options=!technical&&!excerpt&&outputs.length>1&&labels[key]?
       [...outputs.map(firstJob),...(pair&&!separate?['takeover']:[])]:[];
     const choices=[...new Set([key,...options.filter(Boolean)])].slice(0,5);
+    // Distribution is a separate team, even when the creative pitch already
+    // filled every format slot. Keep a film or game in reach for a launch.
+    const market=/\b(?:marketing|market (?:it|this|my|our|the|to)|promote (?:it|this|my|our|the)|(?:build|grow|reach|find) (?:an?|my|our|the) audience|launch (?:campaign|strategy|plan)|get (?:it|this|my .+?) noticed)\b/iu.test(positive);
+    if(!excerpt&&market){
+      if(!choices.includes('launch'))choices.push('launch');
+      if(key==='launch'&&!technical){
+        for(const kind of outputs){
+          const job=firstJob(kind);
+          if(job&&!choices.includes(job)&&choices.length<6)choices.push(job);
+        }
+      }
+    }
     const tools=destinations(media,false);
     const promotion=outputs.includes('trailer')?['trailer','campaign']:[];
     const crews=[];
@@ -114,7 +127,7 @@ export function openingStarts(brief,media){
         ['Open Content Studio','content']:Object.hasOwn(starts,primary.key)?starts[primary.key]:
         tool?['Open '+tool.name,tool.path]:primary.key==='design'?['Try the opening','story-lab/moment#opening']:['Open workspace','workspace'];
       const level=levels.has(primary.key);
-      const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
+      const stage=path==='film-stage'||(!level&&primary.key!=='launch'&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
       const stagePath='film-stage?idea='+(crews.length?primary.key:'1');
       crews.push({
         key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,leadId:primary.lead,

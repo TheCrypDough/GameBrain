@@ -15,6 +15,8 @@ import {studio} from './fixtures/scene-studio.mjs';
 const routes=creatorRoutes(workflows);
 const find=makeGoalFinder(routes,positivePitch);
 const examples=[
+  ['How can I find my first players?','audience'],
+  ['Marketing from day one','audience'],
   ['How do I turn my photos into a world I can walk around?','places'],
   ['Make a playable movie','play'],
   ['Make an anime','animecut'],

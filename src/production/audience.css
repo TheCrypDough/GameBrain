@@ -18,6 +18,16 @@
 .pp.au .au-angles button:hover:not(:disabled) { background:#233933; border-color:var(--sea) }
 .pp.au .au-angles button:disabled { opacity:.56 }
 .pp.au .au-angles button span { color:var(--sea); margin-right:.5rem; font: .88rem var(--mono) }
+.pp.au .au-pieces { display:flex; flex-wrap:wrap; gap:.35rem .75rem; margin-top:.8rem }
+.pp.au .au-pieces a { padding:.75rem .35rem; min-height:44px; overflow-wrap:anywhere; color:var(--muted); border-bottom:2px solid transparent; text-decoration:none }
+.pp.au .au-pieces a[aria-current], .pp.au .au-pieces a:hover { color:var(--sea); border-color:var(--sea) }
+.pp.au .au-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch }
+.pp.au .au-options button:has(small) { padding:14px; text-align:left; font-size:1rem; font-weight:650 }
+.pp.au .au-options small { display:block; margin-top:.45rem; font-weight:400; font-size:.94rem; line-height:1.45; color:#c4cdc6 }
+.pp.au .au-options button:not(:has(small)) { background:transparent; padding:4px 14px }
+.pp.au .au-options button:nth-last-child(2) { justify-self:end }
+.pp.au .au-options button:last-child { justify-self:start }
+@media(max-width:535px){ .pp.au .au-options button:has(small) { grid-column:1/-1 } }
 .pp.au .au-status { color:var(--sea); font-size:.95rem }
 .pp.au label { display:block; margin:1rem 0 }
 .pp.au label span { display:flex; gap:.72rem; margin-bottom:.4rem; align-items:baseline; font-size:1.06rem }

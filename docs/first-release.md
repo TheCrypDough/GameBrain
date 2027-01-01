@@ -7800,6 +7800,10 @@ The starting choices use English cues in this piece’s direction and name. With
 
 ### First audience
 
+Start on day one. Add “market it from day one” to the pitch and choose **Marketing** to see the lead and specialists alongside the creative teams. **Find your first audience** opens the private desk. You can also use **Find in project** or **Marketing → First audience**.
+
+Choose a piece, compare the two suggestions or write your own. **Save private plan and draft** keeps all the suggested formats in the production plan and gives only this piece a draft. Adjust the production plan first if a format is missing. Use the **Audience team** to test a question or share the three answers with the reviewers you select. When you return from Marketing, Studio opens the last piece you drafted on the current plan.
+
 From a piece in **Production plan**, choose **First audience** before the first build, screening or chapter. Try either starting angle, start blank, or edit an earlier pitch. Choose one person to reach, one thing you could show them and one way to tell whether it mattered. These are hypotheses. The starting angles work offline.
 
 **Save private draft** keeps an alternate in the production. Select **Saved drafts** to revisit older ones. When a new plan continues this piece, you can open its earlier drafts and save a new one on the current plan. Other pieces keep their own history.

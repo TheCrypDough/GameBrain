@@ -30,6 +30,36 @@ test('all first audience angles fit a private campaign without product text',()=
   }
 });
 
+test('a first audience and its first plan save together once and leave the campaign private',async t=>{
+  const {store,other,send}=await studio(t),plans=store.production,desk=plans.audience;
+  const p=store.exploreIdea({requestId:uuid(),brief:'A book and a game. Market them from day one.'});
+  const here='/studio/projects/'+p+'/production/audience';
+  const {stamp,plan}=desk.opening(p);
+  assert.deepEqual(plan.outputs.map(o=>o.kind),['book','game']);
+  const fields={stamp,plan:uuid(),piece:'1',id:uuid(),...campaignText(startingAngles('game')[1])};
+  assert.equal((await send(here,undefined,false)).status,303);
+  assert.equal((await send(here,fields,true,'https://example.invalid')).status,403);
+  assert.throws(()=>desk.first(other,fields),{status:409});
+  assert.throws(()=>desk.first(p,{...fields,stamp:'stale'}),{status:409});
+  assert.throws(()=>desk.first(p,{...fields,piece:'2'}));
+  assert.throws(()=>desk.first(p,{...fields,goal:''}));
+  assert.equal(plans.latest(p),null);
+  const response=await send(here,fields);
+  assert.equal(response.status,303);
+  const saved=plans.latest(p),[book,game]=saved.outputs,done={plan:saved.id,piece:game.id,draft:fields.id};
+  assert.equal(response.headers.get('location'),place(p,game)+'/audience?draft='+fields.id+'#audience-team');
+  assert.deepEqual(desk.first(p,fields),done);
+  assert.throws(()=>desk.first(p,{...fields,id:uuid(),piece:'0'}),{status:409});
+  assert.throws(()=>desk.first(p,{...fields,goal:'Another goal'}),{status:409});
+  assert.throws(()=>desk.first(p,{...fields,plan:uuid()}),{status:409});
+  assert.equal(plans.history(p).length,1);
+  assert.equal(desk.open(p,book.id).drafts.length,0);
+  assert.equal(desk.open(p,game.id).drafts.length,1);
+  assert.equal(desk.recent(p),game.id);
+  assert.equal(store.marketing.details(p).brief,undefined);
+  assert.equal(store.missions.list(p).length,0);
+});
+
 test('private pitches stay with their piece and never switch a stale or differently linked campaign',async t=>{
   const {store,p,other,send}=await studio(t),desk=store.production.audience,plans=store.production;
   const [book,film,game]=plans.save(p,concept()).outputs;
@@ -118,6 +148,48 @@ test('schema 248 gains audience drafts and a stopped reopen retains the prior ca
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('start Marketing from the pitch on a phone and return to the same game draft before building',{skip:!chrome},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const brief='A book, a feature animation, a playable movie and a platformer about clouds. Market it from day one.';
+  const p=store.exploreIdea({requestId:uuid(),brief}),root=origin+'/studio/projects/'+p;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(6000);
+  const el=s=>page.locator(s),errors=[],posts=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  page.on('request',r=>{if(!r.url().startsWith(origin+'/'))errors.push(r.url());if(r.method()==='POST')posts.push(r.postData())});
+  await page.goto(root+'/idea');
+  await el('[data-idea-start="launch"]').tap();
+  assert.match(await el('[data-idea-current]').textContent(),/Marketing & Audience Lead/);
+  await el('[data-idea-editor]').tap();
+  await el('.au-pieces a').filter({hasText:/^Game$/u}).tap();
+  await el('[data-au-tools]').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const choose=i=>el('[data-au-angle]').nth(i).tap();
+  await choose(1);
+  const goal=el('textarea[name="goal"]');
+  await goal.fill('Would you play a second time?');
+  await choose(0);
+  await el('[data-au-undo]').tap();
+  assert.equal(await goal.inputValue(),'Would you play a second time?');
+  assert.equal(store.production.latest(p),null);
+  assert.deepEqual(posts,[]);
+  await el('[data-au-editor] .action').tap();
+  await page.waitForURL(u=>u.hash==='#audience-team');
+  assert.equal(posts.length,1);
+  assert.doesNotMatch(posts[0],/clouds/u);
+  assert.equal(await el('#audience-team').isVisible(),true);
+  await page.goto(root+'/marketing');
+  await page.getByRole('link',{name:'First audience',exact:true}).click();
+  await el('[data-au-tools]').waitFor();
+  assert.equal(await el('.au-pieces a[aria-current]').innerText(),'Game');
+  assert.equal(await goal.inputValue(),'Would you play a second time?');
+  assert.equal(store.marketing.details(p).brief,undefined);
+  assert.deepEqual(errors,[]);
+});
+
 test('the mobile audience desk saves alternatives, protects a stale draft and switches a linked campaign deliberately',{skip:!chrome},async t=>{
   const {store,p,origin,accessKey}=await studio(t);
   const {production:plans}=store;
