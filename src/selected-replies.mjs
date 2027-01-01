@@ -17,8 +17,9 @@ export function replyOffers(recent){
   for(const row of recent){
     if(row.kind!=='handoff'||!row.canvas_question_mission||!row.reply_role||!row.reply_goal||
         row.message_id||row.lead_proposal||row.suggested_crew||!row.body?.trim())continue;
-    if(!groups.has(row.mission_id))groups.set(row.mission_id,[]);
-    groups.get(row.mission_id).push(row);
+    const question=row.catch_root??row.mission_id;
+    if(!groups.has(question))groups.set(question,[]);
+    groups.get(question).push(row);
   }
   for(const rows of groups.values()){
     if(new Set(rows.map(row=>row.reply_role)).size<2)continue;
@@ -43,8 +44,10 @@ export function selectionKeys(value){
 // inside Studio. The next specialist receives only the attributed passages.
 export function selectedReplies(db,projectId,keys){
   const query=db.prepare(`SELECT t.id,m.id AS mission_id,t.specialist AS author,m.goal AS reply_goal,
+      first.input ->> '$.canvasQuestion.catchUp.root' AS catch_root,
       t.input ->> '$.specialistWork.roleId' AS reply_role,r.answer AS body
     FROM mission_task t JOIN mission m ON t.mission_id=m.id
+    JOIN mission_task first ON first.mission_id=m.id AND first.position=1
     JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
     WHERE m.project_id=? AND t.id=? AND t.agent_id=?
       AND json_type(t.input,'$.canvasQuestion')='object'
@@ -55,12 +58,12 @@ export function selectedReplies(db,projectId,keys){
   const quotes=keys.map(([postId,index,digest])=>{
     const row=query.get(projectId,postId,specialistConsultant.id);
     if(!row?.reply_role||!row.body||stamp(row)!==digest||roles.has(row.reply_role)||
-       (missionId&&missionId!==row.mission_id))throw stale();
+       (missionId&&missionId!==(row.catch_root??row.mission_id)))throw stale();
     const line=advicePassages(row.body)[index];
     if(!line)throw stale();
-    missionId=row.mission_id;
+    missionId=row.catch_root??row.mission_id;
     roles.add(row.reply_role);
-    return {postId,author:row.author,index,line};
+    return {postId,author:row.author,index,line,...(row.catch_root&&{round:row.mission_id})};
   });
   const body=quotes.map(({author,line})=>author+' · '+line).join('\n\n');
   if(body.length>specialistMessageLimit)throw new StudioError('Choose shorter lines so they fit together in one question.');

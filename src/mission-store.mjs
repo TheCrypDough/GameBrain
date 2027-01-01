@@ -1,4 +1,5 @@
 import { crewReview } from './crew-review/store.mjs';
+import { canvasCatchUp } from './canvas-catch-up.mjs';
 import { selectedReplies, selectionKeys, verifySelectedReplies } from './selected-replies.mjs';
 import { twoLeads } from './responsibilities/leads.mjs';
 import { responsibilities } from './responsibilities/store.mjs';
@@ -2801,7 +2802,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function canvasTeamSource(projectId, missionId, postId) {
     // Only the specialist tasks of this shared question count. A later plan,
     // another question on the same brief and private consultations stay out.
-    const rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer,
+    let rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer,
         j.result -> '$.replayEdit' AS replay_edit, j.result -> '$.storyMaterial' AS story_material
       FROM mission m JOIN mission_task t ON m.id = t.mission_id LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON (t.position = 2 OR t.input ->> '$.storyMeeting' = 'book-film-game')
@@ -2809,10 +2810,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         AND j.provider = 'ollama' AND j.status = 'completed' AND j.answer = r.answer
       WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ? AND json_type(t.input, '$.canvasQuestion') = 'object'
       ORDER BY t.position`).all(projectId, missionId, specialistConsultant.id);
+    const recovered = rows.length && JSON.parse(rows[0].input).canvasQuestion?.catchUp;
+    if (recovered) rows = catchUp.replies(projectId, missionId);
     if (rows.length < 2 || (postId && !rows.some(row => row.id === postId)) ||
         rows.some(row => row.state !== 'completed' || !row.answer?.trim())) return null;
     const { canvasQuestion, specialistWork } = JSON.parse(rows[0].input);
-    if (canvasQuestion.recipients?.length !== rows.length || !specialistWork?.canvasSource) return null;
+    if ((!recovered && canvasQuestion.recipients?.length !== rows.length) || !specialistWork?.canvasSource) return null;
     const limit = Math.min(specialistMessageLimit, Math.floor(6400 / rows.length));
     const replies = rows.map(row => ({ postId: row.id, author: row.specialist, roleId: JSON.parse(row.input).specialistWork.roleId,
       ...(row.replay_edit && { replayEdit: JSON.parse(row.replay_edit) }),
@@ -2918,6 +2921,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
+  const catchUp = canvasCatchUp({db,scope,write,mission,create,insertTask,startReady,consultations});
   const writerRoom = createWriterMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
     reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyBible});
   const sceneCrew = createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
@@ -2956,6 +2960,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    catchUp,
     responsibilities:duties,
     twoLeads:pairedLeads,
     crewReview:crewReview(db,write,requireProject),
@@ -7518,6 +7523,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!current) throw new StudioError('Set the project execution scope first.', 409);
         if (current.mode !== intent) throw new StudioError('The execution mode changed. Review the current scope before starting.', 409);
         const steps = tasks(missionId);
+        if (JSON.parse(steps[0]?.input ?? 'null')?.canvasQuestion?.catchUp) catchUp.verify(projectId,missionId);
         if (reviewKey(missionId, current.id, steps) !== reviewed) {
           throw new StudioError('The scope or task list changed. Review the mission again before starting.', 409);
         }

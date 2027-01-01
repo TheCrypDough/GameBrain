@@ -5579,6 +5579,17 @@ In Studio choose **Try a playable film**. You can also open *The Second Bell* af
 
 A local OpenBot handoff supplied the wardrobe suggestions and test. The Technical Art Lead assigned the Fashion and Costume Designer, the Cloth and Deformation Specialist and the Animator. The implementation and measurements are separate from their text proposals. [Cloth, sound and timing tests](../test/cue-rehearsal.test.mjs) · [Film to play checks](../test/playable-cut.test.mjs) · [Studio and offline checks](../test/live-canvas.test.mjs)
 
+#### Finish an interrupted team question
+
+Ask two or more specialists an ordinary Canvas question. If one answers and another fails or is interrupted, open **Check missing replies** on the question. In Missions, open the same question. Wait for every assignment to stop. A paused mission can be resumed separately.
+
+1. Read the saved answers. The remaining specialists keep the original question, version and project context. They work independently. If the question included a comparison, the Main Studio Agent waits for a complete set of answers.
+2. Check **Who goes next**. To replace a missing specialist’s model, choose **Change models** and reload the question. Review the recipients and any subscription use before proceeding. A question with version evidence needs a local model for this retry.
+3. Draft the missing assignments for approval, or choose **Ask** in Scoped YOLO. Reopening the same submission takes you back to that round. Each round keeps its own model choices and tasks. An earlier paid request may already have counted toward your allowance.
+4. **See answers together** shows the original order with links to the actual replies. A missed turn can be retried again. If a comparison was requested, the lead gets one answer per person. On Canvas, **Combine replies** can use lines from different rounds of this same question while the replies are in recent chat.
+
+For a changed scope, new question, failed comparison alone, ordered handoff or protected review, open the relevant workflow. A fresh question or **Plan from reply** lets you make a new decision. This recovery path only applies to independent, partially answered Canvas discussions.
+
 #### Combine replies
 
 A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence before the first step. You can hand both ideas to the next specialist without sending their whole discussion.

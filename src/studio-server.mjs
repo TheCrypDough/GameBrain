@@ -843,7 +843,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|delivery-report|trial|repeat-import|control-kit|check-controls|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|catch-up|delivery-report|trial|repeat-import|control-kit|check-controls|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -9075,6 +9075,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               response.getHeader('Content-Security-Policy') + "; media-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
+            if (details.canvasQuestion && (details.canvasQuestion.catchUp ||
+                details.tasks.some(t => ['failed','interrupted'].includes(t.run_state)))) {
+              const panel = missions.catchUp.view(projectId,missionId);
+              if (panel) details.catchUp = { ...panel,defaultModel:runner.configuredLocalModel,required:runner.needsRoleModel };
+            }
             if (details.canvasQuestion?.source.comparisonId) details.directions = await savedEdits(project, details.id, false);
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               scene: details.canvasQuestion && store.storyLab.missionTake(projectId,missionId),
@@ -9142,6 +9147,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
             }
             if (method === 'GET') return page(response, candidateReviewPage(project, review));
+          }
+          if (missionId && operation === 'catch-up' && !taskId && method === 'POST') {
+            const { key } = await formData(request, 2048, ['key']);
+            if (!runner.validateTask || (runner.specialistTextConfigured ?? runner.localTextConfigured) === false)
+              throw new StudioError('Check the text providers before asking again.', 409);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = missions.catchUp.draft(projectId,missionId,key,(task,input) => runner.validateTask(task,input),runner.needsRoleModel);
+            return redirect(response, index + '/' + id);
           }
           if (missionId && operation === 'control-kit' && !taskId && method === 'POST') {
             const { key } = await formData(request, 2048, ['key']);

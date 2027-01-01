@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { replyOffers, selectedReplies } from '../src/selected-replies.mjs';
 import { once } from 'node:events';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -40,6 +42,7 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   const store = openStudio(database);
   const { missions } = store;
   const seen = [];
+  let engineeringReady = false;
   const backend = {
     provider: 'ollama', model: 'canvas-fiction:fixture',
     async installedDigest() { return 'b'.repeat(64); },
@@ -49,7 +52,8 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
       seen.push({ packet, system });
       if (packet.assignments) {
         assert.ok(format);
-        const options = ['npc-writer', 'qa-playtest-lead'].map((roleId, index) => ({
+        const team = ['npc-writer',engineeringReady?'engineering-lead':'qa-playtest-lead'];
+        const options = team.map((roleId, index) => ({
           title: index ? 'Check the beacon' : 'Write a line', goal: 'Clarify the signal.',
           tradeoff: index ? 'Check first.' : 'Faster iteration.',
           tasks: [{ assignment: packet.assignments.find(a => a.roleId === roleId).number, action: 'plan',
@@ -61,7 +65,9 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
       if (packet.question) return { complete: true, message: { role: 'assistant', content: 'Private note for this consultation.' } };
       if (packet.canvasReply) return { complete: true, message: { role: 'assistant', content: 'The light is our way home.' } };
       assert.match(system, /source post and preceding question as reference material/u);
-      if (system.includes('Engineering Lead')) return { complete: false };
+      if (system.includes('Engineering Lead')) return engineeringReady
+        ? {complete:true,message:{role:'assistant',content:'Keep the beacon bright for two seconds.'}}
+        : { complete: false };
       const answer = system.includes('QA & Playtest Lead')
         ? 'Walk the route with sound muted and check the beacon cue.'
         : packet.sourcePost.precedingQuestion ? 'Give the archivist one line after the muted cue.' : 'Let the archivist notice the signal first.';
@@ -293,6 +299,99 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   assert.match(partial.at(-1).last_error, /needs every specialist reply/u);
   assert.equal(seen.length - before, 2);
   assert.ok(seen.slice(before).every(turn => !JSON.stringify(turn.packet).includes(group.focus)));
+
+  const rootPath = base + '/missions/' + missing;
+  const retry = rootPath + '/catch-up';
+  const open = missions.catchUp.view(project, missing);
+  assert.ok(open?.key, JSON.stringify(open));
+  assert.deepEqual(open.choices.map(c => c.name), ['Engineering Lead', studioLead.name]);
+  assert.equal(open.answered, 1);
+  assert.match(await (await send(rootPath)).text(), /Draft for 1 missing specialist/u);
+  assert.match(await (await send(base + '/canvas')).text(), /Check missing replies/u);
+  assert.equal((await send(retry, { key: open.key }, false)).status, 401);
+  assert.equal((await send(retry.replace(project, other), { key: open.key })).status, 404);
+  assert.equal((await send(retry, { key: open.key, message: 'inject' })).status, 400);
+  assert.equal((await send(retry, { key: 'stale' })).status, 409);
+  assert.equal((await send(missionPath + '/catch-up', { key: open.key })).status, 409);
+  const change = (person, model) => missions.consultations.changeModel(project,person,model,missions.consultations.routing(project).stamp);
+  const namedLocal = {id:'saved-local',provider:'ollama',model:'my-model',digest:'c'.repeat(64)};
+  const sub = {id:'sub-'+'e'.repeat(24),provider:'claude',model:'example',digest:'e'.repeat(64)};
+  change('engineering-lead',sub);
+  assert.match(missions.catchUp.view(project,missing).reason,/version or other evidence/u);
+  assert.equal((await send(retry,{ key: open.key })).status,409);
+  change('engineering-lead',namedLocal);
+  assert.match(await (await send(rootPath)).text(), /Ollama · my-model/u);
+  assert.equal((await send(retry,{ key: open.key })).status,409);
+  change('engineering-lead',null);
+  change('npc-writer',namedLocal);
+  assert.equal(missions.catchUp.view(project,missing).key,open.key);
+  change('npc-writer',null);
+  if(chrome){
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    try{
+      const page=await browser.newPage({viewport:{width:360,height:824},isMobile:true,hasTouch:true});
+      const [name,value]=cookie.split('=');
+      await page.context().addCookies([{name,value,url:origin}]);
+      await page.goto(origin+rootPath+'#catch-up');
+      const panel=page.locator('#catch-up');
+      await panel.getByText('Read answer').tap();
+      assert.ok((await panel.innerText()).includes(partial[1].answer));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      await panel.getByText('Read answer').tap();
+      await panel.getByRole('button',{name:'Draft for 1 missing specialist'}).tap();
+      await page.getByRole('heading',{level:1,name:'Missing Canvas replies'}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }finally{await browser.close();}
+  }
+  const [draftA, draftB] = await Promise.all([post(retry, { key: open.key }), post(retry, { key: open.key })]);
+  const roundPath = draftA.get('location');
+  assert.equal(draftB.get('location'), roundPath);
+  const round = roundPath.split('/').at(-1);
+  assert.equal(missions.catchUp.view(project, missing).next, round);
+  const gap = missions.details(project, round);
+  assert.deepEqual(gap.tasks.map(t => t.specialist), ['Engineering Lead', studioLead.name]);
+  assert.equal(gap.state, 'draft');
+  assert.equal(await worker.tick(), false);
+  assert.equal(missions.canvasTeamSource(project, round), null);
+  change('engineering-lead',sub);
+  await authorize(base, round);
+  assert.equal(JSON.parse(missions.details(project,round).tasks[0].input).specialistModel,undefined);
+  change('engineering-lead',null);
+  await drain();
+  assert.deepEqual(missions.details(project, round).tasks.map(t => t.run_state), ['failed','failed']);
+  const renewed = missions.catchUp.view(project, round);
+  assert.equal(renewed.round, 2);
+  assert.ok(renewed.key && renewed.key !== open.key);
+  assert.equal((await send(roundPath + '/catch-up', { key: open.key })).status, 409);
+  const resume = (await post(roundPath + '/catch-up', { key: renewed.key })).get('location');
+  const resumed = resume.split('/').at(-1);
+  engineeringReady = true;
+  const retryAt = seen.length;
+  await authorize(base, resumed);
+  await drain();
+  const restored = missions.details(project, resumed);
+  const [answer, leadResult] = restored.tasks;
+  assert.equal(leadResult.run_state, 'completed', leadResult.last_error ?? leadResult.answer);
+  assert.equal(seen.length - retryAt, 2);
+  assert.deepEqual(seen.at(-2).packet,seen[before].packet);
+  assert.deepEqual(seen.at(-1).packet.canvasReply.replies.map(item => item.text), [answer.answer, partial[1].answer]);
+  assert.match(await (await send(resume)).text(), /All 2 answers together/u);
+  assert.deepEqual(missions.canvasTeamSource(project,resumed,answer.id).team.replies.map(t=>t.postId),
+    [answer.id,partial[1].id]);
+  assert.deepEqual(missions.details(project, missing).tasks.map(t=>t.run_state), ['failed','completed','failed']);
+  assert.equal(missions.catchUp.view(project,resumed).key, undefined);
+  const offers = replyOffers(store.conversation(project).recent);
+  const selected = JSON.parse(offers.get(answer.id));
+  const picks = selected.replies.map(r=>[r.id,0,r.stamp]);
+  const db = new DatabaseSync(database,{readOnly:true});
+  let combined;
+  try { combined = selectedReplies(db,project,picks); }
+  finally { db.close(); }
+  assert.deepEqual(combined.selection.quotes.map(t=>t.postId), [partial[1].id,answer.id]);
+  assert.equal(combined.selection.quotes[1].round,resumed);
+  assert.equal(combined.selection.missionId,missing);
+  engineeringReady = false;
 
   // A direct question can compare the whole team without first creating a
   // brief. Only the selected shared reply goes into a follow-up.
