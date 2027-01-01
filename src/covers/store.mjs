@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {missingPins} from '../library-restore.mjs';
 import {feedbackBook} from './feedback-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {canInspectLibraryImage} from '../library-files.mjs';
@@ -48,15 +49,23 @@ export function coverTrials(db,write,art){
     });
     return {id,format,cards:items,pick,note:note.trim()};
   }
-  function open(p,id){
+  function readTrial(p,id){
     const row=db.prepare('SELECT * FROM cover_trial WHERE project_id=? AND id=?').get(p,id);
     check(row,missing,404);
     check(seal(row)===row.digest,'Check the saved comparison and backup.',409);
+    return row;
+  }
+  function restore(p,id){
+    const trial=JSON.parse(readTrial(p,id).record);
+    return missingPins(db,p,trial.cards.map((card,i)=>['Option '+String.fromCharCode(65+i),card.version]));
+  }
+  function open(p,id){
+    const row=readTrial(p,id);
     const data=normalize(p,JSON.parse(row.record));
     check(data.id===id,missing,409);
     return {...data,version:row.version};
   }
-  return {open,files,feedback:feedbackBook(db,write,open),options(p){
+  return {open,restore,files,feedback:feedbackBook(db,write,open),options(p){
     return db.prepare(`SELECT v.id,v.asset_id,v.sha256,v.preview,v.size,v.label,a.title
       FROM project_library_version p JOIN library_version v ON v.id=p.version_id
       JOIN library_asset a ON a.id=v.asset_id WHERE p.project_id=? AND a.kind='image'

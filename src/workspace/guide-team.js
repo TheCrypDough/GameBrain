@@ -29,6 +29,16 @@ function guideTeam({people,jobs,checks},base,study,routeFor){
       if(topic==='Save and share a playable movie')return ['@playability-specialist','@producer-coordinator','takeover'];
       return ['@playable-film-assembly-specialist','@gameplay-designer','takeover'];
     }
+    if(at('[data-title-studio]')){
+      if(at('[data-ot-motion]:not([hidden])'))return ['@motion-graphics-designer','@film-delivery-specialist','titlemove'];
+      if(at('[data-ot-guide]:not([hidden])'))return ['@menu-and-hud-specialist','@onboarding-designer','interface'];
+      return ['@motion-graphics-designer','@ui-ux-designer','titlemove'];
+    }
+    if(at('[data-cover-trials]'))return ['@audience-researcher','@concept-artist','campaign'];
+    if(at('[data-splats]')){
+      if(at('[data-on-foot][open]'))return ['@controls-designer','@level-designer','city'];
+      return ['@geospatial-mapping-specialist','@blender-camera-and-shots-specialist','scouting'];
+    }
     if(at('[data-card-deck],#promo-form,[data-shared-trailer]'))return ['@store-copywriter','@trailer-and-shorts-producer','trailer'];
     if(at('[data-shot-design][open],[data-ls-camera-team]'))return ['@cinematographer','@blender-camera-and-shots-specialist','flyover'];
     if(at('[data-landscape]'))return ['@terrain-generation-specialist','@weather-systems-specialist','habitat'];

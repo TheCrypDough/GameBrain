@@ -60,6 +60,16 @@ export function projectEntrance(data,e){
   const recent=activity.recent?.[0];
   const starting={'/levels':'level_take','/film-stage':'performance_scene','/content':'content_cut'};
   const plan=projectCoach(href===recent?.path?(activity.coach??recent.desk):starting[href]);
+  // Only extend the current save. A hold, review or task keeps the full spotlight.
+  function tryNext(){
+    if(!recent||recent.path!==href)return;
+    if(recent.desk==='cover_trial')return [href+'/feedback','Review viewer notes'];
+    if(recent.desk==='splat_walk')return [href+'/edit','Try another camera move'];
+    if(!data.homeArt?.connected)return;
+    if(recent.desk==='level_take')return ['/titles?level='+href.slice('/levels/'.length),'Design a start screen'];
+    if(recent.desk==='opening_title')return [href+'#motion=fade-4','Try a four-second reveal'];
+  }
+  const follow=tryNext();
   const home=`/studio/floor?room=${encodeURIComponent(project.id)}`;
   const url=relative=>relative.startsWith('#')||relative.startsWith('/studio/')?relative:path+relative;
   const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
@@ -69,7 +79,7 @@ export function projectEntrance(data,e){
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
     Writing:[['/manuscript','Manuscript'],['/manuscript/outlines','Outlines'],['/manuscript/screenplays','Screenplays'],
       ['/manuscript/continuity','Continuity'],['/manuscript/find','Find in this story'],['/story-lab','Story lab']],
-    Direction:[['/branching-film','Branching film'],['/scout','Location scout'],['/landscape','Landscape'],['/look','Look Studio'],
+    Direction:[['/branching-film','Branching film'],['/scout','Location scout'],['/splats','Splat camera'],['/landscape','Landscape'],['/look','Look Studio'],
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
     Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/workspace/lineups?crews=1','Saved crews'],['/responsibilities','Crew responsibilities'],
       ['/missions','Missions'],['/workbench','Workbench']],
@@ -85,7 +95,7 @@ export function projectEntrance(data,e){
           ${data.homeArt&&!picture?link('/project-art',data.homeArt.version?'Change project art':'Set project art'):''}</div></div>
       ${picture||`<div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>`}
       <div class="pj-action">
-        <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}</p>
+        <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}${follow?` ${link(...follow)}`:''}</p>
         <div class="pj-row"><a class="action" href="${e(url(href))}">${e(action)} <span aria-hidden="true">→</span></a>
           <a class="quiet" href="${path}/workspace">Open workspace</a>
           <a class="quiet" href="${path}/canvas">Open live Canvas</a></div>

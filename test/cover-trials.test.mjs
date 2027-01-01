@@ -433,6 +433,11 @@ test('a saved review stays private, resists a stale overwrite and a repeated imp
   assert.deepEqual(s.coverTrials.open(p,pick.id),pick);
   const work=studioWorkReview(s,p,'feedback.'+nextId);
   assert.equal(work.link,'/content/covers/'+pick.id+'/feedback/'+nextId);
+  const resumes=s.projectActivity(p).recent;
+  assert.equal(resumes.find(r=>r.desk==='cover_feedback').path,work.link);
+  // New notes on the older comparison must not redirect the newer comparison to its parent.
+  assert.equal(resumes.find(r=>r.desk==='cover_trial').path,'/content/covers/'+otherPick.id);
+  assert.doesNotMatch(JSON.stringify(s.floor()),/Do not show|bear|Who was|flare|fb_a|private-mock/);
   assert.match(work.question,/Concept Artist/);
   assert.match(work.parts.asks['store-copywriter'],/keep the picture fixed.*flip a coin.*What does this title promise you/i);
   assert.doesNotMatch(JSON.stringify(work),/Do not show|bear|Who was|flare|fb_a|private-mock/);
@@ -441,6 +446,11 @@ test('a saved review stays private, resists a stale overwrite and a repeated imp
   assert.equal((await send(uri+'/'+id)).status,409);
   assert.equal((await send(uri,post(done,nextId,'progress'))).status,409);
   s.library.unpin(p,files[0].id);
+  const repair=await send(uri+'/'+id);
+  assert.equal(repair.status,409);
+  const page=await repair.text();
+  assert.ok(page.includes('#version-'+files[0].id));
+  assert.ok(page.includes(uri+'/'+id));
   assert.throws(()=>book.open(p,id),{status:409});
 });
 

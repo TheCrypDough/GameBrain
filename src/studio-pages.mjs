@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {pinRepair} from './library-restore.mjs';
 import {performanceTools} from './bloodshot/release.mjs';
 import {assemblyPage} from './assembly/page.mjs';
 import {studioShelf} from './content-shelf-page.mjs';
@@ -1297,6 +1298,7 @@ export function placePage(view) {
 }
 
 export function splatPage(view) {
+  if(view.missing)return layout('Splat camera',pinRepair(view,e),'studio');
   return layout('Splat camera',splatContent(view,e),'studio');
 }
 
@@ -1427,6 +1429,7 @@ export function homeArtPage(view){
   return layout('Project art',artSettings(view,e),'studio');
 }
 export function coverTrialsPage(view){
+  if(view.missing)return layout('Compare covers',pinRepair(view,e),'studio');
   return layout('Compare covers',coverTrialContent(view,e),'studio');
 }
 export function frameNotesPage(view){

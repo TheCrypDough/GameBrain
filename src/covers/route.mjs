@@ -27,6 +27,12 @@ export async function serveCoverTrials([,p,id,feedback,review],tools){
   if(request.method==='GET'){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'");
+    if(id){
+      const missing=book.restore(p,id);
+      if(missing.length)return page(response,render({missing,project,work:'comparison',
+        back:'/studio/projects/'+p,retry:'/studio/projects/'+p+'/content/covers/'+id+
+          (feedback?'/feedback'+(review?'/'+review:''):'')}),409);
+    }
     const digests=id&&await verify(book.open(p,id).cards);
     const trial=id?book.open(p,id):null;
     if(feedback){
