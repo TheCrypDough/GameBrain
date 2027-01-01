@@ -3924,7 +3924,9 @@ In **Splat camera**, review a saved picture, then open **Continue in Blender**. 
 2. **Download camera and model** uses Blender 5.3 with [Gaussian point clouds](https://docs.blender.org/manual/en/5.3/modeling/point_cloud/properties.html). For an imported scene, confirm permission for this copy. Anyone with the file can extract the visible sample, credits and rights. Only include material you can share. The model follows the pass orientation, scale, floor lift and visibility cutoff. Inspect the first and last stops in Rendered view. Point size, lighting, opacity and exposure can look different in Blender.
 3. Play at 24 fps. Timeline markers identify each stop. The first picture is Blender frame 1. Add one to the Studio frame number to compare. **Foot cues.csv** in Blender’s Text Editor keeps both frame numbers, the foot and the surface. The scene is silent. Camera positions include any climb and handheld movement.
 
-Both files contain precise local positions. The scan source, original centre, wall and climb outlines, project and pass names, private notes and Library identifiers stay in Studio. Use a separate copy for changes. A new hold prevents another export from an older approval.
+When a pass has player walls, climbs or lifts, choose **Camera + set guides** or **Camera + model + set guides** to send their positions on every floor as well. Open **Set guides** in the Blender Outliner. Edit the wires or hide the collection to check the picture. The wires stay out of renders. Wall heights are 2.4 m estimates. Lines mark the treads, slopes and landings. Lift rings show where a player can request a ride. These guides are for staging. They do not provide collision. Returning a camera leaves the Studio geometry alone.
+
+All files contain precise local camera positions. The two original download buttons omit set guides. The scan source, original centre, project and pass names, private notes and Library identifiers stay in Studio. Use a separate copy for changes. A new hold prevents another export from an older approval.
 
 #### Compare a scan camera from Blender
 

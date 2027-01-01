@@ -1,4 +1,5 @@
 import { trailForm } from './trail-form.mjs';
+import { landings } from './storeys.mjs';
 import { floorRuns,roomFromScan } from './room.mjs';
 import { photoForm,photoPanel } from './photo-page.mjs';
 import { axes } from './align.mjs';
@@ -194,21 +195,25 @@ function roomOffer({project,take,notes},e){
 function blenderDesk({base,take,source:{pin},canBlend,notes},e,hidden){
   const review=notes[0];
   if(review?.decision!=='approve')return '';
+  const guides=take.plan.walls?.length||take.plan.climbs?.length||landings(take.plan.stops).length;
   return `<details class="gs-more sp-trail" data-blender>
     <summary>Continue in Blender · v${take.version}</summary>
     <p>Open an editable camera with ${take.report.frames} keyed frames at 24 fps. Jump between stop markers. Blender starts at frame 1.</p>
     <strong data-blender-frame></strong>
     ${canBlend?`<form action="${base}/${take.id}/blender" method="post">
       ${hidden('digest',take.digest)}${hidden('review',review.id)}
-      <p>The move includes local positions, framing and a silent foot cue sheet. Add your own set or include the visible model. Walls, climb outlines and notes stay in Studio.</p>
-      <div><button name="include" value="camera">Download camera only</button></div>
+      <p>The move includes local positions, framing and a silent foot cue sheet. Private notes stay here.</p>
+      ${guides?`<p>Choose <b>set guides</b> to include wall lines, climbs and lift positions on all floors. Blender shows editable wires with estimated 2.4 m walls. They stay out of renders. Only the camera comes back.</p>`:''}
+      <div><button name="include" value="camera">Download camera only</button>
+        ${guides?'<button name="include" value="camera-guides">Camera + set guides</button>':''}</div>
     </form>
     <form action="${base}/${take.id}/blender" method="post">
       ${hidden('digest',take.digest)}${hidden('review',review.id)}
       <p>Use Blender 5.3 with Gaussian splats for the model. Anyone with the file can extract ${take.report.visible.toLocaleString('en-US')} points. Colors and edges may differ. Check the opening and last frame in Rendered view.</p>
       ${pin?`<p>${e(pin.credit)} · ${e(pin.rights)}</p>
         <label class="gs-confirm"><input type="checkbox" name="permission" value="yes" required>I can include this model and its credit in an editable file.</label>`:''}
-      <div><button name="include" value="model">Download camera and model</button></div>
+      <div><button name="include" value="model">Download camera and model</button>
+        ${guides?'<button name="include" value="model-guides">Camera + model + set guides</button>':''}</div>
     </form>
     <p>Save your changes in Blender, then open <b>Return scan camera.py</b> in the Text Editor of your trusted export. Alt-P writes a camera JSON beside the scene. <a data-camera-reopen href="${base}/${take.id}/edit#bring-camera">Compare the move in a copy</a>.</p>`:`<p>Set GAMEBRAIN_BLENDER to the Blender executable on the Studio host, then restart Studio. The camera path is available separately above.</p>`}
   </details>`;
