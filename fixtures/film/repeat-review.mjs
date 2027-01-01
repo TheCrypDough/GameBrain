@@ -242,7 +242,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   }
   if (!page) return;
   await page.goto(origin + path + '?note=' + fields.id);
-  assert.ok((await page.locator('blockquote').first().innerText()).includes(brief));
+  assert.ok((await page.locator('#lc-preview [data-viewer-note]').innerText()).includes(brief));
   if (interactive) {
     await page.getByRole('link', { name: 'Review outcome', exact: true }).first().click();
     const outcome = base + '/revisions/' + revisionId + '/outcomes?note=' + fields.id;

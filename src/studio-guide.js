@@ -1308,7 +1308,12 @@
   if (find('[data-edit-decision] form')) add('Decide what to keep', [
     ['Check the moment', 'Play A and B from the same source frame. Is this fix useful on other shots? For a one-time change, just go back.', '[data-compare-edits]'],
     ['Write the rule', 'New specialist questions can use the decision. Blind recording reviews stay independent. Include the situation, the choice and why it helps the audience. Leave out private details.', '[data-edit-decision] form']]);
+  if (find('[data-asset-book]')) add('Keep assets consistent', [
+    ['Start with the detail', 'What should the next shot preserve? Plan a coat and describe one visible feature. You can add its file later.', '[data-ar-edit] [name=cue], .ar-focus'],
+    ['Find it before making it', 'Search by code, name or detail. Check Needs a file before requesting another take.', '[data-ar-search], [data-ar-edit] [name=file]'],
+    ['Keep alternatives', 'Add a variant for a change within the story. Use a new version for a correction. Earlier shots keep the exact version they used.', '.ar-focus, [data-ar-edit] [name=state]']]);
   if (find('[data-references]')) add('Match shot references', [
+    ['Use a registered asset', 'Select a code and variant, then Add to shot. Edit the cue for this shot. Changing the source file detaches the register entry.', '[data-reg-picker]'],
     ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
     ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],
     ['Check the order', 'Move a reference earlier or later. Images, clips and sounds are numbered separately. Name the file that replaces a camera stand-in.', '[data-ref-strip]'],

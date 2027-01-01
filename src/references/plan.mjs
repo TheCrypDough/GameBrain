@@ -71,7 +71,8 @@ export function reviewPlan(data,pins,motion){
     const tag=file&&group[file.kind]?'@'+group[file.kind]+' '+(++counts[file.kind]):'';
     const when=row.start===null||row.start===''||row.start===undefined?'':' · frames '+row.start+'–'+row.end;
     const prefix=tag||'File '+String(index).padStart(2,'0');
-    if(row.version)lines.push(prefix+' · '+label+(row.proxy&&proxy?' · replaces '+motion.actor:'')+when+' — '+row.cue);
+    const code=row.entry?row.code+' v'+row.revision+' · ':'';
+    if(row.version)lines.push(prefix+' · '+code+label+(row.proxy&&proxy?' · replaces '+motion.actor:'')+when+' — '+row.cue);
     items.push({...row,index,tag,file,credit,rights});
   }
   if(!items.length)issues.push('Add a reference before review.');

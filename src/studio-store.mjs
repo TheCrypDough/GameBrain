@@ -418,7 +418,8 @@ import {knowledgeSchema} from './manuscript/knowledge-store.mjs';
 import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
-export const studioSchemaVersion = 265;
+import {assetRegister,registerSchema} from './register/store.mjs';
+export const studioSchemaVersion = 266;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -731,6 +732,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 262) db.exec(titlesSchema);
       if (version <= 263) db.exec(titleMoviesSchema);
       if (version <= 264) db.exec(workflowRetrySchema);
+      if (version <= 265) db.exec(registerSchema);
     });
   } catch (error) {
     db.close();
@@ -1019,6 +1021,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const references=createReferences(db,write,project,storyboards,library.moves);
   const projectDecisions = createProjectDecisions(db, write, project,
     (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review,
     (p, id) => roomForMission(db, p, id));
@@ -1433,7 +1436,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     directorCues:linkedCues,
     directorMovies,
     directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
-    references: createReferences(db,write,project,storyboards,library.moves),
+    references,
+    assetRegister:assetRegister(db,write,project,references),
     marketing,
     project,
     revision,

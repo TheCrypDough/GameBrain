@@ -38,7 +38,7 @@ function differences(set,previous,e) {
     if(JSON.stringify(before)===JSON.stringify(after))continue;
     const old=after?.version&&previous.rows.findIndex(r=>r.version===after.version);
     changes.push(`${i+1} · ${!before?'Added':!after?'Removed':old>=0&&after.version&&old!==i?'Moved from '+(old+1):
-      before.version!==after.version?'File changed':before.role!==after.role?'Role changed':
+      before.version!==after.version?'File changed':before.role!==after.role?'Role changed':before.entry!==after.entry?'Register entry changed':
       before.proxy!==after.proxy?'Stand-in changed':before.cue!==after.cue?'Direction changed':'Timing changed'}`);
   }
   return `<details data-changes><summary>Changes since v${previous.version} · ${changes.length}</summary>
@@ -54,6 +54,7 @@ function review({base,root,saved:s,previous,canCheck},e) {
       <div><span class="sr-meta">${String(index).padStart(2,'0')} · ${tag||'Local'}${start!==null?' · '+start+'–'+end+'f':''}</span>
       <h3>${e(roles[role][0])}${proxy&&s.motion&&s.motion.spec.actor!=='none'?' · replaces '+e(s.motion.spec.actor):''}</h3>
       <p>${e(cue)||'Add a direction.'}</p>
+      ${item.entry?`<a href="${root}/content/register/${item.entry}#selected">${e(item.code)} · v${item.revision}</a>`:''}
       ${f?`<details><summary>${e(f.title)} · ${e(f.label)}${f.pinned?'':' · Unpinned'}</summary>
         <p>${e(item.credit)||'Missing credit'} · ${e(item.rights)||'Missing usage rights'}</p>
         <a href="/studio/library/assets/${f.asset}#version-${version}">${f.pinned?'Open in Library':'Pin this version again'}</a> · ${displaySize(f.size)}</details>`:''}</div></li>`;
@@ -101,7 +102,7 @@ export function referencePage(view,e) {
   const spec=motion?.spec??data;
   const title=data.title??shot?.title??motion?.title??'';
   const older=saved&&history[0].id!==saved.id;
-  const config={id:next,parent:older?null:saved?.id??null,anchor,rows:startingRows(view),choices:view.choices,pins:fileChoices(view)};
+  const config={id:next,parent:older?null:saved?.id??null,anchor,rows:startingRows(view),choices:view.choices,pins:fileChoices(view),register:view.register??[]};
   const query=anchor?'board='+anchor.board+'&amp;version='+anchor.version+'&amp;shot='+anchor.shot:'';
   const buttons=(items,copy=false)=>items.map(row=>`<a class="sr-set" href="${base}${copy?'?'+query+'&amp;copy=':'/'}${row.id}">
     ${copy?'Copy ':''}${e(row.title)} <span>v${row.version}${row.cleared?' · Reviewed':''}</span></a>`).join('');
@@ -109,7 +110,7 @@ export function referencePage(view,e) {
   return `<div class="sr" data-references>
     <div class="sr-row"><div><a class="back" href="${root}/content">← ${e(project.title)} · Content Studio</a>
     <h1>Shot references</h1></div>
-    <div class="sr-links"><a href="#sets">Saved sets</a><a href="${root}/content/moves">Camera moves</a>
+    <div class="sr-links"><a href="${root}/content/register">Asset register</a><a href="#sets">Saved sets</a><a href="${root}/content/moves">Camera moves</a>
     <a href="/studio/library" target="_blank" rel="noopener">Library ↗</a></div></div>
     ${anchor?`<div class="sr-origin"><a href="${root}/content/storyboards/${anchor.board}/${anchor.version}#shot-${anchor.shot}">${e(board.title)} v${board.version} · Shot ${placement} · ${e(shot.title)}</a>
       <a href="${root}/bible/check?medium=film&amp;target=board/${anchor.board}/${anchor.version}/${anchor.shot}">Check continuity</a></div>`:''}
@@ -141,6 +142,12 @@ export function referencePage(view,e) {
       </div>
       <div class="sr-workspace">
         <div class="sr-row"><h2>Reference order</h2><button type="button" class="quiet" data-add>Add reference</button></div>
+        <div class="sr-register">
+          <label>From asset register<select data-reg-picker><option value="">Choose a code and variant</option></select></label>
+          <button type="button" class="quiet" data-reg-add disabled>Add to shot</button>
+          <a href="${root}/content/register" target="_blank" rel="noopener">Manage assets ↗</a>
+        </div>
+        <small data-reg-hint></small>
         <div data-ref-strip class="sr-strip" role="group" aria-label="Reference order"></div>
         <div data-empty class="sr-empty">
           <h3>What belongs in this shot?</h3>
