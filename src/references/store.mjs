@@ -66,6 +66,45 @@ function shotAnchor(anchor){
   return {board:key(anchor.board),version:anchor.version,shot:key(anchor.shot)};
 }
 
+// No instruction is implicitly applied. Track an exact line the creator
+// copied, never the explanation or the private note it came from.
+const targets=new Set(['action','keep','avoid']);
+function links(values){
+  if(values===undefined)return {};
+  assert(Array.isArray(values)&&values.length<=12,'Use at most 12 directing rules per shot.');
+  const used=new Set();
+  const rules=values.map(v=>{
+    const id=key(v?.id);
+    assert(!used.has(id)&&targets.has(v.field),'Choose one place for each directing rule.');
+    used.add(id);
+    return {id,field:v.field};
+  });
+  // Preserve hashes, approvals and package bytes for all earlier sets.
+  return rules.length?{rules}:{};
+}
+
+const decisions=`SELECT d.id,d.title,d.direction,
+  NOT EXISTS(SELECT 1 FROM project_decision n WHERE n.supersedes=d.id) AS current
+  FROM project_decision d WHERE d.project_id=? AND d.outcome='accepted'`;
+function findRules(db,p,search){
+  const term=typeof search==='string'?search.trim():null;
+  assert(term!==null&&term.length<=240,'Search by part of a title or direction.');
+  return db.prepare(decisions+` AND current=1 AND
+    (instr(lower(d.title),lower(?)) OR instr(lower(d.direction),lower(?)))
+    ORDER BY d.rowid DESC LIMIT 41`).all(p,term,term);
+}
+function attached(db,p,plan,fresh=false){
+  if(!plan.rules)return [];
+  const lookup=db.prepare(decisions+' AND d.id=?');
+  return plan.rules.map(({id,field})=>{
+    const rule=lookup.get(p,id);
+    assert(rule&&('\n'+plan[field]+'\n').includes('\n'+rule.direction+'\n'),
+      'Check each linked rule. The wording must match a decision accepted in this project.',409);
+    if(fresh)assert(rule.current,'A rule changed. Open Directing rules and unlink the old wording or replace it before saving.',409);
+    return {...rule,field};
+  });
+}
+
 function clean(data,motion) {
   const title=text(data.title,'Shot title',80),method=choice(data.method,methods,'production approach');
   const frames=motion?.frames??data.frames??144,fps=motion?.fps??data.fps??24;
@@ -94,7 +133,7 @@ function clean(data,motion) {
     }
     return {role,version,cue,start,end,proxy,...(credit&&{credit}),...(rights&&{rights}),...asset};
   });
-  return {title,method,action,keep,avoid,shape,fps,frames,rows};
+  return {title,method,action,keep,avoid,shape,fps,frames,rows,...links(data.rules)};
 }
 
 const assetFields=`SELECT a.id AS asset,a.title,a.kind,v.id,v.preview,v.filename,v.label,v.sha256,v.size,
@@ -174,6 +213,7 @@ export function createReferences(db,write,project,storyboards,moves){
         assert(existing.project_id===projectId&&existing.parent===parent&&existing.stamp===stamp,conflict,409);
         return open(projectId,id);
       }
+      attached(db,projectId,data,true);
       const prior=parent&&open(projectId,parent);
       if(prior){
         assert(JSON.stringify(anchor)===JSON.stringify(prior.anchor),'Use a separate set for a different shot.',409);
@@ -238,5 +278,6 @@ export function createReferences(db,write,project,storyboards,moves){
         ${version?'AND s.version_id=?':''}
       GROUP BY r.id,s.version_id ORDER BY r.rowid DESC`).all(projectId,...(version?[key(version)]:[]));
   }
-  return {resolve,pins,list,open,save,history,ready,review,withdraw,forExport,uses};
+  return {resolve,pins,list,open,save,history,ready,review,withdraw,forExport,uses,
+    rules:(p,term)=>findRules(db,p,term),linked:(p,set)=>attached(db,p,set)};
 }

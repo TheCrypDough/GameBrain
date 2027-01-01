@@ -57,7 +57,7 @@ function comparison(view,c,e){
         '<span>Review the set to check missing or multiple files before replacing a reference.</span>'}
       <a href="${root}/content/takes/${view.board.id}/${view.board.version}/${to.shot.id}">Compare takes</a>
     </div>
-    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p>`:''}
+    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p><a href="${root}/decisions?shot=match.${last.id}">Directing rule →</a>`:''}
     <details data-mc-form ${last?'':'open'}><summary>${last?'Update decision':'Was this intentional?'}</summary>
       <form method="post" action="${view.path}">
         ${inputs({request:randomUUID(),prior:last?.id||'',earlier:from.set.id,later:to.set.id,asset:code,picks:view.picks.join(',')})}
@@ -66,7 +66,7 @@ function comparison(view,c,e){
         <button class="quiet">Save decision</button><output role="status"></output>
       </form></details>
     ${history.length>1?`<details><summary>Earlier decisions · ${history.length-1}</summary><ol>
-      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p></li>`).join('')}</ol></details>`:''}
+      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p><a href="${root}/decisions?shot=match.${row.id}">Directing rule →</a></li>`).join('')}</ol></details>`:''}
   </article>`;
 }
 function appearances(view,e){
@@ -124,7 +124,7 @@ function inspect(view,e){
 export function matchPage(view,e){
   const {root,project,boards,base}=view;
   return `<link rel="stylesheet" href="/register/matches.css">
-    <section class="mc" data-matches>
+    <section class="mc" data-shot-matches>
       <nav class="mc-links"><a href="${root}/content">← ${e(project.title)} · Content Studio</a>
         <a href="${root}/content/register">Asset register</a><a href="${root}/content/takes">Take log</a>
         <a href="${root}/content/storyboards">Storyboards</a></nav>

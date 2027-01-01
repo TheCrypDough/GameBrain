@@ -28,6 +28,11 @@ export async function referenceRoute([,projectId,id,operation],tools) {
   const review=key=>redirect(response,base+'/'+key+'#review');
   if((id||request.method!=='GET')&&query.size)throw new StudioError('Open one reference set at a time.');
   if(request.method==='GET'){
+    if(!id&&query.size===1&&query.has('rules')){
+      const rows=refs.rules(projectId,query.get('rules'));
+      response.setHeader('Content-Type','application/json');
+      return response.end(JSON.stringify({rules:rows.slice(0,40),more:rows.length>40}));
+    }
     if(!id&&query.size===1&&query.get('pins')==='1'){
       response.setHeader('Content-Type','application/json');
       return response.end(JSON.stringify(fileChoices({pins:refs.pins(projectId)})));
@@ -52,7 +57,8 @@ export async function referenceRoute([,projectId,id,operation],tools) {
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; media-src 'self'; img-src 'self'; connect-src 'self'");
       const register=store.assetRegister.list(projectId).map(({id,code,name,state,revision,role,file,cue})=>
         ({id,code,name,state,revision,role,file,cue}));
-      return page(response,render({project,root,base,saved,starter,anchor,...shot,choices,move,motion,pins,register,
+      const linked=refs.linked(projectId,saved??starter??{});
+      return page(response,render({project,root,base,saved,starter,anchor,linked,...shot,choices,move,motion,pins,register,
         history,previous,related:refs.list(projectId,anchor),sets:anchor?refs.list(projectId):[],next:randomUUID(),canCheck:!!libraryFiles}));
     }
   }

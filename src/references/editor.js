@@ -1,3 +1,4 @@
+import {directions} from './rules.js';
 import { roles,recipes,compatible,canReplace,reviewPlan,maxRows } from './plan.mjs';
 
 const find=selector=>document.querySelector(selector);
@@ -23,8 +24,9 @@ function node(tag,text) {
   if(text!==undefined)el.textContent=text;
   return el;
 }
+const chosenRules=directions(form,config.linked,summary);
 function payload(){
-  return {id:config.id,parent:config.parent,anchor:config.anchor,rows,
+  return {id:config.id,rules:chosenRules(),parent:config.parent,anchor:config.anchor,rows,
     ...Object.fromEntries(['title','action','method','move','keep','avoid','shape'].map(k=>[k,field(k).value])),
     frames:field('frames').valueAsNumber,fps:Number(field('fps').value)};
 }
@@ -261,8 +263,9 @@ form.onsubmit=async event=>{
   try{
     const r=await fetch(endpoint,{method:'POST',headers:{Accept:'application/json'},body,redirect:'error',signal:AbortSignal.timeout(30000)});
     if(!r.ok){
-      const html=new DOMParser().parseFromString(await r.text(),'text/html');
-      status(html.querySelector('main p')?.textContent||'Check the fields and try again.');
+      const message=r.headers.get('Content-Type')?.includes('application/json')?(await r.json()).error:
+        new DOMParser().parseFromString(await r.text(),'text/html').querySelector('[role=alert]')?.textContent;
+      status(message||'Check the fields and try again.');
       return;
     }
     const {id}=await r.json();

@@ -306,7 +306,7 @@ test('a phone can return from Canvas to the old note and mark after a different 
     const el=s=>page.locator(s);
     const detail=origin+root+'/content/takes/'+anchor.board+'/3/'+anchor.shot;
     await page.goto(detail);
-    await el('.tk-saved a').tap();
+    await el('.tk-saved a[href*="studioWork=slate."]').tap();
     await page.waitForURL(origin+path);
     assert.equal(await el('[data-use-piece]').isChecked(),false);
     await el('[data-reference-crew]').tap();
@@ -334,4 +334,28 @@ test('a phone can return from Canvas to the old note and mark after a different 
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal(log.get(p,one.id).review,2);
     assert.deepEqual(errors,[]);
+});
+
+test('an earlier take can teach a rule while retaining the exact trim mark and private note',async t=>{
+  const {store,p,other}=await studio(t);
+  const {anchor,pin,log}=slate(store,p);
+  const one=await log.log(p,anchor,input(pin('Private marker')),noop,noop);
+  const first=log.review(p,one.id,decision({mark:'0.375',note:'Unaired detail.'}));
+  const token='take.'+first.review_id;
+  const decisions=store.projectDecisions;
+  const source=decisions.fromShot(p,token);
+  assert.match(source.label,/0.375 s/u);
+  assert.ok(source.path.endsWith('#decision-'+first.review_id));
+  assert.throws(()=>decisions.fromShot(other,token),{status:404});
+  const rule={id:id(),title:'First glance',outcome:'accepted',direction:'Hold one beat.',rationale:'See the shift.',
+    digest:source.digest,shot:token};
+  decisions.record(p,rule);
+  const next=log.review(p,one.id,decision({expected:'1',mark:'0',note:'Later suggestion.'}));
+  const earlier=decisions.fromShot(p,token);
+  assert.equal(earlier.current.id,rule.id);
+  assert.equal(earlier.newer,'take.'+next.review_id);
+  assert.equal(earlier.note,'Unaired detail.');
+  assert.equal(earlier.digest,source.digest);
+  assert.deepEqual(earlier.others.map(r=>r.note),['Later suggestion.']);
+  assert.ok(!JSON.stringify(decisions.context(p)).includes('Unaired detail.'));
 });

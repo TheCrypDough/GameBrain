@@ -1308,7 +1308,10 @@
   if (find('[data-edit-decision] form')) add('Decide what to keep', [
     ['Check the moment', 'Play A and B from the same source frame. Is this fix useful on other shots? For a one-time change, just go back.', '[data-compare-edits]'],
     ['Write the rule', 'New specialist questions can use the decision. Blind recording reviews stay independent. Include the situation, the choice and why it helps the audience. Leave out private details.', '[data-edit-decision] form']]);
-  if (find('[data-matches]')) add('Match shots', [
+  if (find('[data-shot-rule]')) add('Directing rule', [
+    ['One fix or a pattern?', 'Compare notes about this shot or asset. If the problem only appears once, you can leave it in the shot log.', '[data-shot-rule] section'],
+    ['Decide what carries forward', 'State when the rule applies, what to do and why. Only your decision goes into future crew guidance. You can revise it later.', '[data-shot-rule] section:last-child']]);
+  if (find('[data-shot-matches]')) add('Match shots', [
     ['Choose a sequence', 'Open two shots using the same registered item. Check whether each set is a plan or came from a placed take.', '.mc-boards a, #sources'],
     ['Look for a change', 'Follow one asset through the shots. A reverse angle without that asset does not break the comparison. Check the actual footage before deciding.', '.mc-strip, #sources'],
     ['Decide what to keep', 'Mark a change as intentional or flag a repair. Try the earlier reference in a private draft. Check the exact cue, file and timing before saving.', '[data-mc-form] summary, #sources']]);
@@ -1322,6 +1325,7 @@
     ['Find it before making it', 'Search by code, name or detail. Check Needs a file before requesting another take.', '[data-ar-search], [data-ar-edit] [name=file]'],
     ['Keep alternatives', 'Add a variant for a change within the story. Use a new version for a correction. Earlier shots keep the exact version they used.', '.ar-focus, [data-ar-edit] [name=state]']]);
   if (find('[data-references]')) add('Match shot references', [
+    ['Apply a directing rule', 'Open Directing rules and choose one accepted instruction. Check the exact words and where they belong. Edit the words to make this shot an exception.', '[data-sr-rules] summary'],
     ['Use a registered asset', 'Select a code and variant, then Add to shot. Edit the cue for this shot. Changing the source file detaches the register entry.', '[data-reg-picker]'],
     ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
     ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],

@@ -4718,7 +4718,7 @@ function sourceNotes(reply) {
   const defaults = reply.cues ? 'Film · ' + reply.cues.film + '\nPlay · ' + reply.cues.play : '';
   return `<input type="hidden" name="digest" value="${e(reply.digest)}">
     ${parts.length || defaults ? `<div data-excerpts hidden>
-      <label>Start from the reply<select data-passage>
+      <label>${reply.fromShot?'Start from the note':'Start from the reply'}<select data-passage>
         ${defaults ? `<option value="${e(defaults)}">My film cue and player action</option>` : ''}
         ${parts.map(part => `<option value="${e(part)}">${e(part)}</option>`).join('')}
       </select></label>
@@ -4803,8 +4803,39 @@ function reviewDecision(project, review) {
     </div><script src="/edit-playback.js" defer></script>`, 'studio');
 }
 
+function shotDecision(project, shot) {
+  const base = projectPath(project.id), path = base + '/decisions';
+  const {current, token, newer, others} = shot;
+  const record = path + '?shot=' + token;
+  return layout('Directing rule', `<div class="hero">
+    <a class="back" href="${base}${e(shot.path)}">← ${shot.take?'Take log':'Match shots'} · ${e(shot.label)}</a>
+    <h1>Directing rule</h1>
+    <p>${e(project.title)} · <a href="${path}">Project decisions</a></p></div>
+    <div class="detail-grid studio-grid reply-decision" data-shot-rule>
+      <section class="panel">
+        <h2>Private note</h2>
+        <p>${e(shot.label)} · ${e(shot.intent)} · Decision ${shot.revision}</p>
+        <p class="prose" dir="auto">${e(shot.note)||'No written note.'}</p>
+        ${newer?`<p>A later decision exists. <a href="${path}?shot=${newer}">Check the latest →</a></p>`:''}
+        ${others.length?`<details><summary>Other notes on this ${shot.take?'shot':'asset'} · ${others.length}</summary>
+          <ol class="index">${others.map(n=>`<li><a href="${path}?shot=${n.token}">${e(n.label)}</a>
+            <p class="prose" dir="auto">${e(n.note)}</p></li>`).join('')}</ol></details>`:''}
+      </section>
+      <section class="panel">
+        ${current?`<h2>Your decision</h2>${decisionEntry(current)}
+          <a href="${path}?saved=${current.id}#decision-${current.id}">Open or revise this decision</a>
+          <p>${shot.recent?'In the latest '+decisionLimits.context+' crew decisions.':'Outside the latest '+decisionLimits.context+' crew decisions.'}</p>`:
+          `<h2>What should the crew learn?</h2>
+          <p>When does it apply? Try “Keep the cuffs dry until the storm starts.” Leave a one-off fix in the note.</p>
+          <p>New crew tasks can use these four fields from your latest ${decisionLimits.context} decisions, even rejected ideas. Saving won’t start a job.</p>
+          ${decisionForm(record, null, {body:shot.note,digest:shot.digest,fromShot:true})}`}
+      </section></div>`, 'studio');
+}
+
 function decisionOrigin(base, origin) {
   if (!origin) return '';
+  if (origin.shot) return origin.unavailable ? '<p class="muted">The original shot note changed or is unavailable.</p>'
+    : `<p><a href="${base}/decisions?shot=${e(origin.shot)}">Original shot note · ${e(origin.label)}</a></p>`;
   if (origin.review) return origin.unavailable ? '<p class="muted">The original edit review changed or is unavailable.</p>'
     : `<p><a href="${base}/decisions?review=${e(origin.review)}">Original edit review · source frame ${origin.cue}</a></p>`;
   if (origin.unavailable) return '<p class="muted">The original reply changed or is unavailable.</p>';
@@ -4966,7 +4997,8 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
     </section></div>`, 'studio');
 }
 
-export function projectDecisionsPage({ project, page, hasOlder, decisions, reply, review }) {
+export function projectDecisionsPage({ project, page, hasOlder, decisions, reply, review, shot }) {
+  if (shot) return shotDecision(project, shot);
   if (review) return reviewDecision(project, review);
   if (reply) return replyDecision(project, reply);
   const back = projectPath(project.id);

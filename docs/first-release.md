@@ -141,6 +141,14 @@ Pick another moment in this session, then choose [**Compare covers**](#compare-c
 
 Use a video up to one hour, 16 megapixels and 8,192 pixels per edge. Studio preserves orientation, fits the longer edge within 1,280 pixels and limits the picture to 921,600 pixels. Smaller pictures stay at source size. If the host cannot confirm the picture size, timing or original file, check the source or render a shorter clip first.
 
+### Directing rules
+
+Open **Directing rule** on a saved [take](#take-log) or [continuity note](#match-shots). Review nearby notes about the same shot or asset. When a problem keeps recurring, decide what your crew should do and why. You can insert a short line from your note and edit it. A single correction can stay private indefinitely.
+
+Only a decision you record enters [Project decisions](#project-decisions). New crew work can use your latest eight current decisions, including rejected ideas. The link to the original private note stays in the project through revisions. Saving a decision starts no job.
+
+In **Shot references → Directing rules**, search for any current accepted decision by title or direction. Read the exact words before adding them to **Action**, **Keep** or **Exclude**. Only those words enter a reviewed shot package. Earlier versions keep the wording you used. If you change the rule later, check the superseded direction before saving a new set. Unlink to keep your own wording, or remove the old text and add a replacement. Editing an inserted line also removes its link.
+
 ### Match shots
 
 In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaway with no coat, then the wet variant in a reverse angle. The strip follows the coat past the cutaway. Check changes in variants, register versions and direction. Select the reference sets if the studio cannot tell which one you used. A recorded take placement is useful while the same file and trim stay on the board. Otherwise the studio can suggest a single current set made for that shot on that version.
