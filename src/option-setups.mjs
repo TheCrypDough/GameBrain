@@ -40,7 +40,7 @@ function words({option,lines}){
 export function openingSetup(source,choice='cues'){
   if(!Object.hasOwn(openings,choice))throw new StudioError('Choose an opening shot.');
   const text=words(source).join('\n');
-  const result=stageSetup(text);
+  const result=stageSetup(text,source.option.room);
   const first=result.plan.shots[0];
   if(choice==='cues'){
     // A single framing note can define the opening. Leave contradictory

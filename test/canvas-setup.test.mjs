@@ -265,7 +265,7 @@ test('choose a starting team, customize and reopen it on a phone without sending
 async function focusedReview(t){
   const room=await reviewSetup(t),{base,cookie,s,p}=room;
   const {scopeId}=await (await save(room,{...permission,mode:'yolo'})).json();
-  const briefId=s.postBrief(p,{id:randomUUID(),brief:'Will they recognize the hidden exit?'});
+  const briefId=s.postBrief(p,{id:randomUUID(),brief:'Will they recognize the hidden exit in the entry hall?'});
   const goal='Recognize the open door.',guard='Keep the room unlit.';
   const response=await fetch(base+'/missions/lead-review',{method:'POST',headers:{cookie,origin:new URL(base).origin,
     accept:'application/json'},body:new URLSearchParams({briefId,expectedScopeId:scopeId,group:'roundtable',
@@ -344,7 +344,11 @@ test('rehearse a completed proposal in four private editors without drafting ano
       const settings=html.match(i%4===0?/data-film-stage="([^"]+)"/u:/data-lv-game="([^"]+)"/u)[1];
       assert.doesNotMatch(settings,/85 mm lens|rainforest with|hidden exit|Tradeoff|Lose the|room unlit|open door/iu);
       const config=JSON.parse(settings.replaceAll('&quot;','"'));
-      if(i%4===0)assert.equal(config.plan.shots[0].lens,second?28:85);
+      if(i%4===0){
+        assert.equal(config.plan.shots[0].lens,second?28:85);
+        assert.ok(config.plan.dressing.some(o=>o.kind==='arch'));
+        assert.doesNotMatch(settings,/entry hall/iu);
+      }
       else if(second)assert.equal(config.data.theme,'Rainforest');
       else assert.deepEqual([config.data.genre,config.data.route,config.data.guards],['stealth','Gallery','One']);
     }

@@ -593,6 +593,10 @@ On a host with movie rendering enabled, render a private MP4. **Start rough cut*
 
 Open **Set & light → Dress the set**. Place a dining room, reading room, entry hall, command deck, freight bay or forest clearing. Use **Soundstage** for a plain floor behind the indoor pieces. You can mix any of the 20 objects with your own backdrop or imported model. Placing another arrangement replaces only the stage objects. **Undo** brings the previous arrangement back.
 
+Use **Describe a set** to combine instructions. Try “Dining room. Remove one chair. Add a red lamp on the right.” Check the recognized changes before **Apply to set**. A named arrangement replaces the objects. Other instructions add to or remove from the current set. The note stays in this tab. This is a small local vocabulary with counts from one to four, object names, finishes and left or right placement. You can adjust every object afterwards.
+
+Starting from a pitch or comparing the team’s two proposals can also place these rooms and objects. A missing chair suggests a dining table with one place empty. Each proposal inherits the original set unless it names another room, and a new instruction for a prop takes precedence. Only the recognized controls travel into the picture.
+
 Select a number in the overhead view or choose an object by name. Drag the marker, zoom to separate nearby pieces or use the sliders to position it in centimetres. Turn, lift, scale, change its finish, duplicate it or remove it. Save to keep an editable version. Props travel with the scene into the movie, playable handoff, Blender and Godot. They are visual scenery. Walking characters can pass through them.
 
 #### Put a performer behind a foreground object

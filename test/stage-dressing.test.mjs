@@ -3,8 +3,45 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {layouts,props,stageLayout,prop,readDressing,maxDressing} from '../src/figure/stage-dressing.mjs';
 import {readStage,shotList,coverage} from '../src/figure/stage.mjs';
+import {setCues,stageDirection} from '../src/figure/set-direction.mjs';
+import {stageSetup} from '../src/figure/pitch.mjs';
 import {worldGlb} from '../src/figure/film-world.mjs';
 import {stageHost,chrome,sameStagePicture} from './fixtures/stage-host.mjs';
+
+test('a pitch and both proposals start with the same original room and recognized directions only',()=>{
+  for(const [key,name] of Object.entries(layouts)){
+    const {plan}=stageSetup('A solo scene in the '+name+'.');
+    assert.equal(plan.set,'studio');
+    assert.deepEqual(plan.dressing,stageLayout(key));
+  }
+  for(const [kind,label] of Object.entries(props)){
+    const {items}=stageDirection(setCues('Add a '+label+' on the left.'));
+    assert.equal(items.length,1,label);
+    assert.equal(items[0].kind,kind);
+    assert.ok(items[0].x<0);
+  }
+  const brief='Will they spot the missing chair before sitting down? Personal words.';
+  const cues=setCues(brief),base=stageSetup(brief).plan;
+  assert.equal(base.dressing.filter(p=>p.kind==='chair').length,3);
+  assert.doesNotMatch(JSON.stringify({cues,base}),/Personal|sitting/u);
+  for(const line of ['A low angle.','Show a missing chair at night.','Remove one chair.',
+    'See the missing chair.\nPoint to the missing chair.\nRemove one chair.',
+    'Find the missing chair.\nPause on the missing chair.'])
+    assert.deepEqual(stageSetup(line,cues).plan.dressing,base.dressing);
+  const look=stageSetup('Glance at the missing chair.',cues);
+  const open=stageSetup('Try negative space at the table.',cues);
+  assert.equal(look.a.motion,'still');assert.equal(look.a.face,'scan');
+  assert.equal(open.plan.shots[0].height,'high');
+  assert.deepEqual(stageSetup('A freight bay.',cues).plan.dressing,stageLayout('freight'));
+  assert.equal(stageSetup('Dining room on a rooftop.').plan.set,'terrace');
+  assert.equal(stageSetup("Don't add a lamp. Avoid a dining room. No chairs.").plan.dressing,undefined);
+  assert.deepEqual(stageDirection(setCues('Missing chair.'),[prop('chair'),prop('lamp')]).items,[prop('lamp')]);
+  assert.match(stageDirection(setCues('A freight bay and a dining room.')).warning,/one arrangement/u);
+  assert.match(stageDirection(setCues('Add a sofa. '.repeat(21))).warning,/shorter/u);
+  assert.match(stageDirection(setCues('Dining room. Add four clocks.')).warning,/exceed/u);
+  const {items}=stageDirection(setCues('Add two ivory chairs on the left. Put a blue clock on the right. Remove one ivory chair.'));
+  assert.deepEqual(items.map(o=>[o.kind,o.paint,Math.sign(o.x)]),[['chair','ivory',-1],['clock','ash',1]]);
+});
 
 test('stage objects have a strict public shape and named editable meshes in every arrangement',async()=>{
   const kinds=new Set();
@@ -49,7 +86,23 @@ test('a phone director can place, drag, copy, undo, save and reopen a furnished 
   const view=at('view'),snap=()=>view.evaluate(c=>c.toDataURL());
   await at('tab=set').tap();await at('plan=set').selectOption('studio');
   const empty=await snap();
-  await desk.locator('summary').tap();
+  await desk.locator('summary').first().tap();
+  await get('text').locator('summary').tap();
+  await get('note').fill('<img onerror="bad"> Some unfurnished place.');
+  assert.equal(await get('apply').isDisabled(),true);
+  await get('note').fill('Dining room. Remove one chair. Add a red lamp on the right.');
+  assert.match(await get('reading').innerText(),/Dining room.+Remove Chair × 1.+Vermilion Standing lamp.+17 of 20/u);
+  assert.equal(await snap(),empty);
+  await get('apply').tap();
+  assert.equal(await get('apply').isDisabled(),true);
+  assert.equal(await get('paint').inputValue(),'red');
+  assert.ok(Number(await get('value=x').inputValue())>0);
+  await get('note').fill('Add four stools.');
+  assert.equal(await get('apply').isDisabled(),true);
+  await at('undo').tap();assert.equal(await snap(),empty);
+  assert.equal(await get('apply').isDisabled(),false);
+  await get('note').fill('');
+  await get('text').locator('summary').tap();
   await get('layout').selectOption('meal');await get('place').tap();
   assert.equal(await get('choice').locator('option').count(),17);
   const furnished=await snap();

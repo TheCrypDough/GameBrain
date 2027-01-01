@@ -30,7 +30,8 @@ function describe(){
   const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
   const differences=[];
   if(!same(a.source.figures,b.source.figures))differences.push('cast or action');
-  const {shots:sa,...pa}=a.plan,{shots:sb,...pb}=b.plan;
+  const {shots:sa,dressing:da,...pa}=a.plan,{shots:sb,dressing:db,...pb}=b.plan;
+  if(!same(da,db))differences.push('set dressing');
   if(!same(pa,pb))differences.push('stage or look');
   if(!same(sa,sb)){
     const number=Array.from({length:Math.max(sa.length,sb.length)},(_,i)=>i).find(i=>!same(sa[i],sb[i]));
