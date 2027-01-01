@@ -1,5 +1,6 @@
 import {StudioError,choice,required} from '../studio-fields.mjs';
 import {kinds} from './store.mjs';
+import {sameDirection} from './takes.mjs';
 
 export const matchSchema=`
   CREATE TABLE IF NOT EXISTS shot_match_note (
@@ -60,14 +61,44 @@ function differences(shots,notes){
   return changes;
 }
 
+// Read only the log fields used on the strip. Never enumerate each shot's
+// media, full review history or other shots from a later board.
+function shootProgress(db,p,board,latest){
+  const shots=new Map(board.shots.map(s=>[s.id,{logged:0,keeper:null}]));
+  const rows=db.prepare(`SELECT t.shot,t.id,t.version,t.code,t.ordinal,t.stage,
+    t.start_ms,t.end_ms,t.reference_id,r.id AS review,r.decision,
+    p.version_id IS NOT NULL AS pinned
+    FROM shot_take t
+    LEFT JOIN project_library_version p ON p.project_id=t.project_id AND p.version_id=t.file
+    LEFT JOIN shot_take_review r ON r.take_id=t.id AND r.revision=(
+      SELECT max(revision) FROM shot_take_review WHERE take_id=t.id)
+    WHERE t.project_id=? AND t.board=? AND t.version<=? ORDER BY t.ordinal DESC`);
+  const source=db.prepare(`SELECT content FROM storyboard_version WHERE storyboard_id=? AND version=?`);
+  const versions=new Map([[board.version,board]]);
+  const gaps=new Set(board.shots.filter(s=>!s.video).map(s=>s.id));
+  for(const r of rows.iterate(p,board.id,board.version)){
+    const progress=shots.get(r.shot);
+    if(!progress)continue;
+    progress.logged++;
+    if(latest!==board.version||!gaps.has(r.shot)||progress.keeper||!r.pinned||r.decision!=='keep')continue;
+    if(!versions.has(r.version))versions.set(r.version,JSON.parse(source.get(board.id,r.version).content));
+    const original=versions.get(r.version),shot=original.shots.find(s=>s.id===r.shot);
+    if(shot&&sameDirection({board:original,shot},board))
+      progress.keeper={...r,slate:r.code+'-T'+String(r.ordinal).padStart(2,'0')};
+  }
+  return shots;
+}
+
 export function matchStore(db,write,{storyboards,register,refs}){
   function takeFor(project,board,shot){
     if(!shot.video)return null;
     // Matching file names, or even identical trims, do not prove which
     // reference set was chosen. Require uninterrupted explicit placement.
     const row=db.prepare(`SELECT t.id,t.code,t.ordinal,t.file,t.reference_id,t.start_ms,t.end_ms,u.placed,r.id AS decision,
-      r.revision,(SELECT max(revision) FROM shot_take_review WHERE take_id=t.id) AS latest
+      r.revision,l.id AS recent,l.revision AS latest,l.decision AS status
       FROM shot_take_use u JOIN shot_take_review r ON r.id=u.review_id JOIN shot_take t ON t.id=r.take_id
+      JOIN shot_take_review l ON l.take_id=t.id AND l.revision=(
+        SELECT max(revision) FROM shot_take_review WHERE take_id=t.id)
       WHERE t.project_id=? AND u.board=? AND u.placed<=? AND t.shot=? ORDER BY u.placed DESC,u.rowid DESC LIMIT 1`)
       .get(project,board.id,board.version,shot.id);
     if(!row||!same(row,shot.video))return null;
@@ -88,6 +119,7 @@ export function matchStore(db,write,{storyboards,register,refs}){
       NOT EXISTS(SELECT 1 FROM shot_reference b WHERE b.parent=r.id) AS current
       FROM shot_reference r WHERE r.project_id=? AND r.board=? AND r.shot=? AND r.board_version<=?
       ORDER BY r.board_version DESC,r.rowid DESC`);
+    const progress=shootProgress(db,p,board,latest);
     const shots=board.shots.map((shot,i)=>{
       const take=takeFor(p,board,shot),available=select.all(p,id,shot.id,version);
       const direct=available.filter(r=>r.board_version===version&&r.current);
@@ -108,10 +140,11 @@ export function matchStore(db,write,{storyboards,register,refs}){
         if(!groups.size)checks.push('No registered references to compare.');
         checks.push(...set.issues);
       }
-      if(shot.video&&!pinned.get(p,shot.video.id))checks.push('The original shot footage is no longer pinned.');
+      const missingPin=Boolean(shot.video&&!pinned.get(p,shot.video.id));
+      if(missingPin)checks.push('The original shot footage is no longer pinned.');
       if(shot.video&&!take)checks.push('No uninterrupted take placement. Check which plan was used.');
       if(take&&take.revision!==take.latest)checks.push('There is a newer decision on the placed take.');
-      return {shot,number:i+1,available,set,groups,checks,take};
+      return {shot,number:i+1,available,set,groups,checks,take,missingPin,...progress.get(shot.id)};
     });
     const notes=new Map();
     const history=db.prepare(`SELECT * FROM shot_match_note

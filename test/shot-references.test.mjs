@@ -696,8 +696,12 @@ test('on a phone, flag a changed jacket and open an editable replacement with it
     await el('.mc-change').waitFor();
     assert.equal(page.url(),origin+path);
     assert.equal(await el('.mc-asset img').count(),2);
+    assert.equal(await el('#shoot .mc-flags a').getAttribute('href'),'#match-3-'+dry.code);
+    assert.match(await el('#shoot .mc-flags').innerText(),/Check/u);
     await el('#sources select').first().selectOption('');
     assert.ok(await el('[data-stale]').isVisible());
+    assert.ok(!await el('#shoot .mc-flags').isVisible());
+    assert.ok(await el('#shoot li').first().isVisible());
     await el('#sources select').first().selectOption(first.id);
     assert.ok(!await el('[data-stale]').isVisible());
     await el('[name=intent]').selectOption('fix');
@@ -705,6 +709,7 @@ test('on a phone, flag a changed jacket and open an editable replacement with it
     await el('[data-mc-form] button').tap();
     await el('.mc-note').first().waitFor();
     assert.equal((await el('.mc-change [data-result]').innerText()),'Needs repair');
+    assert.match(await el('#shoot .mc-flags').innerText(),/Repair/u);
     assert.equal(await el('[data-mc-history] a').count(),1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(origin+base);

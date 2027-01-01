@@ -5650,6 +5650,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       <a href="${projectPath(project.id)}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a>
       <a href="${projectPath(project.id)}/content/register">Asset register</a>
       <a href="${projectPath(project.id)}/content/matches/${selected.id}/${selected.version}">Match shots</a>
+      ${selected.shots.length?`<a href="${projectPath(project.id)}/content/matches/${selected.id}/${selected.version}#shoot">Shoot progress</a>`:''}
       ${street?`<p><a href="${projectPath(project.id)}/street/${street.street}#film">Street set · v${street.version}</a> · Camera directions on board v1, filmed shots on v2</p>`:''}
       ${beat?`<p><a href="${projectPath(project.id)}/story-lab/${beat.take}">Story lab · Source take ${beat.version}</a> · First staged on board v1</p>`:''}
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>

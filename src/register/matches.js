@@ -8,6 +8,7 @@ if(choose){
     const dirty=fields.some(f=>!f.selectedOptions[0]?.defaultSelected);
     warn.hidden=!dirty;
     results.inert=dirty;
+    room.querySelectorAll('[data-selection]').forEach(el=>{el.hidden=dirty});
   }
   choose.onchange=changed;
   window.addEventListener('pageshow',changed);
@@ -42,6 +43,8 @@ if(choose){
       const history=doc.querySelector('[data-mc-history]');
       if(history)room.querySelector('[data-mc-history]').replaceWith(history);
       room.querySelector('.mc-tally').replaceWith(doc.querySelector('.mc-tally'));
+      room.querySelector('#shoot').replaceWith(doc.querySelector('#shoot'));
+      changed();
       card.replaceWith(updated);
       dirty.delete(form);
       updated.querySelector('[data-mc-form] summary').focus({preventScroll:true});

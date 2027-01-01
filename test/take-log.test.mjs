@@ -35,6 +35,64 @@ function slate(store,p){
   return {anchor,board,b,shot,reverse,pin,set,log:store.takes};
 }
 
+test('shoot progress distinguishes two trims, a missing pin and an actual gap before offering the cut',async t=>{
+  const {store,p,send}=await studio(t);
+  const {board,b,shot,reverse,pin}=slate(store,p);
+  const videoId=pin('North gate');
+  const clip={videoId,title:'Reaction',picture:'One hand.',start:'0.02',end:'1.025'};
+  b.update(p,board,'save',shot,{...clip,expected:'3'});
+  b.update(p,board,'save',reverse,{...clip,start:'1',end:'2',expected:'4'});
+  const strip=async v=>{
+    const response=await send('/studio/projects/'+p+'/content/matches/'+board+'/'+v);
+    assert.equal(response.status,200);
+    return (await response.text()).split('id="shoot"')[1].split('</section>')[0];
+  };
+  assert.doesNotMatch(await strip(4),/Rough cut options/u);
+  const all=await strip(5);
+  assert.match(all,/2\/2<\/b> with pinned footage · 2.005 s/u);
+  assert.match(all,/5#sequence-actions/u);
+  store.library.unpin(p,videoId);
+  const missing=await strip(5);
+  assert.match(missing,/2 missing a pin/u);
+  assert.ok(missing.includes('#version-'+videoId));
+  assert.doesNotMatch(missing,/Rough cut options/u);
+});
+
+test('shoot progress follows the current direction, latest decision and pin across gaps, edits and reorders',async t=>{
+  const {store,p}=await studio(t);
+  const {anchor,board,b,shot,reverse,pin,log}=slate(store,p);
+  const progress=v=>store.matches.open(p,board,v).shots.find(s=>s.shot.id===shot);
+  const one=await log.log(p,anchor,input(pin('First')),noop,noop);
+  const two=await log.log(p,anchor,input(pin('Second')),noop,noop);
+  const keep=log.review(p,one.id,decision());
+  log.review(p,two.id,decision());
+  assert.equal(progress(3).keeper.id,two.id);
+  log.review(p,two.id,decision({expected:'1',decision:'hold'}));
+  assert.equal(progress(3).keeper.id,one.id);
+  b.update(p,board,'up',reverse,{expected:'3'});
+  assert.equal(progress(4).number,2);
+  assert.equal(progress(4).keeper.id,one.id);
+  assert.equal(progress(3).keeper,null);
+  await log.place(p,one.id,{request:id(),expected:'4',review:keep.review_id},noop,noop);
+  assert.equal(progress(5).keeper,null);
+  const fix=log.review(p,one.id,decision({expected:'1',decision:'fix'}));
+  assert.equal(progress(5).take.recent,fix.review_id);
+  assert.equal(progress(5).take.status,'fix');
+  assert.equal(progress(5).take.decision,keep.review_id);
+  store.library.unpin(p,one.file);
+  assert.ok(progress(5).missingPin);
+  b.update(p,board,'save',shot,{expected:'5',title:'Changed',picture:'Face away.'});
+  log.review(p,two.id,decision({expected:'2'}));
+  assert.equal(progress(6).keeper,null);
+  const three=await log.log(p,{...anchor,version:6},input(pin('Third')),noop,noop);
+  log.review(p,three.id,decision());
+  assert.equal(progress(6).keeper.id,three.id);
+  assert.equal(progress(6).logged,3);
+  assert.equal(progress(5).logged,2);
+  store.library.unpin(p,three.file);
+  assert.equal(progress(6).keeper,null);
+});
+
 test('the same shot holds both trims across reorders, editor changes, retries and revised decisions',async t=>{
   const {store,p,other}=await studio(t);
   const {anchor,board,b,shot,reverse,pin,set,log}=slate(store,p);
@@ -289,9 +347,26 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     assert.equal(await el('[data-scrub]').inputValue(),'676');
     assert.equal(await el('[data-side="1"] select').inputValue(),'');
     await fits();
+    await page.goto(origin+base+'/storyboards/'+board+'/3');
+    await page.getByRole('link',{name:'Shoot progress',exact:true}).tap();
+    await el('#shoot').waitFor();
+    assert.match(await el('#shoot').innerText(),/0\/2 with pinned footage/u);
+    assert.match(await el('#shoot [data-progress=keep]').innerText(),/S01-C01-T02/u);
+    assert.doesNotMatch(await el('#shoot').innerText(),/Private lantern placement/u);
+    await fits();
+    await el('#shoot').getByText('Keeper waiting').tap();
+    await page.waitForURL(origin+url+'#take-'+second.id);
     await place.tap();
     await page.waitForURL(origin+base+'/storyboards/'+board+'/4#shot-'+shot);
     assert.equal(b.get(p,board).shots[0].video.start,500);
+    await page.getByRole('link',{name:'Shoot progress',exact:true}).tap();
+    await el('#shoot [data-progress=clip]').waitFor();
+    assert.match(await el('#shoot').innerText(),/1\/2 with pinned footage · 2 s/u);
+    assert.equal(await el('#shoot [data-progress=keep]').count(),0);
+    assert.equal(await el('#shoot [href*="sequence-actions"]').count(),0);
+    await el('#shoot').getByText('Watch',{exact:false}).tap();
+    await page.waitForURL(origin+home+'/'+board+'/4/'+shot+'#watch-'+second.id);
+    assert.equal(await el('[data-side="0"] select').inputValue(),second.id);
     await page.goto(origin+url+'#watch-'+first.id);
     assert.equal(await el('[data-side="0"] select').inputValue(),first.id);
     assert.equal(await el('[data-side="1"] select').inputValue(),'');

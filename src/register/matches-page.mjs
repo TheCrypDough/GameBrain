@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {kinds} from './store.mjs';
 import {intents} from './matches.mjs';
+import {progress} from './progress.mjs';
 
 const option=(id,label,choice,e)=>`<option value="${e(id)}"${id===choice?' selected':''}>${e(label)}</option>`;
 const boardPath=(root,b)=>root+'/content/storyboards/'+b.id+'/'+b.version;
@@ -98,9 +99,10 @@ function inspect(view,e){
     <div class="mc-links"><a href="${boardPath(root,b)}">${e(b.title)} · Board v${b.version}</a>
       ${latest!==b.version?`<a href="${view.base}/${b.id}/${latest}">Latest board · v${latest} →</a>`:''}
       <a href="${view.base}">All boards</a></div>
+    ${progress(view,e)}
     <p>Compare planned references in story order. Check the footage yourself. One change can be a clue, another a mistake.</p>
-    <div class="mc-tally"><span><b>${selected}/${shots.length}</b> sets</span><span><b>${open}</b> to review</span>
-      <span><b>${fixes}</b> to repair</span><span><b>${issues}</b> shots with checks</span></div>
+    <div class="mc-tally" data-selection><span><b>${selected}/${shots.length}</b> sets</span><span><b>${open}</b> to review</span>
+      <span><b>${fixes}</b> to repair</span><span><b>${issues}</b> shot${issues===1?'':'s'} with checks</span></div>
     <details id="sources"${selected<shots.length||issues||!changes.length?' open':''}><summary>Choose a set for each shot</summary>
       <p>Start with the placed take’s references or the only current set for this shot. Choose a different set to try another plan.</p>
       ${shots.length?`<form method="get" action="${view.path}"><ol class="mc-picks">
@@ -129,7 +131,7 @@ export function matchPage(view,e){
         <a href="${root}/content/register">Asset register</a><a href="${root}/content/takes">Take log</a>
         <a href="${root}/content/storyboards">Storyboards</a></nav>
       ${boards?`<h1>Match shots</h1>
-        <p>Find a change in a character, costume, location or prop. Use a registered asset in at least two shots, then open a board.</p>
+        <p>Open a board to find missing footage, keepers and changes in a character, costume, place or prop.</p>
         ${boards.length?`<ul class="mc-boards">${boards.map(b=>`<li><a href="${base}/${b.id}/${b.version}">${e(b.title)} · v${b.version}</a>
           <span>${b.shots.length} shots →</span></li>`).join('')}</ul>`:`<a class="action" href="${root}/content/storyboards">Start a storyboard</a>`}`:inspect(view,e)}
       <script type="module" src="/register/matches.js"></script>

@@ -59,7 +59,7 @@ const plain=(value,label,limit)=>{
     throw new StudioError('Use plain text for '+label+'.');
   return text;
 };
-function sameDirection(source,current){
+export function sameDirection(source,current){
   const selected=current.shots.find(s=>s.id===source.shot.id);
   const look=s=>[s.title,s.picture,s.notes,s.still?.id,s.standIn];
   return Boolean(selected&&source.board.format===current.format&&isDeepStrictEqual(look(selected),look(source.shot)));
