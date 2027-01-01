@@ -34,7 +34,7 @@ for(const capture of [false,true])test(capture?'a pinned performance replaces th
   const key=randomUUID();
   const project=()=>s.createProject({title:'Private project',creator:'Studio',description:'Private context',media:'film'});
   const p=project(),q=project();
-  const data={...defaultFigure,body:'compact',power:115,tempo:140,travel:true,motion:'run',name:'Secret </script><i>private'};
+  const data={...defaultFigure,suit:capture?'rally':'solar',body:'compact',power:115,tempo:140,travel:true,motion:'run',name:'Secret </script><i>private'};
   const take=s.actors.save(p,{id:randomUUID(),data,design:null,previous:null,workflow:null});
   const home=await mkdtemp(join(tmpdir(),'gb-gesture-'));
   t.after(()=>rm(home,{recursive:true,force:true,maxRetries:3}));

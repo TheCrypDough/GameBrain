@@ -5,7 +5,8 @@ import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
 import {isLens} from './stage-optics.mjs';
 import {coverage,readStage,sets,lights,shot} from './stage.mjs';
 import {stageStyles,stageProfile} from './stage-style.mjs';
-import {moves} from './recipe.mjs';
+import {moves,suits} from './recipe.mjs';
+import {fittingOutfit} from './cast-fitting.mjs';
 import {setCues,stageDirection,gazeObject} from './set-direction.mjs';
 import {dressingRig,objectBounds} from './stage-furniture.mjs';
 import * as T from 'three';
@@ -119,9 +120,14 @@ export function stageSetup(brief,context){
   const space=/\bnegative space\b/iu.test(text);
   const motion=match(text,action)??(glance||space||room.layout?'still':'greet');
   const body=['realism','cinema'].includes(style)?'study':style==='anime'?'line':style==='cartoon'?'compact':'story';
-  const garment=match(text,[[/\b(?:cloaks?|capes?|mantles?)\b/iu,'mantle'],[/\b(?:scarves|scarfs?)\b/iu,'scarf'],
+  const garment=match(text,[
+    [/\bsolar armou?r\b/iu,'solar'],[/\bwing pilot suit\b/iu,'wing'],
+    [/\btrail scout pack\b/iu,'trail'],[/\bpulse suit\b/iu,'pulse'],
+    [/\brally jacket\b/iu,'rally'],[/\b(?:orbital|space) suit\b/iu,'orbit'],
+    [/\btailored vest\b/iu,'tailor'],[/\bstreet knit\b/iu,'knit'],
+    [/\b(?:cloaks?|capes?|mantles?)\b/iu,'mantle'],[/\b(?:scarves|scarfs?)\b/iu,'scarf'],
     [/\b(?:mariner|pea[- ]?coat|long coat|overcoat|trench[- ]?coat)s?\b/iu,'mariner']]);
-  const a={body,motion,suit:garment??(style==='neon'?'orbit':'rally'),face:motion==='still'?'scan':'listen'};
+  const a={body,motion,suit:garment??fittingOutfit(style)??'rally',face:motion==='still'?'scan':'listen'};
   const b=pair?{body,motion:motion==='greet'?'still':motion==='guard'?'guard':'greet',suit:'tailor',face:'nod'}:null;
   const single=/\b(?:one|1|single|continuous|unbroken)(?:[- ](?:continuous|unbroken))?(?:[- ]\d{1,2}[- ]?(?:s|sec|seconds?))?[- ](?:shot|take)\b/iu.test(text);
   const two=/\b(?:two|2) shots\b/iu.test(text);
@@ -170,7 +176,7 @@ export function stageSetup(brief,context){
   }
   return {plan:readStage(plan,pair),a,b,
     labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
-      ...(choice?[choice.label]:[]),
+      ...(garment?[suits[garment]]:[]),...(choice?[choice.label]:[]),
       ...(mark?['Glance · frame '+(plan.a.glance.at+1)]:[]),
       ...(room.warning?[room.warning]:plan.dressing?[(room.layout?room.notes[0]:'Set dressing')+' · '+plan.dressing.length]:[]),
       ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])]};

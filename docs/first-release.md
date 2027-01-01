@@ -271,6 +271,10 @@ To dress a saved character, open Performance Studio from the wardrobe, fabric or
 
 **Two speeds** rehearses your current performance on both sides, including unsaved poses. Try 85%, 100% or 115% on the left or drag between 50% and 150%. Press **Play** or scrub one shared 24 fps timeline. The faster side holds its last frame until the slower one ends. The editor, pose keys and single-frame exports always use the right actor. **Use** puts the left speed into your draft. **Undo speed** immediately restores the previous speed and credits. Save the take or use **Save as new** to keep a separate reading.
 
+### Choose a costume for motion
+
+Use **Wardrobe** in Performance Studio or name an outfit in your film idea. The Fashion and Costume Designer can propose the same pieces. The **Solar armor** has layered guards on the arms and legs. Turn a **Wing pilot suit** around to check the folded fins. Watch the **Trail scout pack** follow the shoulders. On the **Pulse suit**, try two accent colors against a dark set. The parts move with the actor in the costume sheet poses, scene, game and animated GLB. Their shape comes from the rig. For moving cloth, choose the mantle, scarf or coat.
+
 ### Try a style on an actor
 
 In **Performance Studio → Style**, choose an art direction. **Compare on actor** puts the fitting on the left and your current draft on the right. Play the action, turn the camera or check the silhouette. Turn off **Build**, **Outfit**, **Colors**, **Gesture** or **Preview light** to keep your version of any of them. For example, try Anime, keep your actor’s build and watch the silk scarf follow the shoulders. The five costume and performance choices work independently.

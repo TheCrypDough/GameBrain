@@ -8,7 +8,8 @@ export const bodies={
   study:['Natural proportions',.139,1.045,1]
 };
 export const suits={rally:'Rally jacket',orbit:'Orbital suit',tailor:'Tailored vest',knit:'Street knit',
-  mantle:'Courier mantle',scarf:'Wind scarf',mariner:'Mariner coat'};
+  mantle:'Courier mantle',scarf:'Wind scarf',mariner:'Mariner coat',
+  solar:'Solar armor',wing:'Wing pilot suit',trail:'Trail scout pack',pulse:'Pulse suit'};
 export const weaves={silk:'Silk',twill:'Twill',wool:'Heavy wool'};
 export const draped=suit=>['mantle','scarf','mariner'].includes(suit);
 export const moves={

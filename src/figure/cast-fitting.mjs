@@ -9,15 +9,17 @@ const directions={
   feature:['story','mantle','amber','listen',103,'Let the eyes lead, then watch the mantle settle after the shoulders.','twill',16],
   realism:['study','tailor','atelier','listen',92,'Check the weight transfer and foot contact. This is a stylized stand-in for a measured actor.'],
   cinema:['study','mariner','amber','scan',86,'Turn to profile and look for a second movement in the hem after the body stops.','wool',-12],
-  gouache:['story','scarf','amber','listen',90,'Rotate until the scarf separates from the jacket. Read them as two shapes.','silk',-30],
+  gouache:['story','trail','amber','listen',90,'Turn to profile. Check how the bedroll, pack and pockets describe the traveler.'],
   ink:['line','mariner','graphic','steady',111,'Check the negative space between the hands and the dark coat at the widest pose.','twill',19],
   clay:['compact','knit','atelier','nod',78,'Step through the feet and head. Favor a small weight shift between strong poses.'],
   pixel:['compact','orbit','graphic','steady',120,'Zoom out to game size. Can you read the direction of movement from just the feet?'],
-  lowpoly:['story','tailor','frost','scan',110,'Turn the figure a quarter turn. Watch how the shoulder and waist overlap.'],
+  lowpoly:['story','solar','frost','scan',110,'Turn the figure a quarter turn. Watch how the shoulder and waist overlap.'],
   cutout:['line','mantle','graphic','nod',96,'Turn to the side. Look for a clean gap between the silhouette and the cloth.','wool',28],
-  comic:['story','rally','graphic','steady',122,'Pause at the strongest gesture. Look for a pose that would fill a single panel.'],
-  neon:['line','orbit','frost','scan',104,'Check whether the bright trim leads the eye back to the face in blue light.']
+  comic:['story','wing','graphic','steady',122,'Pause at the strongest gesture. Look for a pose that would fill a single panel.'],
+  neon:['line','pulse','frost','scan',104,'Check whether the bright trim leads the eye back to the face in blue light.']
 };
+
+export const fittingOutfit=key=>Object.hasOwn(directions,key)?directions[key][1]:undefined;
 
 export const optionsForFit={shape:'Build',clothes:'Outfit',colors:'Colors',acting:'Gesture',light:'Preview light'};
 
