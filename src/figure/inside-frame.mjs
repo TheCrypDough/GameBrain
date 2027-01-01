@@ -91,18 +91,19 @@ export function playerLayer(state,plan,reduced){
     other,
     avatar(n,player,guest,yaw){
       const actor=guest?other:state;
+      const align=other||state.floor?yaw:0;
       if(actor.controls){
         const action=actor.controls[actor.motion];
         // The film clock stops at the handoff. Walk distance or reaction
         // progress now determines the frame, independent of shot retiming.
         return {...player,x:actor.x*100,z:actor.z*100,
-          yaw:player.yaw-(other?yaw:0)+actor.yaw*180/Math.PI,
+          yaw:player.yaw-align+actor.yaw*180/Math.PI,
           motion:action.action,time:actor.phase*action.seconds*24,delay:0,speed:100,repeat:false};
       }
       if(guest)return {...player,yaw:player.yaw-yaw+other.yaw*180/Math.PI,
         delay:0,repeat:true,time:n+Math.floor(24*other.time)};
       return {...player,x:state.x*100,z:state.z*100,
-        yaw:player.yaw-(other?yaw:0)+state.yaw*180/Math.PI,delay:0,repeat:true,time:n+Math.floor(24*state.time)};
+        yaw:player.yaw-align+state.yaw*180/Math.PI,delay:0,repeat:true,time:n+Math.floor(24*state.time)};
     },
     frame(scene,camera,subjects,w,h){
       if(!root.parent)scene.add(root);

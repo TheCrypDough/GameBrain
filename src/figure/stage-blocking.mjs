@@ -46,7 +46,7 @@ export function performer(T,scene,data){
     acting.restore();
     mixer.setTime(time);
     const {x,yaw}=mark(plan,pair,side);
-    group.position.x=x/100;
+    group.position.set(x/100,0,0);
     group.rotation.y=yaw*Math.PI/180;
     const turn=pair?side*Math.min(48,90-angles[plan.marks]):16;
     // A travel take can enter from one full stride behind its mark.
@@ -64,6 +64,31 @@ export function performer(T,scene,data){
     mixer.stopAllAction();mixer.uncacheRoot(rig.base);
     scene.remove(group);discard(group);
   }};
+}
+
+// Resume the recorded performance at the position actually reached,
+// including manual stops near the edge of the interaction circle. Move
+// a following lens by the same distance. Set marks and tracks stay put.
+export function rejoinPlayer(T,play,camera,subjects,plan,n,focus){
+  const {slot,x,z,yaw}=play,actor=subjects[slot==='b'?1:0];
+  const root=actor.monitor,rig=actor.animation?.rig;
+  const {shot,local}=frameAt(plan,n);
+  const travel=rig?rig.base.position.z+rig.frame.position.z:0;
+  const was=root.localToWorld(new T.Vector3(0,0,travel));
+  root.worldToLocal(actor.face);
+  if(rig){
+    rig.base.position.z-=travel;
+    actor.face.z-=travel;
+  }
+  root.position.x=x;root.position.z=z;
+  root.rotation.y=yaw+(plan[slot].avatar?.yaw??0)*Math.PI/180;
+  root.localToWorld(actor.face);
+  if(!shot.track&&(shot.view===slot||shot.view==='stage'&&subjects.length===1)){
+    camera.position.x+=x-was.x;
+    camera.position.z+=z-was.z;
+    camera.updateMatrixWorld();
+  }
+  return shot.pull?actorFocus(T,camera,subjects,shot.pull[local]):focus;
 }
 
 // Screen-space reference points for the private cut comparison. A mark can

@@ -607,6 +607,8 @@ To place the choices yourself, select an object. Under **When the player takes c
 
 People walk through ordinary scenery. The other roles block a simplified footprint on a 10 cm grid, even if the object is lifted. Plants and trees block at the pot or trunk. In a duet the map shows A’s approach. Changing who you control recalculates the paths. The same placements work in the offline game and the editable Godot download. The motion you see in the opening belongs to the film and may cross a footprint.
 
+On a choice tied to an object, the performer resumes the filmed action where the player stopped, facing the object. A follow shot or a solo stage camera moves with them. An object shot, recorded camera or full stage with two actors keeps its original framing. Check both manual and assisted stops for anything blocking the view. An ordinary floor mark returns to the original film position.
+
 #### Direct a glance
 
 Choose a prop and pause at the moment the performer should notice it. Open **Direct a glance**, pick a built-in actor and set the length. **Look at selection** puts the peak at the playhead. The eyes lead, then the head and shoulders follow. A mark over the shoulder can change the actor’s stance from the start of the scene. Check the opening too. A dashed line in the overhead view shows the direction.
