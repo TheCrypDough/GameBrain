@@ -1,6 +1,6 @@
 // Shared shell. Recommendations use public craft terms, the visible tool
 // and the creator's own draft. Editors can offer specific settings on request.
-function guideTeam({people,jobs,checks},base,study,routeFor){
+function guideTeam({people,jobs,checks},base,study,routeFor,walk){
   const main=document.querySelector('main#content');
   if(!main)return;
   const node=(tag,text)=>{
@@ -106,6 +106,25 @@ function guideTeam({people,jobs,checks},base,study,routeFor){
     const inside=!!main.querySelector('[data-ip-editor]');
     if(inside)panel.querySelector('.gb-ask').after(spot);
     else wrap.before(spot);
+    function offerQuestion(role,line,result){
+      const person=index.get('@'+role);
+      if(!person)return;
+      create();
+      const current=edited?question.value:'';
+      const draft=!current.trim()?line:current.split('\n').includes(line)?current:current+(current.endsWith('\n')?'':'\n')+line;
+      if(draft.length>question.maxLength){
+        result.textContent='Your draft is unchanged. Free '+(draft.length-question.maxLength)+' characters to add this question.';
+        return;
+      }
+      question.value=draft;question.setCustomValidity('');
+      edited=true;manual=true;
+      options(true,person.key);
+
+      result.textContent='';
+      previous.hidden=true;
+      wrap.open=true;
+      question.focus();
+    }
     function recommend(cue){
       const person=index.get('@'+cue?.role);
       if(!person||inside&&!cue.trial)return;
@@ -115,23 +134,7 @@ function guideTeam({people,jobs,checks},base,study,routeFor){
       const result=node('small');
       result.setAttribute('aria-live','polite');
       const line=cue.draft??cue.mark+'. '+cue.question;
-      ask.onclick=()=>{
-        create();
-        const current=edited?question.value:'';
-        const draft=!current.trim()?line:current.split('\n').includes(line)?current:current+(current.endsWith('\n')?'':'\n')+line;
-        if(draft.length>question.maxLength){
-          result.textContent='Your draft is unchanged. Free '+(draft.length-question.maxLength)+' characters to add this question.';
-          return;
-        }
-        question.value=draft;question.setCustomValidity('');
-        edited=true;manual=true;
-        options(true,person.key);
-
-        result.textContent='';
-        previous.hidden=true;
-        wrap.open=true;
-        question.focus();
-      };
+      ask.onclick=()=>offerQuestion(cue.role,line,result);
       const trial=cue.trial;
       spot.replaceChildren();
       if(trial?.before){
@@ -332,6 +335,7 @@ function guideTeam({people,jobs,checks},base,study,routeFor){
       reveal();question.focus();
     };
     return detail=>{
+      walk?.(panel,detail.point,offerQuestion);
       const changed=topic!==detail.topic||title!==detail.title;
       ({topic,title}=detail);
       if(settings)settings.open=false;

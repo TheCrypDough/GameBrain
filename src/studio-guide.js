@@ -1609,7 +1609,7 @@
         ? 'Review recipients and permissions on Canvas. Nothing is sent here.'
         : 'This fills the Canvas note. Team questions need team chat enabled.';
     }
-    main.dispatchEvent(new CustomEvent('gamebrain:lesson', {detail: {panel, title, topic: lesson.label}}));
+    main.dispatchEvent(new CustomEvent('gamebrain:lesson', {detail: {panel, title, topic: lesson.label, point:show}}));
     get('.gb-lessons').scrollTop = 0;
   }
   draft.oninput = () => notes.set(lesson, draft.value);
@@ -1737,7 +1737,7 @@
     render();
     panel.showModal();
     main.dispatchEvent(new Event('gamebrain:guide'));
-    select.focus();
+    (get('.gb-walk[open] summary') || select).focus();
   };
 
   // A modal makes the floating launcher inert. Keep the same lessons

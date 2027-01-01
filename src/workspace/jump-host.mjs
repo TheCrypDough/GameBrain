@@ -5,17 +5,20 @@ import {directory,toolAvailable} from './directory.mjs';
 import {creatorRoutes,makeGoalFinder} from './creator-routes.mjs';
 import {positivePitch} from './screen.mjs';
 import {workflows} from './workflows.mjs';
+import {walkthroughs} from './walkthroughs.mjs';
 
 // Ship only public vocabulary. Project IDs and enabled tools are supplied
 // by an authenticated, project-scoped HTML response and stay off this URL.
 const data=directory();
 data.starts=creatorRoutes(workflows);
+data.walkthroughs=walkthroughs;
 data.checks=data.people.map(([id])=>roleSkill(id).check);
 data.jobs=Array.from(workflows.values(),job=>[job.key,job.title,job.group,job.terms,[job.lead,...job.jobs.map(j=>j[0])],job.test]);
 const source=await readFile(new URL('./jump.js',import.meta.url),'utf8');
+const walk=await readFile(new URL('./walk-project.js',import.meta.url),'utf8');
 const guideTeam=await readFile(new URL('./guide-team.js',import.meta.url),'utf8');
 const study=await readFile(new URL('./study-beside.js',import.meta.url),'utf8');
-export const jumpScript=Buffer.from('('+source+')('+JSON.stringify(data)+',('+guideTeam+'),('+study+'),('+makeGoalFinder+'),('+positivePitch+'),('+toolAvailable+'));');
+export const jumpScript=Buffer.from('('+source+')('+JSON.stringify(data)+',('+guideTeam+'),('+study+'),('+makeGoalFinder+'),('+positivePitch+'),('+toolAvailable+'),('+walk+'));');
 const integrity='sha256-'+createHash('sha256').update(jumpScript).digest('base64');
 const pages=new WeakMap();
 const mark='<nav aria-label="Main navigation">';

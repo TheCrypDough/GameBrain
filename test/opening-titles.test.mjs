@@ -173,6 +173,75 @@ async function device(t,ctx){
   }
   return {ui,ot,save,play,errors};
 }
+test('walk through a game on a phone and take the exact saved level into its opening',
+  {skip:!browser,timeout:45000},async t=>{
+    const ctx=await host(t,false,true);
+    const {store,p,origin,root,level}=ctx;
+    const {ui,errors,save,ot}=await device(t,ctx);
+    const writes=[];
+    ui.on('request',req=>{if(req.method()==='POST')writes.push(req.url());});
+    await ui.goto(origin+root);
+    await ui.locator('.gb-walk-start').tap();
+    const guide=ui.locator('.gb-tutor'),walk=guide.locator('.gb-walk'),ask=guide.locator('.gb-specialist');
+    const open=async()=>{await ui.locator('.gb-coach').tap();await walk.locator('summary').waitFor();};
+    const close=()=>guide.locator('[data-close]').tap();
+    const next=()=>walk.locator('.gb-walk-nav button').last().tap();
+    assert.equal(await walk.locator('[data-walk]').count(),7);
+    await walk.locator('[data-walk=game]').tap();
+    assert.equal(await walk.locator('a').getAttribute('href'),root+'/levels');
+    await walk.locator('a').tap();
+    await ui.waitForURL(origin+root+'/levels');
+    await open();
+    assert.match(await walk.innerText(),/Make a game · 1 of 4/u);
+    assert.equal(await guide.locator('.gb-part').isVisible(),false);
+    await walk.getByText('Point it out').tap();
+    assert.equal(await ui.locator('[data-lv-start].gb-point').count(),1);
+    await open();
+    await walk.getByText('Ask the Gameplay Designer').tap();
+    assert.equal(await ask.locator('select').inputValue(),'@gameplay-designer');
+    assert.match(await ask.locator('textarea').inputValue(),/teach one move/);
+    await ask.locator('textarea').fill(privateTitle);
+    await walk.locator('summary').tap();
+    await walk.getByText('Ask the Gameplay Designer').tap();
+    assert.ok((await ask.locator('textarea').inputValue()).startsWith(privateTitle));
+    await walk.locator('summary').tap();
+    await next();
+    await close();
+    await ui.goto(origin+root+'/levels/'+level.id);
+    await open();
+    assert.match(await walk.innerText(),/Make a game · 2 of 4/u);
+    await next();
+    assert.equal(await walk.locator('a').evaluate(a=>a.href),origin+root+'/titles?level='+level.id);
+    await walk.locator('a').tap();
+    await ui.waitForURL(origin+root+'/titles?level='+level.id);
+    await open();
+    assert.match(await walk.innerText(),/Make a game · 3 of 4/u);
+    assert.equal(await guide.evaluate(d=>d.scrollWidth>d.clientWidth),false);
+    await walk.getByText('Lessons for this tool').tap();
+    assert.equal(await guide.locator('.gb-part').isVisible(),true);
+    assert.deepEqual(writes,[]);
+    await close();
+    await ui.fill('[name=title]','Through the tunnel');
+    assert.equal((await save()).design.target,level.id);
+    await ot('build').tap();
+    await ui.waitForURL('**/canvas?revision=*');
+    await open();
+    assert.match(await walk.innerText(),/Make a game · 3 of 4/u);
+    await next();
+    assert.match(await walk.innerText(),/Watch a fresh start/u);
+    const memory=()=>ui.evaluate(()=>Object.entries(sessionStorage).filter(([k])=>k.startsWith('gamebrain.walk.')));
+    assert.deepEqual(await memory(),[['gamebrain.walk.v1'+root,'game:3']]);
+    await ui.goto(origin+'/studio/projects/'+ctx.other);
+    assert.equal(await ui.locator('.gb-walk-start').textContent(),'Walk me through a project');
+    await ui.goto(origin+root);
+    await ui.locator('.gb-walk-start').tap();
+    await next();
+    assert.match(await walk.innerText(),/Walkthrough finished/);
+    assert.deepEqual(await memory(),[]);
+    assert.deepEqual(store.missions.list(p),[]);
+    assert.deepEqual(errors,[]);
+  });
+
 test('phone edit, saved pixels, changed credits and offline level launch with a touch return',
   {skip:!browser,timeout:60000},async t=>{
     const ctx=await host(t);

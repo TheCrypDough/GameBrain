@@ -1,4 +1,4 @@
-function projectSearch(catalog,guideTeam,study,makeGoalFinder,positivePitch,toolAvailable){
+function projectSearch(catalog,guideTeam,study,makeGoalFinder,positivePitch,toolAvailable,walkProject){
   'use strict';
   const {tools,people,jobs}=catalog;
   const opener=document.querySelector('header.site-header a.gb-jump');
@@ -45,7 +45,8 @@ function projectSearch(catalog,guideTeam,study,makeGoalFinder,positivePitch,tool
     const tip=tool?start.ask:'Start with a plan. This project does not offer the matching tool here.';
     return {start,tip,tool,plan,person};
   }
-  guideTeam(catalog,base,panel=>study(panel,base,opener.dataset.jumpRead==='yes',people),recommend);
+  const walk=walkProject(catalog.walkthroughs,base,byPath,byId,jumpMedia);
+  guideTeam(catalog,base,panel=>study(panel,base,opener.dataset.jumpRead==='yes',people),recommend,walk);
   const el=(tag,content,cls)=>{
     const out=document.createElement(tag);
     if(content!=null)out.textContent=content;

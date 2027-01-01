@@ -20,6 +20,8 @@ Leave me a way to reopen the result and a short list of what worked, what failed
 
 ## Pick a first session
 
+From the project home, try **[Walk me through a project](first-release.md#walk-me-through-a-project)**. Open Guide again as you change tools. It can point to a control or prepare a question for a specialist. Choose when to move on. No model is needed for the walkthrough.
+
 Choose one route. [What you can try today](studio-direction.md#what-you-can-try-today) separates working tools from the next production checks.
 
 * **Game** · Open an idea, pick a [genre team](first-release.md#try-a-genre-team) and ask what a player should be able to do in the first minute. Play it and capture one point of friction.

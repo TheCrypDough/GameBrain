@@ -7846,6 +7846,16 @@ Schema 124 adds versioned launch boards, reusable shots and finished render rece
 
 Choose **Studio floor** in a signed-in Studio or next to the creator on a project. Work in the list and the floor is the same. There are six rooms per floor in the order projects started. Use the project count to search the whole list. A room shows its current work and your marker. Its name opens the room. The specialist below it opens that exact task. The heading in the room opens the project.
 
+### Walk me through a project
+
+Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a playable movie, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.
+
+For example, open Level Studio, play the first ten seconds and change one cue. Save the level. With the Library connected, advance to the opening from the saved level and the Guide carries its exact version into Title Studio. Try **Ask the Menu and HUD Specialist** to prepare a private question. Review or change the draft before deciding what to do with it.
+
+Move on when you choose. Opening a page never checks off a step. In the same tab, open Guide on the next page to pick up where you left off. Only the walkthrough name and step number go into session storage under this project. With storage blocked, progress stays on the current page. Ending a walkthrough clears its position. Save your draft in the editor before switching tools.
+
+**Up next** also reopens saved title designs, including motion settings for a rendered title, cover comparisons and their feedback, and scan camera passes. A release hold or a team decision can take priority. If you removed an original Library pin, the recovery link leads to that exact version. Pin it to the same project and reload the saved work.
+
 ### Continue this piece
 
 When you start in Film stage, Cel Studio or Level Studio from the plan, **Keep this save with the piece** is on. Uncheck it to save an independent version in the same editor. A linked save appears in **Continue this piece**. Select the version to reopen it, or expand **Start another version** to try a fresh take from the plan.

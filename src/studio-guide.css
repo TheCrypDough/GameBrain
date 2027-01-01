@@ -62,6 +62,39 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor::backdrop { background: #04080370; }
 .gb-tutor label { display: block; font-size: .89rem; color: var(--muted); }
 .gb-tutor .gb-ask { margin-block: 10px; }
+.pj-action .gb-walk-start {
+  display:block; color:var(--accent); background:none; border:0; padding:9px 0;
+  text-align:start; min-height:44px; font-size:.96rem;
+}
+.gb-walk-start:hover { text-decoration:underline; }
+.gb-walk { border-bottom:1px solid var(--rule); margin:-6px 0 13px; }
+.gb-walk summary { color:var(--accent); line-height:1.4; padding:11px 0; min-height:44px; }
+.gb-walk .gb-walk-goal { display:block; font-size:1.22rem; line-height:1.28; letter-spacing:-.02em; }
+.gb-walk small { display:block; font-size:.85rem; line-height:1.45; color:var(--muted); }
+.gb-itineraries { display:grid; gap:4px; margin:0 0 12px; }
+.gb-itineraries button {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:2px 12px; min-height:46px; text-align:start; padding:8px 12px; font-size:.96rem;
+}
+.gb-itineraries span { font: .77rem var(--mono); color:var(--muted); }
+.gb-walk-options, .gb-walk-nav {display:flex; align-items:stretch; flex-wrap:wrap; gap:8px;}
+.gb-walk-options button, .gb-walk-options a, .gb-walk-nav button {
+  min-height:44px; flex:1 1 auto; font-size:.95rem; padding:10px; line-height:1.4;
+}
+.gb-walk-options a {
+  background:var(--accent); color:var(--canvas); font-weight:700; border-radius:10px;
+  text-decoration:none; text-align:center; flex-basis:100%;
+}
+.gb-walk-options a:hover {text-decoration:underline;}
+.gb-walk-nav { margin:12px 0; }
+.gb-walk-nav:not(.gb-optional) button:last-child { background:var(--accent); color:var(--canvas); border-color:transparent; }
+.gb-tutor .gb-walk-nav button:last-child:enabled:hover { color:var(--ink); }
+.gb-walk[open] ~ :not(.gb-foot) { display:none; }
+.gb-walk .gb-walk-local { min-height:44px; width:100%; margin:0 0 12px; font-size:.95rem; }
+.gb-walk .gb-walk-stop {
+  background:none; border:0; padding:9px 0; min-height:44px; color:var(--muted); font-size:.9rem;
+}
+.gb-itineraries+small { margin-bottom:14px; }
 .gb-tutor .gb-ask summary { color: var(--accent); font-size: .9rem; padding-block: 10px; }
 .gb-tutor [data-matches] { display: grid; gap: 6px; font-size: .88rem; }
 .gb-tutor select, .gb-tutor textarea, .gb-tutor input {
