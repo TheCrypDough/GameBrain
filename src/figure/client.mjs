@@ -1,6 +1,7 @@
 import {requestPose} from './pose-crew-client.mjs';
 import {appliedSettings,canDirect,applyPose} from './pose-focus.mjs';
 import {editPoses} from './pose-client.mjs';
+import {tryFitting} from './fit-client.mjs';
 import {comparePerformances} from './compare-client.mjs';
 import {comparisons} from './study-client.mjs';
 import {directTeam} from './crew-client.mjs';
@@ -11,7 +12,7 @@ import {readFigure,timing,moves,draped,bodies,suits,weaves,lights,faces} from '.
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
 const control=key=>root.querySelector('[data-actor="'+key+'"]');
-const {data,design,workflow,previous,credits,offers,canFit,source,reference,focus}=JSON.parse(root.dataset.performance);
+const {data,design,workflow,previous,credits,offers,fitLook,canFit,source,reference,focus}=JSON.parse(root.dataset.performance);
 const {studio}=root.dataset;
 const original=structuredClone(data);
 const baseTake=reference??original;
@@ -37,7 +38,7 @@ const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
 const ask=requestPose({root,data,studio,previous,request,stop,now:()=>index});
 let makeViewer,beforeSpeed,cursor=0;
-const compare=comparePerformances({$,data,baseTake,camera,issue,make:canvas=>makeViewer(canvas),
+const compare=comparePerformances({$,data,baseTake,camera,issue,trial:()=>fitting.trial(),make:canvas=>makeViewer(canvas),
   reset(){
     const resume=playing;
     stop();
@@ -100,6 +101,11 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
     stop();poses.discardHistory(focus.motion);
     if(canDirect(data,focus))setFrame(focus.frame);
   }
+  applySettings();
+}});
+const fitting=tryFitting({root,$,data,project:fitLook,team,apply:applySettings});
+fitting.connect(compare);
+function applySettings(){
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
     if(Object.hasOwn(camera,key))continue;
@@ -109,7 +115,7 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
     readout(field);
   }
   update('crew');
-}});
+}
 function changed(speedTrial=false){
   if(!speedTrial&&beforeSpeed){
     beforeSpeed=null;
@@ -188,6 +194,7 @@ function update(change,reset=false){
   const retime=['tempo','speed-trial','power','face','motion','travel','weave','breeze','poses'].includes(change);
   if(retime)stage?.retime(data);
   else if(change!=='light')stage?.build(data);
+  fitting.refresh();
   compare.prepare(retime);
   const preserve=change==='speed-trial'||compare.realTime()&&change!=='crew';
   setFrame(reset?0:preserve?Math.min(cursor,span()-1):Math.min(clock.frames-1,Math.round(progress*clock.frames)));
@@ -212,6 +219,7 @@ function seek(n){
 for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
   for(const other of root.querySelectorAll('[data-ac-tab]'))other.setAttribute('aria-pressed',other===tab);
   for(const section of root.querySelectorAll('[data-ac-panel]'))section.hidden=section.id!=='ac-'+tab.dataset.acTab;
+  if(tab.dataset.acTab!=='style')compare.endFit();
   if(tab.dataset.acTab==='poses')poses.open();
 };
 if(focus){
@@ -241,7 +249,7 @@ for(const input of root.querySelectorAll('[data-actor]')){
     if(key.startsWith('look.'))data.look[key.slice(5)]=v;
     else data[key]=v;
     team.changed();
-    if(key==='name')changed();
+    if(key==='name'){fitting.refresh();changed();}
     else update(key);
   });
 }
@@ -398,5 +406,5 @@ try{
 }catch{
   stage?.close();stage=null;
   $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
-  for(const key of ['play','still','fit','compare-take','compare-pace'])$(key).disabled=true;
+  for(const key of ['play','still','fit','compare-take','compare-pace','compare-fit'])$(key).disabled=true;
 }

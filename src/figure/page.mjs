@@ -1,4 +1,5 @@
 import {formats} from '../production/plan.mjs';
+import {fitPanel} from './cast-fitting.mjs';
 import {focusLabel} from './pose-focus.mjs';
 import {posePanel} from './pose-panel.mjs';
 import {auditionPage} from './audition.mjs';
@@ -48,12 +49,12 @@ export function actorContent({project,view},e){
   const base='/studio/projects/'+project.id,studio=base+'/actors';
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
   const credits=saved?.credits??(crew?.focus?[]:source?.credits?.filter(c=>!c.control.startsWith('pose.'))??[]);
-  const setup=JSON.stringify({data:d,credits,offers,focus:crew?.focus,design:portrait?.id??null,
+  const setup=JSON.stringify({data:d,credits,offers,fitLook:view.fitLook,focus:crew?.focus,design:portrait?.id??null,
     workflow:crew?.id??null,previous:saved?.id??null,canFit:!saved&&!!crew?.canFit,
     source:source?.id??null,reference:reference?.data??null});
   const select=(key,label,options)=>control(key,label,options,d[key],e);
   const historic=saved&&saved.latest!==saved.id;
-  const nav=[['motion','Motion'],['poses','Poses'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
+  const nav=[['motion','Motion'],['poses','Poses'],['body','Actor'],['style','Style'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
   return `<section class="ac" data-performance="${e(setup)}" data-studio="${studio}">
     <header class="ac-head">
       <div>
@@ -185,6 +186,7 @@ export function actorContent({project,view},e){
           <div class="ac-fields">${Object.entries(labels).map(([k,v])=>control('look.'+k,v,looks[k],d.look[k],e)).join('')}</div>
           <p class="ac-hint">The face is stylized in all four builds. Start with a saved portrait from <a href="${base}/characters">Live characters</a> to carry over its features.</p>
         </div>
+        ${fitPanel(view.fitLook,base,e)}
         <div id="ac-wardrobe" data-ac-panel hidden>
           <h2>Clothing</h2>
           ${select('suit','Outfit',suits)}

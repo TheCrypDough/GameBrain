@@ -271,6 +271,12 @@ To dress a saved character, open Performance Studio from the wardrobe, fabric or
 
 **Two speeds** rehearses your current performance on both sides, including unsaved poses. Try 85%, 100% or 115% on the left or drag between 50% and 150%. Press **Play** or scrub one shared 24 fps timeline. The faster side holds its last frame until the slower one ends. The editor, pose keys and single-frame exports always use the right actor. **Use** puts the left speed into your draft. **Undo speed** immediately restores the previous speed and credits. Save the take or use **Save as new** to keep a separate reading.
 
+### Try a style on an actor
+
+In **Performance Studio → Style**, choose an art direction. **Compare on actor** puts the fitting on the left and your current draft on the right. Play the action, turn the camera or check the silhouette. Turn off **Build**, **Outfit**, **Colors**, **Gesture** or **Preview light** to keep your version of any of them. For example, try Anime, keep your actor’s build and watch the silk scarf follow the shoulders. The five costume and performance choices work independently.
+
+**Use in draft** applies just those choices. **Undo fitting** restores the previous settings and their crew credits before you make another edit. Save a take or make a copy to keep it. The action, face design, travel choice, speed and hand-set keys carry through. Body proportions and intensity affect the distance traveled. A project look supplies three costume colors from its saved palette and uses its primary style when available. A custom base supplies colors alone. This is a stylized rig for blocking, including when trying a live-action or hyperrealistic direction. Use Film stage for contours, grain and pose cadence.
+
 ### Direct a full-body performance
 
 #### Key the face, gaze and arms
