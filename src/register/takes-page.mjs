@@ -107,7 +107,14 @@ function monitors({rows,available,code},video,e){
 
 function takeCard({root,base,available,current},row,video,e){
   const action=base+'/'+row.id,boardPath=root+'/content/storyboards/'+row.board;
-  const mark=row.mark_ms===null?'':sec(row.mark_ms);
+  function decision(h){
+    const mark=h.mark_ms===null?'':sec(h.mark_ms);
+    return `<div class="tk-saved" id="decision-${h.id}">
+      <small>${decisions[h.decision]} · Decision ${h.revision} · ${h.saved.slice(0,10)}</small>
+      <p dir="auto">${mark?(row.pinned&&available?`<button type="button" class="quiet" data-jump="${h.mark_ms}">${mark} s ↑</button> `:mark+' s · '):''}${e(h.note)}</p>
+      <a href="${root}/canvas?studioWork=slate.${h.id}">Ask the crew about this decision →</a>
+    </div>`;
+  }
   return `<article id="take-${row.id}" data-take="${row.id}" data-file="${row.pinned&&available?preview(row.asset_id,row.file):''}"
       data-in="${row.start_ms}" data-out="${row.end_ms}" data-code="${row.slate}">
     <header class="tk-line"><h3>${row.slate}</h3>${badge(row,video)}
@@ -117,7 +124,7 @@ function takeCard({root,base,available,current},row,video,e){
     <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
     ${row.reference_id?` · <a href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
     <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
-    ${row.review?`<p dir="auto">${mark?(row.pinned&&available?`<button type="button" class="quiet" data-jump="${row.mark_ms}">${mark} s ↑</button> `:mark+' s · '):''}${e(row.note)}</p>`:''}
+    ${row.review?decision(row.history[0]):''}
     ${row.decision==='keep'&&row.compatible&&row.pinned&&available&&!playing(video,row)?`<form action="${action}/place" method="post">
       ${newRequest()}<input type="hidden" name="review" value="${row.review_id}">
       <input type="hidden" name="expected" value="${current.version}">
@@ -130,15 +137,14 @@ function takeCard({root,base,available,current},row,video,e){
         ${newRequest()}<input type="hidden" name="expected" value="${row.review}">
         <div class="tk-fields">
           <label>Decision<select name="decision">${choices(decisions,row.decision,e)}</select></label>
-          <label>Time into take · s<input type="number" name="mark" step=".001" min="0" max="${sec(row.end_ms-row.start_ms-1)}" value="${mark}"></label>
+          <label>Time into take · s<input type="number" name="mark" step=".001" min="0" max="${sec(row.end_ms-row.start_ms-1)}" value="${row.mark_ms===null?'':sec(row.mark_ms)}"></label>
           ${row.pinned&&available?'<button type="button" class="quiet" data-mark>Mark playhead</button>':''}
         </div>
         <label>Review note<textarea name="note" rows="2" maxlength="600" placeholder="What should stay or change?">${e(row.note||'')}</textarea></label>
         <div class="tk-line"><button class="quiet">Save decision</button><small>Choosing a keeper leaves the edit alone.</small></div>
         <output role="status"></output>
       </form></details>
-    ${row.history.length>1?`<details><summary>Earlier decisions · ${row.history.length-1}</summary><ol>${row.history.slice(1).map(h=>
-      `<li>${decisions[h.decision]} · ${h.saved.slice(0,10)} ${h.mark_ms!==null?'· '+sec(h.mark_ms)+' s':''}<p dir="auto">${e(h.note)}</p></li>`).join('')}</ol></details>`:''}
+    ${row.history.length>1?`<details><summary>Earlier decisions · ${row.history.length-1}</summary><ol>${row.history.slice(1).map(h=>'<li>'+decision(h)+'</li>').join('')}</ol></details>`:''}
   </article>`;
 }
 

@@ -147,6 +147,8 @@ From **Content Studio → Take log**, choose a storyboard shot. You can also log
 
 Use **Play both** to align two takes at their trim points. The preview stops at the shorter trim. Listen to one side or choose **Solo A** in the B selector. Pause and mark a moment in seconds from the start of the trim. Save a decision. A keeper can replace footage on the current shot after a separate click. Only the chosen shot changes. An altered shot direction or stale review needs a fresh check. **Matches board** identifies the same file and trim on the latest board, even if it was added outside this log. A match says nothing about the published edit or rights.
 
+After saving a decision, choose **Ask the crew about this decision**. Canvas prepares an editable question for the Continuity Editor, Asset Librarian and Film Director. Games also include Gameplay Designer. It uses the take type, duration, review time, decision and registered asset counts. The crew cannot see your footage. Include your note only if you choose to share it. Review the recipients and message before sending. Open the return link after a new review to see the original decision and its original mark.
+
 Production codes follow creation order for sequences, first appearance for shots and logging order for takes. Each take keeps its own directions, reference version and review history. A new version or reorder leaves the codes in place. Schema 267 adds the private log, decisions and placement records. Use a pre-upgrade backup to return to a previous Studio.
 
 ### Asset register

@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {choice,required,StudioError} from '../studio-fields.mjs';
 import {clipTimes} from '../content-store.mjs';
+import {kinds} from './store.mjs';
 
 export const takeSchema=`
   CREATE TABLE IF NOT EXISTS shot_take (
@@ -221,5 +222,19 @@ export function takeStore(db,write,{storyboards,library,refs}){
       return {board:board.id,version,shot:row.shot};
     });
   }
-  return {index,open,get,log,review,place};
+  // Retrieve one decision, even after a later review replaced it. Never
+  // derive what the crew saw from the current state of the take.
+  function decision(p,id){
+    const review=identity(id)&&db.prepare(`SELECT r.* FROM shot_take_review r
+      JOIN shot_take t ON t.id=r.take_id WHERE t.project_id=? AND r.id=?`).get(p,id);
+    if(!review)throw missing();
+    const {board,version,shot,slate,stage,start_ms,end_ms,reference_id}=get(p,review.take_id);
+    const counts=new Map();
+    if(reference_id)for(const item of refs.open(p,reference_id).items){
+      if(item.entry&&Object.hasOwn(kinds,item.role))counts.set(item.role,1+(counts.get(item.role)||0));
+    }
+    const references=[...counts].map(([role,n])=>kinds[role][1]+' × '+n);
+    return {row:{board,version,shot,slate,stage,start_ms,end_ms},review,references};
+  }
+  return {index,open,get,log,review,decision,place};
 }

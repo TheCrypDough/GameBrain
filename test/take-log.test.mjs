@@ -230,3 +230,108 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     assert.deepEqual(errors,[]);
     assert.deepEqual(net,[]);
 });
+
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {reviewPart} from '../src/review-questions.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+
+test('a game sends one playback question to each specialist and keeps the exact decision through a reversal',async t=>{
+  const {store,other}=await studio(t);
+  const p=store.createProject({title:'Private game',media:'game',description:'Hidden choice',creator:'Creator'});
+  const {pin,log,set,anchor}=slate(store,p);
+  const file=pin('Private marker');
+  const entry=store.assetRegister.save(p,{request:id(),mode:'add',prior:'',name:'Secret movement',role:'motion',
+    state:'Final run',cue:'Keep the left pin still.',file});
+  const {id:entryId,revision,code}=entry;
+  const chosen=store.references.save(p,{id:id(),title:'Private movement',method:'hybrid',action:'Change framing',
+    keep:'Lamp left.',avoid:'Crowds',anchor,rows:[{role:'motion',version:file,entry:entryId,code,revision,cue:'Show the frame.'}]});
+  const one=await log.log(p,anchor,input(file,{reference:chosen.id}),noop,noop);
+  const check=log.review(p,one.id,decision({decision:'fix',mark:'0.375',note:'Watch the sleeve.'}));
+  const subject='slate.'+check.review_id;
+  const read=()=>studioWorkReview(store,p,subject);
+  const draft=read();
+  assert.equal(draft.version,1);
+  assert.equal(draft.crew.length,4);
+  assert.match(draft.question,/Movement × 1/u);
+  assert.match(draft.question,/0.375 s/u);
+  assert.ok(!draft.question.includes('sleeve'));
+  for(const text of [draft.question,draft.direction]){
+    assert.ok(text.length<1800);
+    for(const secret of [one.id,p,file,set.id,entryId,'Secret','Private','Hidden','Keep the','Lamp','Hold one beat','Show the frame'])
+      assert.ok(!text.includes(secret),secret);
+    for(const role of draft.crew){
+      const {shared,ask}=reviewPart(draft,text,role);
+      assert.equal(shared.includes('sleeve'),text===draft.direction);
+      assert.equal(ask,draft.parts.asks[role]);
+      if(role==='gameplay-designer')assert.match(ask,/skipping/u);
+    }
+  }
+  assert.throws(()=>studioWorkReview(store,other,subject),e=>e.status===404);
+  const post={id:id(),brief:draft.question};
+  store.postBrief(p,post,undefined,undefined,{studioWork:subject});
+  const changed=log.review(p,one.id,decision({expected:'1'}));
+  assert.throws(()=>store.postBrief(p,post,undefined,undefined,{studioWork:'slate.'+changed.review_id}));
+  assert.deepEqual(read(),draft);
+  assert.equal(log.get(p,one.id).decision,'keep');
+});
+
+test('a phone can return from Canvas to the old note and mark after a different decision',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'},async t=>{
+    const dir=await mkdtemp(join(tmpdir(),'gb-slate-review-'));
+    t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+    const {store,p,origin,send,other,accessKey}=await studio(t,{runner:{validateTask(){}},
+      libraryFiles:createLibraryFiles({storageDirectory:dir})});
+    const {pin,log,anchor}=slate(store,p);
+    const root='/studio/projects/'+p;
+    const movie=join(dir,'private.mp4');
+    await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+      'testsrc2=size=320x180:rate=24:duration=2','-c:v','libx264','-threads','1',movie],{windowsHide:true});
+    const bytes=await readFile(movie),file=pin('Private motion',bytes);
+    await writeFile(join(dir,file),bytes);
+    const one=await log.log(p,anchor,input(file),noop,noop);
+    const fix=log.review(p,one.id,decision({decision:'fix',mark:'0.625',note:'Check for a private mark on the button.'}));
+    const subject='slate.'+fix.review_id;
+    const path=root+'/canvas?studioWork='+subject;
+    const scopeId=store.missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+    assert.equal((await send(path.replace(p,other))).status,404);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:764},hasTouch:true});
+    page.setDefaultTimeout(8900);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const errors=[],sent=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')sent.push(r.url())});
+    const el=s=>page.locator(s);
+    const detail=origin+root+'/content/takes/'+anchor.board+'/3/'+anchor.shot;
+    await page.goto(detail);
+    await el('.tk-saved a').tap();
+    await page.waitForURL(origin+path);
+    assert.equal(await el('[data-use-piece]').isChecked(),false);
+    await el('[data-reference-crew]').tap();
+    const question=await el('#lc-text').inputValue();
+    assert.match(question,/0.625 s.*trim/u);
+    assert.doesNotMatch(question,/private mark|Private motion/u);
+    assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+      ['asset-librarian','continuity-editor','film-director']);
+    assert.equal(store.missions.list(p,4).length,0);
+    assert.deepEqual(sent,[]);
+    const ask={id:id(),brief:question,studioWork:subject,scopeId,askTeam:'yes','role-continuity-editor':'yes'};
+    assert.equal((await send(root+'/canvas',ask)).status,303);
+    const changed=log.review(p,one.id,decision({expected:'1',mark:'0.111'}));
+    assert.equal((await send(root+'/canvas',{...ask,studioWork:'slate.'+changed.review_id})).status,409);
+    await page.goto(origin+path);
+    await el('[data-share-piece] summary').tap();
+    await el('[data-use-piece]').check();
+    await el('[data-reference-crew]').tap();
+    assert.match(await el('#lc-text').inputValue(),/private mark/u);
+    await page.keyboard.press('Escape');
+    await el('a[href*="#decision-"]').first().tap();
+    await page.waitForURL(detail+'#decision-'+fix.review_id);
+    assert.ok(await el('#decision-'+fix.review_id).isVisible());
+    assert.equal(await el('[data-scrub]').inputValue(),'625');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(log.get(p,one.id).review,2);
+    assert.deepEqual(errors,[]);
+});

@@ -140,10 +140,10 @@ function startPlayer(){
     refresh();seek(ms??0);
   }
   for(const [id,card] of cards){
-    const show=card.querySelector('[data-show]'),jump=card.querySelector('[data-jump]'),mark=card.querySelector('[data-mark]');
-    if(!show){if(jump)jump.hidden=true;continue}
+    const show=card.querySelector('[data-show]'),mark=card.querySelector('[data-mark]');
+    if(!show)continue;
     show.onclick=()=>chooseCard(id);
-    if(jump)jump.onclick=()=>{chooseCard(id,Number(jump.dataset.jump));location.hash='compare';player.focus({preventScroll:true})};
+    for(const jump of card.querySelectorAll('[data-jump]'))jump.onclick=()=>{chooseCard(id,Number(jump.dataset.jump));location.hash='compare';player.focus({preventScroll:true})};
     mark.onclick=()=>{
       stop();
       const note=mark.form;
@@ -179,4 +179,16 @@ function startPlayer(){
   window.addEventListener('pagehide',stop);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   refresh();
+  function showDecision(){
+    if(!location.hash.startsWith('#decision-'))return;
+    const note=document.getElementById(location.hash.slice(1));
+    if(!note?.classList.contains('tk-saved'))return;
+    const history=note.closest('details');
+    if(history)history.open=true;
+    const card=note.closest('[data-take]'),mark=note.querySelector('[data-jump]');
+    if(card.dataset.file)chooseCard(card.dataset.take,mark?Number(mark.dataset.jump):undefined);
+    note.scrollIntoView({block:'center'});
+  }
+  showDecision();
+  window.addEventListener('hashchange',showDecision);
 }
