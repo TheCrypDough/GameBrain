@@ -420,8 +420,9 @@ import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
 import {assetRegister,registerSchema} from './register/store.mjs';
 import {takeSchema,takeStore} from './register/takes.mjs';
+import {shotDecisionSchema} from './register/directions.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 268;
+export const studioSchemaVersion = 269;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -737,6 +738,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 265) db.exec(registerSchema);
       if (version <= 266) db.exec(takeSchema);
       if (version <= 267) db.exec(matchSchema);
+      if (version <= 268) db.exec(shotDecisionSchema);
     });
   } catch (error) {
     db.close();

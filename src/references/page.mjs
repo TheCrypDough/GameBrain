@@ -44,7 +44,7 @@ function differences(set,previous,e) {
   return `<details data-changes><summary>Changes since v${previous.version} · ${changes.length}</summary>
     <p>${changes.map(e).join(' · ')||'Same direction and references.'}</p></details>`;
 }
-function review({base,root,saved:s,previous,canCheck},e) {
+function review({base,root,saved:s,previous,canCheck,linked=[]},e) {
   const path=base+'/'+s.id;
   const current=s.clearance&&!s.issues.length;
   const signature=`<input type="hidden" name="check" value="${s.check}">`;
@@ -69,6 +69,9 @@ function review({base,root,saved:s,previous,canCheck},e) {
       ${!list?'<p>The set is empty. Choose a file or add a template to get started.</p>':''}
     </div><div class="sr-side">
       <h3>Shot direction</h3><p class="sr-script" data-direction>${e(s.script)}</p>
+      ${linked.length?`<div class="sr-rules"><h4>Directing rules</h4>
+        ${linked.map(r=>`<a href="${root}/decisions?saved=${r.id}#decision-${r.id}">${e(r.title)}
+          · ${r.field==='avoid'?'exclude':r.field}${r.current?'':' · Superseded'}</a>`).join('')}</div>`:''}
       <div data-saved-actions>
         <a data-discuss href="${root}/canvas?referenceSet=${s.id}">Review with the crew →</a>
         ${s.anchor?`<p><a href="${root}/content/takes/${s.anchor.board}/${s.anchor.version}/${s.anchor.shot}?reference=${s.id}#log">Log a take with this set →</a></p>`:''}
@@ -103,7 +106,7 @@ export function referencePage(view,e) {
   const spec=motion?.spec??data;
   const title=data.title??shot?.title??motion?.title??'';
   const older=saved&&history[0].id!==saved.id;
-  const config={id:next,parent:older?null:saved?.id??null,anchor,rows:startingRows(view),focus:starter?.restored?.position,choices:view.choices,pins:fileChoices(view),register:view.register??[]};
+  const config={id:next,linked:view.linked??[],parent:older?null:saved?.id??null,anchor,rows:startingRows(view),focus:starter?.restored?.position,choices:view.choices,pins:fileChoices(view),register:view.register??[]};
   const query=anchor?'board='+anchor.board+'&amp;version='+anchor.version+'&amp;shot='+anchor.shot:'';
   const buttons=(items,copy=false)=>items.map(row=>`<a class="sr-set" href="${base}${copy?'?'+query+'&amp;copy=':'/'}${row.id}">
     ${copy?'Copy ':''}${e(row.title)} <span>v${row.version}${row.cleared?' · Reviewed':''}</span></a>`).join('');
@@ -143,6 +146,24 @@ export function referencePage(view,e) {
         <details ${data.keep||data.avoid?'open':''}><summary>Continuity &amp; exclusions</summary>
           <label>Keep<textarea name="keep" rows="2" maxlength="600" placeholder="Scar on her left cheek. Pier lights behind her.">${e(data.keep??'')}</textarea></label>
           <label>Exclude<textarea name="avoid" rows="2" maxlength="480" placeholder="Leave out the crowd and lettering.">${e(data.avoid??'')}</textarea></label>
+        </details>
+        <details data-sr-rules ${view.linked?.length?'open':''}><summary>Directing rules</summary>
+          <div class="sr-rules">
+            <small>Choose a direction from an accepted project decision. The words you add go into the shot package. The title, reason and source stay private.</small>
+            <div data-rules-in-use></div>
+            <label>Search by title or direction<input type="search" maxlength="240" data-rule-term placeholder="Costume, lighting, camera…"></label>
+            <div class="sr-row"><button type="button" class="quiet" data-rule-search>Find rules</button>
+              <a href="${root}/decisions" target="_blank" rel="noopener">Project decisions ↗</a></div>
+            <small role="status" data-rule-status></small>
+            <div hidden data-rule-choices>
+              <label>Accepted direction<select data-rule-pick></select></label>
+              <p data-rule-preview dir="auto"></p>
+              <div class="sr-row"><label>Add to<select data-rule-field>
+                <option value="keep">Keep</option><option value="action">Action</option><option value="avoid">Exclude</option>
+              </select></label><button type="button" class="quiet" data-rule-add>Add direction</button></div>
+              <small role="status" data-rule-hint></small>
+            </div>
+          </div>
         </details>
       </div>
       <div class="sr-workspace">

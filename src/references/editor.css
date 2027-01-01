@@ -68,6 +68,12 @@
 .sr .sr-script {white-space:pre-line;line-height:1.72}
 .sr-hold {padding:12px;background:#30281c;color:#ffda9b;border-radius:9px}
 .sr-hold ul {padding-inline-start:17px}
+.sr-rules,.sr-rules [data-rule-choices]:not([hidden]),.sr-rules [data-rules-in-use]>div {display:grid;gap:10px;padding-block:6px;overflow-wrap:anywhere}
+.sr-rules [data-rules-in-use]>div {border-inline-start:2px solid var(--accent);padding-inline:10px;margin-bottom:10px}
+.sr-rules [data-rule-preview],.sr-rules [data-rules-in-use] span {white-space:pre-wrap;line-height:1.5;margin:0}
+.sr-rules [data-rule-choices] .sr-row {align-items:end}
+.sr-rules [data-rule-choices] label {flex:1 1 9rem}
+.sr-rules [data-rule-choices] button {flex:0 1 auto}
 .sr .sr-picker {padding:20px;border-radius:15px;border:1px solid var(--rule);color:var(--ink);background:var(--panel);width:min(560px,96vw);max-height:90dvh}
 .sr .sr-picker::backdrop {background:#060906ba}
 .sr-picker label {margin-top:12px}

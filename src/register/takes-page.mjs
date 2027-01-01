@@ -112,7 +112,8 @@ function takeCard({root,base,available,current},row,video,e){
     return `<div class="tk-saved" id="decision-${h.id}">
       <small>${decisions[h.decision]} · Decision ${h.revision} · ${h.saved.slice(0,10)}</small>
       <p dir="auto">${mark?(row.pinned&&available?`<button type="button" class="quiet" data-jump="${h.mark_ms}">${mark} s ↑</button> `:mark+' s · '):''}${e(h.note)}</p>
-      <a href="${root}/canvas?studioWork=slate.${h.id}">Ask the crew about this decision →</a>
+      <div class="tk-line"><a href="${root}/canvas?studioWork=slate.${h.id}">Ask the crew about this decision →</a>
+        <a href="${root}/decisions?shot=take.${h.id}">Directing rule →</a></div>
     </div>`;
   }
   return `<article id="take-${row.id}" data-take="${row.id}" data-file="${row.pinned&&available?preview(row.asset_id,row.file):''}"

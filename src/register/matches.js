@@ -1,4 +1,4 @@
-const room=document.querySelector('[data-matches]');
+const room=document.querySelector('[data-shot-matches]');
 const choose=room.querySelector('#sources form');
 if(choose){
   const results=room.querySelector('[data-mc-results]');

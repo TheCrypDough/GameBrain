@@ -510,7 +510,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
-  'references/editor.js','references/plan.mjs','register/page.js','register/takes.js','register/takes.css','register/matches.js','register/matches.css',
+  'references/editor.js','references/rules.js','references/plan.mjs','register/page.js','register/takes.js','register/takes.css','register/matches.js','register/matches.css',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
   'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
@@ -9984,6 +9984,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back += '/decisions';
             const reply = url.searchParams.get('reply');
             const review = url.searchParams.get('review');
+            const shot = url.searchParams.get('shot');
+            if (shot !== null && url.searchParams.size !== 1) throw new StudioError('Open one shot note.');
+            if (method === 'GET' && shot !== null) {
+              const model = { project: store.project(projectId), shot: store.projectDecisions.fromShot(projectId, shot) };
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response, projectDecisionsPage(model));
+            }
             if (review !== null && url.searchParams.size !== 1) throw new StudioError('Open one recording review.');
             if (method === 'GET' && review !== null) {
               const model = { project: store.project(projectId), review: store.projectDecisions.fromReview(projectId, review) };
@@ -9999,14 +10006,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return page(response, projectDecisionsPage(model));
             }
             if (method === 'POST') {
-              const fields = review !== null
+              const fields = review !== null || shot !== null
                 ? await formData(request, 8192, ['id', 'title', 'outcome', 'direction', 'rationale', 'digest'])
                 : await formData(request);
-              if (fields.review !== undefined || fields.reply !== undefined ||
-                  (reply === null && review === null && fields.digest !== undefined)) {
+              if (fields.review !== undefined || fields.reply !== undefined || fields.shot !== undefined ||
+                  (reply === null && review === null && shot === null && fields.digest !== undefined)) {
                 throw new StudioError('Reopen the source to record a decision.');
               }
-              const source = review !== null ? { review } : reply !== null ? { reply } : {};
+              const source = shot !== null ? { shot } : review !== null ? { review } : reply !== null ? { reply } : {};
               const id = store.projectDecisions.record(projectId, { ...fields, ...source });
               return redirect(response, `${back}#decision-${id}`);
             }

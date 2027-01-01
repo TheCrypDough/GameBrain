@@ -1,3 +1,4 @@
+import { shotSource, currentShotRule, linkShot } from './register/directions.mjs';
 import { createHash } from 'node:crypto';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -83,8 +84,10 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
   }
 
   function sourceFor(id) {
-    return db.prepare(`SELECT task_id, NULL AS review_id, digest FROM project_decision_source WHERE decision_id = ?
-      UNION ALL SELECT NULL, review_id, digest FROM project_decision_review WHERE decision_id = ?`).get(id, id);
+    return db.prepare(`SELECT task_id, NULL AS review_id, NULL AS shot, digest FROM project_decision_source WHERE decision_id = ?
+      UNION ALL SELECT NULL, review_id, NULL, digest FROM project_decision_review WHERE decision_id = ?
+      UNION ALL SELECT NULL, NULL, COALESCE('take.'||take_review,'match.'||match_note), digest
+        FROM project_decision_shot WHERE decision_id = ?`).get(id, id, id);
   }
 
   function currentReviewDecision(projectId, id) {
@@ -102,6 +105,15 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
 
   function sourceLink(projectId, source) {
     if (!source) return;
+    if (source.shot) {
+      try {
+        const item = shotSource(db, projectId, source.shot);
+        if (item.digest === source.digest) return { shot: item.token, label: item.label };
+      } catch (error) {
+        if (!(error instanceof StudioError && error.status === 404)) throw error;
+      }
+      return { unavailable: true, shot: source.shot };
+    }
     if (source.review_id) {
       try {
         const review = recordingReview(projectId, source.review_id);
@@ -121,6 +133,11 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
   }
 
   return {
+    fromShot(projectId, token) {
+      const item = shotSource(db, projectId, token, true);
+      const current = currentShotRule(db, projectId, item);
+      return { ...item, current, recent: !!current && context(projectId).some(d => d.id === current.id) };
+    },
     fromReview(projectId, id) {
       const review = recordingReview(projectId, id);
       const current = currentReviewDecision(projectId, id);
@@ -164,12 +181,17 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
       return write(() => {
         project(projectId);
         const fromReply = fields.reply !== undefined, fromReview = fields.review !== undefined;
-        const linked = fromReply || fromReview || fields.digest !== undefined;
-        if (linked && (replaces || fromReply === fromReview || !fields.digest)) {
+        const fromShot = fields.shot !== undefined;
+        const count = Number(fromReply) + Number(fromReview) + Number(fromShot);
+        if ((count || fields.digest !== undefined) && (replaces || count !== 1 || !fields.digest)) {
           throw new StudioError('Open one source to record a new decision. Revisions keep their original source.');
         }
-        let source;
-        if (fromReview) {
+        let source, shot;
+        if (fromShot) {
+          shot = shotSource(db, projectId, fields.shot);
+          if (shot.digest !== fields.digest) throw new StudioError('Reopen this shot note before deciding.', 409);
+          source = { shot: shot.token, digest: shot.digest };
+        } else if (fromReview) {
           const review = recordingReview(projectId, fields.review);
           if (review.digest !== fields.digest) throw new StudioError('This review changed. Read it again before deciding.', 409);
           source = { review_id: review.id, digest: review.digest };
@@ -182,12 +204,15 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
         if (existing) {
           const original = sourceFor(id);
           if ((original?.task_id ?? null) !== (source?.task_id ?? null) || (original?.review_id ?? null) !== (source?.review_id ?? null) ||
-              original?.digest !== source?.digest ||
+              (original?.shot ?? null) !== (source?.shot ?? null) || original?.digest !== source?.digest ||
               existing.project_id !== projectId || existing.supersedes !== replaces || existing.title !== title ||
               existing.outcome !== outcome || lines(existing.direction) !== direction || lines(existing.rationale) !== rationale) {
             throw new StudioError('This decision form already saved different content. Open the decision again.', 409);
           }
           return id;
+        }
+        if (shot && currentShotRule(db, projectId, shot)) {
+          throw new StudioError('This note already has a project decision. Open it to revise the direction.', 409);
         }
         if (fromReview && currentReviewDecision(projectId, fields.review)) {
           throw new StudioError('This review already has a project decision. Open it again to revise the direction.', 409);
@@ -200,7 +225,8 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
         }
         db.prepare('INSERT INTO project_decision VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .run(id, projectId, replaces, title, outcome, direction, rationale, new Date().toISOString());
-        if (source?.review_id) db.prepare('INSERT INTO project_decision_review (decision_id, review_id, digest) VALUES (?, ?, ?)')
+        if (source?.shot) linkShot(db, id, source.shot, source.digest);
+        else if (source?.review_id) db.prepare('INSERT INTO project_decision_review (decision_id, review_id, digest) VALUES (?, ?, ?)')
           .run(id, source.review_id, source.digest);
         else if (source) db.prepare('INSERT INTO project_decision_source (decision_id, task_id, digest) VALUES (?, ?, ?)')
           .run(id, source.task_id, source.digest);
