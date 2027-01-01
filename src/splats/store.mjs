@@ -122,5 +122,13 @@ export function captures(db,write,project) {
         .run(id,walk,previous||null,frame,note.trim(),decision,new Date().toISOString());
     });
   }
-  return {choices,source,list,open,save,notes,review};
+  // The browser revision owns the actual HTML. Keep its link to the
+  // private camera in the build record, never in the playable file.
+  function games(p,walk,label=null){
+    return db.prepare(`SELECT r.id,r.label,b.build ->> '$.files[0].sha256' AS sha256
+      FROM revision r JOIN revision_web_build b ON r.id=b.revision_id
+      WHERE r.project_id=? AND b.build ->> '$.scanGame.walk'=? AND (? IS NULL OR r.label=?)
+      ORDER BY r.rowid DESC LIMIT 6`).all(p,walk,label,label);
+  }
+  return {choices,source,list,open,save,notes,review,games};
 }

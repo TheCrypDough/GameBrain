@@ -148,5 +148,5 @@ export async function serveSplats([,p,id,op],tools) {
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
     versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
     frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),
-    notes}));
+    games:take&&op!=='edit'?captures.games(p,take.id):[],canBuild:!!tools.webBuilds,notes}));
 }

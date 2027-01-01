@@ -61,13 +61,15 @@ export async function downloadWebBuild(response, build, webBuilds, format = null
   if (format === 'html') {
     const [asset] = build.files;
     const episode = !sequence && ['radio-film', 'character-scene', 'harbor', 'street', 'story-paths', 'interactive-scene', 'branching-film'].includes(build.provenance?.source);
-    if (build.provenance?.offlineHtml !== true || (!episode && build.provenance.source !== 'environment') ||
-        build.provenance.engine !== 'three' || build.files.length !== 1 || asset.path !== topPage) {
+    const scan = !sequence && build.provenance?.source === 'scan-game' && build.provenance.engine === 'webgl' &&
+      build.provenance.version === 1 && !!build.scanGame;
+    const three = (episode || build.provenance?.source === 'environment') && build.provenance?.engine === 'three';
+    if (build.provenance?.offlineHtml !== true || (!scan && !three) || build.files.length !== 1 || asset.path !== topPage) {
       throw new StudioError('This revision has no single-file world.', 404);
     }
     await webBuilds.verify(build);
     response.setHeader('Content-Type', 'application/octet-stream');
-    const type = sequence ? 'sequence' : ['harbor','street'].includes(build.provenance.source) ? build.provenance.source : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : build.provenance.source === 'branching-film' ? 'film' : 'scene';
+    const type = scan ? 'walk' : sequence ? 'sequence' : ['harbor','street'].includes(build.provenance.source) ? build.provenance.source : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : build.provenance.source === 'branching-film' ? 'film' : 'scene';
     response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${type}-${build.id}.html"`);
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');

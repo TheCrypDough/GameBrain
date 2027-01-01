@@ -3276,7 +3276,9 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     <a class="quiet" href="${path}/workbench?revision=${e(revision.id)}">Findings</a>
     <a class="quiet" href="${target}/council">Review council</a></div>
     ${revision.buildEvidence ? buildEvidencePanel(revision.buildEvidence, revision) : ''}
-    ${revision.browserBuild?.source === 'environment' ? `<details><summary>Three.js ${e(revision.browserBuild.version)} build evidence</summary>
+    ${revision.browserBuild?.source === 'scan-game' ? `<p>Find the shot · WebGL 2
+      ${revision.scan_walk ? ` · <a href="${path}/splats/${e(revision.scan_walk)}#scan-game">Open the source in Splat camera</a>` : ''}</p>`
+      : revision.browserBuild?.source === 'environment' ? `<details><summary>Three.js ${e(revision.browserBuild.version)} build evidence</summary>
       <p>${revision.browserBuild.offlineHtml ? 'Single-file HTML' : 'Standard build'} · <a href="${path}/content/environment?timeline=${e(revision.browserBuild.environmentVersion)}">Main environment</a></p>
       <p>Environment kit SHA-256 <code class="preview-hash">${e(revision.browserBuild.kitSha256)}</code></p>
       <p>Weather SHA-256 <code class="preview-hash">${e(revision.browserBuild.profileSha256)}</code></p>

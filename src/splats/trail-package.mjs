@@ -30,20 +30,24 @@ function line(value,limit){
 }
 
 export async function playableScan({take,tools,verified}){
-  const {request,response,formData,check,store:{captures}}=tools;
+  const {request,response,formData,check,store,webBuilds,redirect,libraryFiles}=tools;
+  const {captures}=store;
   const {id,p,plan,renderer}=take;
   const keys=plan.stops.slice(1).map((_,i)=>'clue'+(i+1));
-  const fields=await formData(request,12288,['digest','review','mode','title',...keys],['permission']);
-  const download=fields.mode==='download';
+  const fields=await formData(request,12288,['digest','review','mode','title',...keys],['permission','label']);
+  const download=fields.mode==='download',save=fields.mode==='revision';
+  if(save&&!webBuilds)throw new StudioError('Enable browser builds to keep a private game.',409);
+  const label=save&&line(fields.label??'',80);
+  if(save&&!label)throw new StudioError('Give the private revision a name.');
   const title=line(fields.title,64);
-  if(!title||!download&&fields.mode!=='play')throw new StudioError('Name the game and choose Play or Download.');
+  if(!title||!download&&!save&&fields.mode!=='play')throw new StudioError('Name the game and choose Play, Download or Save.');
   const clues=keys.map(k=>line(fields[k],96));
   function current(){
     check();
     const review=captures.notes(p,id)[0];
     if(take.digest!==fields.digest||!review||review.decision!=='approve'||review.id!==fields.review)throw outdated();
     const {pin}=captures.source(p,take.key,take.stamp);
-    if(download&&pin&&fields.permission!=='yes')throw new StudioError('Confirm permission to export the visible capture and attribution.');
+    if((download||save)&&pin&&fields.permission!=='yes')throw new StudioError('Confirm permission to export the visible capture and attribution.');
   }
   current();
   try{course(plan);}
@@ -72,14 +76,46 @@ export async function playableScan({take,tools,verified}){
   const files=[['settings',Buffer.from(JSON.stringify(settings))],['points',bytes(points)]];
   if(light)files.push(['color',bytes(light.values)]);
   // Stream aligned chunks to bound peak memory for degree-three captures.
-  function* player(){
+  function* player(measure=false){
     yield head;
     for(const [name,buffer] of files){
       yield `<script type="application/octet-stream" id="file:${name}">`;
-      for(let offset=0;offset<buffer.length;offset+=49152)yield buffer.toString('base64',offset,offset+49152);
+      if(measure)yield 4*Math.ceil(buffer.length/3);
+      else for(let offset=0;offset<buffer.length;offset+=49152)yield buffer.toString('base64',offset,offset+49152);
       yield '</script>\n';
     }
     yield end;
+  }
+  if(save){
+    const open=revision=>redirect(response,`/studio/projects/${p}/canvas?revision=${revision}`);
+    const prior=captures.games(p,id,label)[0];
+    // The same bytes go to a direct download and a private game revision.
+    // Write into one buffer without joining a potentially 40 MiB JS string.
+    let size=0;
+    for(const part of player(true))size+=typeof part==='number'?part:Buffer.byteLength(part);
+    const content=Buffer.alloc(size);
+    let pos=0;
+    for(const part of player()){
+      if(content.write(part,pos)!==Buffer.byteLength(part))throw outdated();
+      pos+=Buffer.byteLength(part);
+    }
+    if(pos!==size)throw outdated();
+    if(prior){
+      if(prior.sha256!==createHash('sha256').update(content).digest('hex'))
+        throw new StudioError('This name holds a different game. Choose another revision name to keep these changes.',409);
+      await webBuilds.verify(store.revisionWebBuild(p,prior.id).build);
+      current();
+      return open(prior.id);
+    }
+    const revision=await webBuilds.assemble([{path:'index.html',content}],async build=>{
+      if(pin)await libraryFiles.verify(pin);
+      current();
+      return store.addRevision(p,{label,destination:'browser',
+        notes:`Find the shot · ${stops.length-1} views to match. Check the route, compare takes and review permission before release.`},
+      null,null,{...build,scanGame:{walk:id,review:fields.review},
+        provenance:{source:'scan-game',engine:'webgl',version:1,offlineHtml:true}});
+    });
+    return open(revision);
   }
   response.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'none'; sandbox allow-scripts");
   response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',

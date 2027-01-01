@@ -1979,6 +1979,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT w.id FROM revision_web_build b JOIN splat_walk w
+              ON w.id = json_extract(b.build, '$.scanGame.walk') AND w.project_id = v.project_id
+              WHERE b.revision_id = v.id) AS scan_walk,
             (SELECT take FROM level_build WHERE revision_id = v.id) AS level_version,
             (SELECT o.workflow||'/output/'||o.id||'/meet?version='||c.id FROM character_visit c
              JOIN workflow_output o ON o.id=c.output AND o.project_id=c.project_id
