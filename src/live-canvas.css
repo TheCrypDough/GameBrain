@@ -350,6 +350,12 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-focus [data-head-pick] label[for] {min-height:0}
 .lc-focus [data-head-summary] {color:#c5d0c9}
 .lc-focus [data-review-count] {font-weight:650;color:var(--ink)}
+.lc-review-models {border-block:1px solid var(--rule);padding:4px 0 8px;font-size:.92rem;overflow-wrap:anywhere}
+.lc-review-models ol {margin:0;padding:0;list-style:none}
+.lc-review-models li {margin:0;padding:7px 0 10px;border-top:1px solid var(--rule);color:#c5d0c9}
+.lc-review-models li strong {display:block;color:var(--ink)}
+.lc-review-models [data-unavailable],.lc-review-models [data-client-count] {color:var(--accent)}
+.lc-review-models [data-reload-routes] {margin-left:12px;padding:6px 0;background:none;border:0;color:var(--mint);min-height:44px}
 .lc-focus [data-submit-review]:disabled {cursor:default}
 .lc-focus .prose {max-height:24dvh;overflow:auto;overflow-wrap:anywhere}
 .lc-focus [role=status] {color:#f9d89e}

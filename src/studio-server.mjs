@@ -109,6 +109,7 @@ import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { studioOptions, openLocalStudio } from './open-local-studio.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
+import { checkLeadModels, leadModels, ReviewModelsChanged, leadAssignments } from './subscriptions/lead-models.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
@@ -496,7 +497,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'review-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'earth-preview.mjs','earth-tracking.mjs','terrain-framing.mjs','terrain-map.mjs',
   'field-guide.mjs', 'field-guide-browser.mjs', 'pitch-crew-browser.mjs', 'canvas-rehearsal-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
@@ -715,7 +716,7 @@ const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recor
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
-const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working|planning|starters|rehearse))?$`);
+const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working|planning|starters|rehearse|lead-models))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse|/cut/(${uuid})/([01]))?$`);
@@ -3589,6 +3590,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
           }
+          if(operation==='lead-models'){
+            if(method!=='GET')throw new StudioError('Open Canvas to review model choices.',405);
+            const scope=store.missions.scope(projectId);
+            if(!canConveneLeads(scope))throw new StudioError('Refresh the Canvas to check lead permissions.',409);
+            return canvasReply(response,{scopeId:scope.id,choices:leadModels(projectId,store.missions.consultations.routing(projectId),runner)});
+          }
           if(operation==='starters'){
             if(method!=='GET')throw new StudioError('Open a brief to choose a crew.',405);
             const brief=store.latestStandaloneBrief(projectId);
@@ -4113,10 +4120,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
+          const routing = store.missions.consultations.routing(projectId);
           return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
             setup:!scope&&planningAvailable&&!checkIn?{assigned:runner.needsRoleModel}:null,
             addLeads:!!(planningAvailable&&chatScope&&!checkIn&&store.missions.planningExpansion(projectId,join(prototypeWorkspace,projectId))),
-            clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
+            clients: clientAssignments(projectId, routing),
+            reviewModels:leadModels(projectId,routing,runner),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
@@ -9607,7 +9616,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 question: 'Fix the recorded playtest failure while preserving the rest of the experience.' });
               roundtableRepair = { settings: repairSettings, scopeId: scope.id, review };
             }
-            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, focus, recipes, requestId, playtest,
+            const checkModels = automatic ? undefined : (team, routing) => {
+              checkLeadModels(projectId,routing,runner,team,reviewedTeam(fields));
+              return leadAssignments(assignments,scope,routing);
+            };
+            const id = missions.draftLeadReview(projectId, { briefId, scopeId: scope.id, assignments, roundtable, focus, recipes, requestId, playtest, checkModels,
               roundtableRepair, startupMarker, desktopPreset, androidCheck, filmCut });
             if (!automatic && request.headers.accept === 'application/json') return canvasReply(response, { id, mode: scope.mode }, 201);
             return redirect(response, `${index}/${id}`);
@@ -10002,6 +10015,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               hasFilmScreeningDraft: runner.filmScreeningConfigured && Boolean(store.playableFilms.draft(projectId)),
               toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
               leadReviewConfigured: canConveneLeads(scope),
+              reviewModels:canConveneLeads(scope)&&{scopeId:scope.id,mode:scope.mode,choices:leadModels(projectId,store.missions.consultations.routing(projectId),runner)},
               roundtableConfigured: canConveneLeads(scope, true),
               releaseRoundtable: candidateWorkers.length >= 2 ? { scopeId: scope.id, mode: scope.mode, workers: candidateWorkers } : undefined,
               productionScopeId: scope?.mode === 'yolo' && canConveneLeads(scope, true) && (canConveneAndroid || roundtableCuts.length || scope.agents.some(agentId =>
@@ -10343,6 +10357,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (error.status === 413) request.resume();
         if (request.headers.accept === 'application/json' && (request.url.startsWith('/studio/projects/') || request.url === '/studio/voice-draft')) {
           return canvasReply(response, { error: error.message,
+            ...(error instanceof ReviewModelsChanged && { reviewModels:error.reviewModels }),
             ...(error instanceof TeamModelsChanged && { teamModels: error.models }) }, error.status);
         }
         return page(response, errorPage(error.message, back), error.status);

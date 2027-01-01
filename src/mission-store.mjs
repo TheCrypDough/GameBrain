@@ -6853,7 +6853,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     productionRoundtable,
     debriefSource,
     draftLeadReview(projectId, { briefId, scopeId, assignments, roundtable = false, recipes, requestId, playtest, roundtableRepair, startupMarker,
-      desktopPreset, androidCheck, filmCut, debrief, focus }) {
+      desktopPreset, androidCheck, filmCut, debrief, focus, checkModels }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConveneLeads(current, roundtable)) {
@@ -6861,6 +6861,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         if (focus !== undefined && (recipes || debrief)) throw new StudioError('Focus a planning review on a single brief.');
         const reviewFocus = readReviewFocus(focus, roundtable);
+        const members = reviewTeam(roundtable, reviewFocus);
+        if(checkModels)assignments=checkModels(members,consultations.routing(projectId));
         const priorWork = debrief && reviewedDebrief(projectId, debrief, scopeId);
         if (priorWork?.existing) return priorWork.existing;
         if (priorWork) briefId = priorWork.briefId;
@@ -6918,7 +6920,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const draft = create(projectId, { briefId, title: priorWork ? 'Production debrief' : matrix ? 'Release candidate roundtable' : recipes ? 'Production roundtable' :
           reviewFocus?.departments ? 'Department review' : roundtable ? 'Project lead roundtable' : 'Review the next milestone', goal: priorWork?.snapshot.question ??
           'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
-        for (const [index, role] of reviewTeam(roundtable, reviewFocus).entries()) {
+        for (const [index, role] of members.entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
           const focusMethod = reviewFocus && role.nominate && focusedDepartment(role.roleId);

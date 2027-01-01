@@ -2,6 +2,7 @@ import { firstRehearsal } from './canvas-rehearsal-browser.mjs';
 import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
+import { setupLeadReview } from './review-destinations.mjs';
 import { suggestionTrial } from './reply-trial-browser.mjs';
 import { combineReplies } from './selected-replies-browser.mjs';
 
@@ -941,83 +942,7 @@ bindAdvice();
 
 const focusDialog=find('[data-focus-review]');
 const focusForm=find('[data-focus-form]');
-const focusDrafts=new Map();
-const focusKey=()=>focusForm.elements.briefId.value+':'+focusForm.elements.expectedScopeId.value;
-if(focusDialog&&focusForm){
-  const fields=focusForm.elements;
-  const leave=focusDialog.querySelector('[data-leave-review]');
-  const read=focusDialog.querySelector('[data-read-brief]');
-  const pick=find('[data-head-pick]');
-  const preset=pick.querySelector('[data-review-preset]');
-  const details=pick.querySelector('[data-head-details]');
-  const seats=Array.from(pick.querySelectorAll('[data-head]'));
-  const count=find('[data-review-count]');
-  const selected=()=>seats.filter(seat=>seat.checked);
-  const fillSelection=ids=>{
-    const roles=ids??preset.selectedOptions[0].dataset.roles?.split(',')??[];
-    for(const seat of seats)seat.checked=roles.includes(seat.value);
-  };
-  const updateTeam=()=>{
-    const full=fields.group.value==='roundtable',invited=fields.group.value==='invited';
-    const choices=selected();
-    pick.hidden=!invited;
-    fields.reviewHeads.disabled=!invited;
-    fields.reviewHeads.value=choices.map(seat=>seat.value).join(',');
-    pick.querySelector('[data-head-summary]').textContent=choices.map(seat=>seat.dataset.head).join(' · ');
-    const members=full?Number(count.dataset.total):Number(count.dataset.leadsSize)+(invited?1+choices.length:0);
-    find('[data-submit-review]').disabled=invited&&!choices.length;
-    count.textContent=invited&&!choices.length?'Select at least one department.':
-      members+' contributors · One planning assignment each';
-    find('[data-with-history]').hidden=!full;
-    fields.reviewHistory.disabled=!full;
-    if(!full)fields.reviewHistory.checked=false;
-  };
-  focusDialog.addEventListener('cancel',event=>{if(leave.disabled)event.preventDefault();});
-  focusForm.addEventListener('input',event=>{
-    if(event.target===preset){
-      fillSelection();
-      details.open=preset.value==='custom';
-    }else if(event.target.matches('[data-head]'))preset.value='custom';
-    if(event.target.tagName!=='TEXTAREA')updateTeam();
-    focusDrafts.set(focusKey(),{goal:fields.reviewGoal.value,guard:fields.reviewGuard.value,
-      group:fields.group.value,include:fields.reviewHistory.checked,preset:preset.value,heads:selected().map(seat=>seat.value)});
-  });
-  leave.onclick=()=>focusDialog.close('cancel');
-  posts.addEventListener('click',event=>{
-    const tools=event.target.closest('[data-frame-review]')?.closest('[data-leads]');
-    if(!tools||focusDialog.open)return;
-    const yolo=tools.dataset.mode==='yolo';
-    const roundtable=Boolean(tools.querySelector('[name=group][value=roundtable]'));
-    fields.briefId.value=tools.elements.briefId.value;
-    fields.expectedScopeId.value=tools.elements.expectedScopeId.value;
-    const draft=focusDrafts.get(focusKey());
-    fields.reviewGoal.value=draft?.goal??'';
-    fields.reviewGuard.value=draft?.guard??'';
-    for(const radio of fields.group){
-      if(radio.value){
-        radio.closest('label').hidden=!roundtable;
-        radio.disabled=!roundtable;
-      }
-      radio.checked=radio.value===(roundtable?draft?.group??'':'');
-    }
-    preset.value=draft?.preset??'picture';
-    fillSelection(draft?.heads);
-    details.open=preset.value==='custom';
-    fields.reviewHistory.checked=Boolean(draft?.include);
-    updateTeam();
-    const body=tools.closest('[data-post]')?.querySelector('[data-brief-body]')?.textContent;
-    read.hidden=!body;
-    read.open=false;
-    read.querySelector('p').textContent=body??'';
-    find('[data-review-mode]').textContent=yolo?'Scoped YOLO · Starts immediately using your assigned models.':
-      'Mission approval · You review the draft before anyone starts.';
-    find('[data-submit-review]').textContent=yolo?'Run review · Scoped YOLO':'Draft focused review';
-    focusForm.querySelector('[data-focus-status]').textContent='';
-    focusDialog.returnValue='';
-    focusDialog.showModal();
-    focusDialog.scrollTop=0;
-  });
-}
+const leadReview=focusDialog&&focusForm&&setupLeadReview({focusDialog,focusForm,base,posts});
 
 let invite;
 const more=find('[data-more-planning]');
@@ -1233,6 +1158,7 @@ root.addEventListener('submit', async event => {
   if (!finding && !brief && !version && !proposal && !local && !focused && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
+  if(form.matches('[data-leads]')&&leadReview?.intercept(form,event.submitter))return;
   const output = local || focused ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   const draft = saveTest && find('[data-crew-change] textarea');
   if (draft && (draft.value.trim() || draft.disabled)) {
@@ -1248,8 +1174,7 @@ root.addEventListener('submit', async event => {
   }
   const fields = new FormData(form, event.submitter);
   if (focused) {
-    if (!fields.get('group')) fields.delete('group');
-    if (!fields.has('reviewHistory')) fields.set('reviewHistory','current');
+    if (!leadReview.include(fields)) return;
     find('[data-leave-review]').disabled=true;
   }
   if (brief && team?.focusReview()) return;
@@ -1274,6 +1199,7 @@ root.addEventListener('submit', async event => {
     });
     const data = await response.json();
     if (!response.ok) {
+      if(data.reviewModels)leadReview?.changed();
       notice(output, data.error || 'Could not save this change.');
       if ((reviewCrew || shareTest || trial && ['recheck', 'discuss'].includes(fields.get('intent'))) && response.status === 409) {
         if (running) await running;
@@ -1424,10 +1350,7 @@ root.addEventListener('submit', async event => {
       if (running) await running;
     } else {
       const ready = data.mode === 'yolo';
-      if (focused) {
-        focusDrafts.delete(focusKey());
-        focusDialog.close('sent');
-      }
+      if (focused) leadReview.finish();
       notice(focused ? result : output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
@@ -1439,7 +1362,10 @@ root.addEventListener('submit', async event => {
     controls.forEach(el => { el.disabled = false; });
     if (draft) draft.readOnly = false;
     form.removeAttribute('aria-busy');
-    if (focused) find('[data-leave-review]').disabled=false;
+    if (focused) {
+      find('[data-leave-review]').disabled=false;
+      if(leadReview.waiting())find('[data-submit-review]').disabled=true;
+    }
     if (brief && !team?.focusReview()) compose.elements.brief.focus({ preventScroll: true });
   }
 });

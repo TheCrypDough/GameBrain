@@ -278,13 +278,14 @@ function meetingInfo(base,all){
     <p>Reviews include project context, design and recent decisions.${all?' The roundtable also uses up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p>`;
 }
 
-function focusReview(base){
+function focusReview(base,models){
   return `<dialog class="lc-setup lc-focus" aria-labelledby="lc-focus-title" data-focus-review>
     <header><h2 id="lc-focus-title">Focus the review</h2>
       <button type="button" data-leave-review>Close</button></header>
     <details data-read-brief><summary>Read this brief</summary><p class="prose"></p></details>
     <form method="post" action="${base}/missions/lead-review" data-focus-form autocomplete="off">
       <input type="hidden" name="briefId"><input type="hidden" name="expectedScopeId">
+      <div data-focus-fields>
       <label for="review-goal">What should the audience notice, feel or do?</label>
       <textarea id="review-goal" name="reviewGoal" maxlength="240" required rows="2" placeholder="Spot the clue before the character reacts."></textarea>
       <label for="review-guard">What must stay true? <small>Optional</small></label>
@@ -308,7 +309,15 @@ function focusReview(base){
         <label data-full-review><input type="radio" name="group" value="roundtable"><span><strong>Full roundtable · ${roundtableTeam.length}</strong>Add the Project Lead and ${roundtableTeam.length-4} department heads</span></label>
         <label data-with-history hidden><input type="checkbox" name="reviewHistory" value="earlier">Include up to three earlier briefs</label>
       </fieldset>
-      <p>This brief and your focus go to the selected team. They can also receive project context, design, recent decisions and any linked version details and browser checks. <a ${open} href="${base}/providers">Review models ↗</a></p>
+      </div>
+      <p data-quick-roundtable hidden>Full roundtable · Includes up to three earlier briefs.</p>
+      <p>The team receives your brief and any review focus. They can also receive project context, design, recent decisions, saved guides, earlier replies and any linked version details and browser checks.</p>
+      <div class="lc-review-models" data-review-models="${e(JSON.stringify(models??[]))}">
+        <details data-show-models><summary></summary><ol></ol></details>
+        <p data-client-count hidden></p>
+        <a ${open} href="${base}/providers">Manage models ↗</a>
+        <button type="button" data-reload-routes>Refresh choices</button>
+      </div>
       <p data-review-count aria-live="polite" data-total="${roundtableTeam.length}" data-leads-size="${leadReviewTeam.length}"></p>
       <p data-review-mode></p>
       <button class="action" data-submit-review>Draft focused review</button>
@@ -1226,7 +1235,7 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${focusReview(base)}
+      ${focusReview(base,settings.reviewModels)}
       ${setup||settings.addLeads?expandPlanning(base,feed.chat??{scopeId:'',mode:'mission'}):''}
       ${setup?`${setupPlanning(base,setup)}<template data-canvas-team>${teamTools}</template>`:teamTools}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
