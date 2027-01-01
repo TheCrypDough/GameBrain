@@ -147,7 +147,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       }
     }
     let plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera',team=null,start=null,standby=null,finishTest=null,actingTest=null;
+    let panel='camera',team=null,start=null,standby=null,finishTest=null,actingTest=null,advice=null;
     let match=null,recent=null,guest=null,story;
     let reference=id?shots.boardFor(p,id):null;
     if(record&&(query.has('finish')||query.has('acting'))&&query.size===1+Number(query.has('discussion'))){
@@ -178,6 +178,8 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }else if(!take&&!id&&query.size===1&&query.has('decision')){
       story=stageStory(store.storyLab,p,query.get('decision'));
       plan=blockingFor(story);
+    }else if(!id&&!take&&query.size===1&&query.has('lines')){
+      advice=store.missions.canvasLines(p,query.get('lines'));
     }else if(!id&&!take&&query.size===1&&query.has('rehearsal')){
       const {plan:initial,a,b,labels}=stageSetup(canvasBrief(store,p,query.get('rehearsal')));
       plan=initial;start={labels,canvas:true};
@@ -264,7 +266,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),
       script:reference?store.screenplays.dialogue(p,reference.board):null,
-      plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,standby,sites,
+      plays:record&&reference?store.screenplays.stagePlays(p,reference.board,store.storyLab):null,team,models,start,advice,standby,sites,
       recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],

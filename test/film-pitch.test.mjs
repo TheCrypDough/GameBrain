@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
-import {stageStart,stageSetup} from '../src/figure/pitch.mjs';
+import {stageStart,stageSetup,stageSuggestions} from '../src/figure/pitch.mjs';
 import {openingCrew} from '../src/workspace/opening-crew.mjs';
 import {readStage} from '../src/figure/stage.mjs';
 
@@ -43,6 +43,17 @@ test('a first scene receives only stage controls, including pose timing independ
   assert.equal(plan.shots.at(-1).view,'b');
   assert.equal(openingCrew('A game and a film in one world.','content').key,'lore');
   assert.throws(()=>stageStart({body:'Build a platformer in Unreal.'},'content'),/Choose a film/);
+});
+
+test('suggest the named controls and never turn missing or excluded direction into defaults',()=>{
+  assert.deepEqual(stageSuggestions('A stranger at the gate. No low angle or close-up.'),[]);
+  assert.deepEqual(stageSuggestions('Pull back, 40 mm or 85mm, no green screen.'),[
+    ['move','out'],['lens','40'],['lens','85']
+  ]);
+  assert.deepEqual(stageSuggestions('Studio lighting on a midnight rooftop, with deep focus.'),[
+    ['focus','deep'],['light','atelier'],['set','nightroof']
+  ]);
+  assert.equal(stageSetup('a high-angle shot, orbit left').plan.shots[0].move,'left');
 });
 
 test('night sets respond to explicit direction and retain existing choices for dusk or indoor scenes',()=>{

@@ -40,18 +40,53 @@ export function stageStart(idea,media,choice='1'){
     reviewLabel:crew.excerpt?'Choose pitch excerpt':'Review this crew'};
 }
 
+function isNight(text){
+  return /\b(?:night|nightfall|nighttime|moonlit|moonlight|midnight|after dark|starlit|starry sky)\b/iu.test(text);
+}
+
+function setting(text){
+  if(/\b(?:green[- ]?screen|chroma key)\b/iu.test(text))return 'key';
+  if(/\b(?:courtyard|sun court|moonlit court|plaza|arcade)\b/iu.test(text))return isNight(text)?'nightcourt':'arcade';
+  if(/\b(?:soundstage|stage floor|indoors?|studio(?! light\w*))\b/iu.test(text))return 'studio';
+  if(/\brooftop\b/iu.test(text))return isNight(text)?'nightroof':'terrace';
+}
+
+// Unlike a fresh pitch, a reply should suggest only explicit changes.
+// Take each line independently so two advisors can disagree on one control.
+const directionCues={
+  size:[[/\b(?:close[- ]?up|tight shot)\b/iu,'close'],[/\b(?:medium shot|waist[- ]up)\b/iu,'medium'],
+    [/\bfull[- ]body\b/iu,'full'],[/\b(?:wide shot|room to move)\b/iu,'room']],
+  height:[[/\b(?:low[- ]angle|worm.s eye)\b/iu,'low'],[/\b(?:high[- ]angle|bird.s eye)\b/iu,'high'],[/\beye[- ]level\b/iu,'eye']],
+  move:[[/\b(?:locked|fixed camera|static shot|tripod)\b/iu,'fixed'],[/\b(?:push[- ]?in|dolly in)\b/iu,'in'],
+    [/\b(?:pull[- ]back|dolly out)\b/iu,'out'],[/\b(?:arc|orbit) left\b/iu,'left'],[/\b(?:arc|orbit) right\b/iu,'right']],
+  focus:[[/\bshallow (?:focus|depth of field)\b/iu,'shallow'],[/\bdeep focus\b/iu,'deep'],[/\bsoft background\b/iu,'soft']],
+  style:finishes,
+  light:[[/\b(?:blue hour|cool light\w*|moonlight)\b/iu,'frost'],[/\b(?:late sun|warm light\w*|golden hour)\b/iu,'amber'],
+    [/\bstudio light\w*\b/iu,'atelier'],[/\bgraphic light\w*\b/iu,'graphic']]
+};
+
+export function stageSuggestions(line){
+  const text=positivePitch(line);
+  const choices=[];
+  for(const [key,cues] of Object.entries(directionCues)){
+    for(const [rule,id] of cues)if(rule.test(text))choices.push([key,id]);
+  }
+  for(const match of text.matchAll(/\b(28|40|65|85)[ -]?mm\b/giu)){
+    if(!choices.some(([key,id])=>key==='lens'&&id===match[1]))choices.push(['lens',match[1]]);
+  }
+  const set=setting(text);
+  if(set)choices.push(['set',set]);
+  return choices;
+}
+
 export function stageSetup(brief){
   const text=positivePitch(brief);
   const pair=!/\b(?:solo|single actor|alone|monologue)\b/iu.test(text)&&
     /\b(?:(?:two|2) (?:people|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?)|couple|duo|pair|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
   const plan=coverage(pair);
   if(/\b(?:portrait|vertical|9:16)\b/iu.test(text))plan.format='tall';
-  if(/\b(?:green[- ]?screen|chroma key)\b/iu.test(text))plan.set='key';
-  else if(/\b(?:courtyard|sun court|moonlit court|plaza|arcade)\b/iu.test(text))plan.set='arcade';
-  else if(/\b(?:soundstage|studio|indoors?|stage floor)\b/iu.test(text))plan.set='studio';
-  const dark=/\b(?:night|nightfall|nighttime|moonlit|moonlight|midnight|after dark|starlit|starry sky)\b/iu.test(text);
-  if(dark&&plan.set==='arcade')plan.set='nightcourt';
-  if(dark&&plan.set==='terrace')plan.set='nightroof';
+  const dark=isNight(text);
+  plan.set=setting(text)??(dark?'nightroof':'terrace');
   const night=dark||/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
   const style=match(text,finishes);
   const hold=holdFor(text);
@@ -74,17 +109,16 @@ export function stageSetup(brief){
   const b=pair?{body,motion:motion==='greet'?'still':motion==='guard'?'guard':'greet',suit:'tailor',face:'nod'}:null;
   const single=/\b(?:one|1|single|continuous)[- ](?:shot|take)\b/iu.test(text);
   const two=/\b(?:two|2) shots\b/iu.test(text);
-  const close=/\b(?:close[- ]?up|tight shot)\b/iu.test(text);
+  const close=match(text,directionCues.size)==='close';
   const moving=['walk','run','jump'].includes(motion);
   if(single)plan.shots=[shot(pair&&!close?'stage':'a',96)];
   else if(two)plan.shots=[plan.shots[0],plan.shots[2]];
   if(moving)for(const s of plan.shots){s.size='full';s.lens=40;}
   if(close)Object.assign(plan.shots.at(-1),{view:pair&&!single?'b':'a',size:'close',lens:85,focus:'shallow'});
-  if(/\b(?:locked|fixed camera|static shot|tripod)\b/iu.test(text))for(const s of plan.shots)s.move='fixed';
-  else if(/\b(?:push[- ]?in|dolly in)\b/iu.test(text))plan.shots[0].move='in';
-  else if(/\b(?:pull back|dolly out)\b/iu.test(text))plan.shots[0].move='out';
-  if(/\b(?:low angle|worm.s eye)\b/iu.test(text))plan.shots[0].height='low';
-  if(/\b(?:high angle|bird.s eye)\b/iu.test(text))plan.shots[0].height='high';
+  const move=match(text,directionCues.move),height=match(text,directionCues.height);
+  if(move==='fixed')for(const s of plan.shots)s.move=move;
+  else if(move)plan.shots[0].move=move;
+  if(height)plan.shots[0].height=height;
   const seconds=Number(text.match(/(?:^|[^\d.])(\d{1,2})[- ]?(?:s|sec|seconds?)\b/iu)?.[1]);
   const count=plan.shots.length;
   if(seconds>0&&seconds<=Math.min(24,count*10)){
