@@ -170,6 +170,29 @@ test('private art follows an exact pin, rejects a stale phone and stays off publ
   assert.equal(s.homeArt.current(p).version,null);
 });
 
+test('only bounded private device pixels become a PNG and repeated taps reuse the same portrait',async t=>{
+  const {s,p,root,cookie,origin,dir}=await host(t,'film',[]);
+  const url=origin+root+'/project-art/frame?source=film&w=720&h=1280&frame=43&shot=2';
+  const body=Buffer.alloc(1280*720*4,240);
+  const post=(target=url,data=body,fields={})=>fetch(target,{method:'POST',body:data,redirect:'manual',
+    headers:{cookie,origin,'content-type':'application/octet-stream',...fields}});
+  assert.equal((await post(url,body,{cookie:''})).status,401);
+  assert.equal((await post(url,body,{origin:'https://example.org'})).status,403);
+  assert.equal((await post(url+'&note=x')).status,400);
+  assert.equal((await post(url,body.subarray(0,8))).status,400);
+  assert.equal((await post(url.replace('720','8192'))).status,400);
+  assert.equal((await post(url.replace('43','0'))).status,400);
+  assert.equal(s.motion.images(p).length,0);
+  const kept=await post();
+  assert.equal(kept.status,201);
+  const {versionId}=await kept.json();
+  const bytes=await readFile(join(dir,versionId));
+  assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[720,1280]);
+  assert.equal((await (await post()).json()).versionId,versionId);
+  assert.equal(s.motion.images(p).length,1);
+  assert.equal(s.homeArt.current(p).version,null);
+});
+
 test('a phone can crop a still on the second page, return home and restore the room',{skip:!browser},async t=>{
   const ctx=await host(t,'content',Array(7).fill(second));
   const {ui,errors}=await viewer(t,ctx,ctx.root);

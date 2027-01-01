@@ -104,7 +104,7 @@ function controlRoom(){
   </template>`;
 }
 
-export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,advice=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,advice=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,canPin=false,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -207,8 +207,15 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
           <button data-fs-next aria-label="Next frame">+1</button>
         </div>
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span>
+          ${canPin?'<button type="button" data-fs-capture title="Keep a full-size PNG in this project’s private Library">Pin frame</button>':''}
           <button type="button" data-fs-choice aria-haspopup="dialog">Try a choice</button>
         </div>
+        ${canPin?`<div class="fs-captured" data-fs-captured hidden>
+          <span role="status" data-fs-kept></span>
+          <a data-fs-open-still target="_blank" rel="noopener" hidden>Open in Library ↗</a>
+          <a data-fs-try-art target="_blank" rel="noopener" hidden>Try as project art ↗</a>
+          <button type="button" data-fs-dismiss aria-label="Dismiss picture links">×</button>
+        </div>`:''}
         <section class="fs-cover" data-fs-cover aria-label="Foreground check" hidden>
           <span data-fs-covered></span>
           <button type="button" data-fs-adjust-cover aria-haspopup="dialog">Adjust outline</button>
