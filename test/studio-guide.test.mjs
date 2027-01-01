@@ -453,6 +453,69 @@ test('a game specialist can receive a selected play result without the names in 
   assert.ok(await page.locator('.gb-tutor').evaluate(d=>d.scrollWidth<=d.clientWidth));
 });
 
+test('repeat navigation rechecks shared styles and scripts without caching project pages or the signed-in finder',async t=>{
+  const {origin,accessKey,projects:[project]}=await instance(t);
+  const get=(path,headers)=>fetch(origin+path,{headers,redirect:'manual'});
+  const [identity,gzip,brotli,other]=await Promise.all(['identity','gzip, br;q=0','gzip;q=0.4, BR','*;q=0, identity']
+    .map(value=>get('/gamebrain.css',{'Accept-Encoding':value})));
+  const tag=identity.headers.get('etag');
+  assert.match(tag,/^W\/"[A-Za-z0-9_-]+"$/u);
+  const original=await identity.bytes();
+  for(const [response,coding] of [[gzip,'gzip'],[brotli,'br'],[other,null]]){
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('etag'),tag);
+    assert.equal(response.headers.get('vary'),'Accept-Encoding');
+    assert.equal(response.headers.get('content-encoding'),coding);
+    assert.match(response.headers.get('cache-control'),/^private, no-cache, must-revalidate$/u);
+    if(coding)assert.ok(+response.headers.get('content-length')<original.length/2);
+    assert.deepEqual(await response.bytes(),original);
+  }
+  for(const trial of [tag,'*','"old", '+tag.slice(2)]){
+    const hit=await get('/gamebrain.css',{'If-None-Match':trial});
+    assert.equal(hit.status,304);
+    assert.equal(hit.headers.get('etag'),tag);
+    assert.equal(hit.headers.get('vary'),'Accept-Encoding');
+    assert.equal((await hit.bytes()).length,0);
+  }
+  const denied=await get('/gamebrain.css',{'Accept-Encoding':'br;q=0, gzip;q=0, *;q=0'});
+  assert.equal(denied.status,406);
+  const miss=await get('/gamebrain.css',{'If-None-Match':'"different"','Accept-Encoding':'br;q=0.4, identity;q=1'});
+  assert.equal(miss.headers.get('content-encoding'),null);
+  assert.deepEqual(await miss.bytes(),original);
+  for(const file of ['/studio-guide.js','/live-canvas.css','/register/takes.js','/story-fields.js','/register/matches.css',
+    '/cast/three.core.js','/rooms/vendor/three.module.js','/cast/GLTFExporter.js','/cast/fflate.module.js','/look/mediabunny.min.mjs']){
+    const first=await get(file,{'If-None-Match':tag});
+    assert.equal(first.status,200);
+    assert.match(first.headers.get('content-type'),file.endsWith('css')?/text\/css/u:/text\/javascript/u);
+    const key=first.headers.get('etag');
+    assert.ok(key&&key!==tag);
+    await first.bytes();
+    assert.equal((await get(file,{'If-None-Match':key})).status,304);
+  }
+  const three=await get('/cast/three.module.js');
+  assert.equal(three.headers.get('cross-origin-resource-policy'),'same-origin');
+  const validator=three.headers.get('etag');
+  await three.bytes();
+  for(const prefix of ['cast','harbor','story-lab','street','scout','rooms']){
+    const again=await get('/'+prefix+'/vendor/three.module.js',{'If-None-Match':validator});
+    assert.equal(again.status,304);
+    assert.equal(again.headers.get('cross-origin-resource-policy'),'same-origin');
+  }
+  assert.ok((await get('/rooms/vendor/GLTFExporter.js')).status!==200);
+  const signed=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',headers:{origin},body:new URLSearchParams({key:accessKey})});
+  const cookie=signed.headers.get('set-cookie').split(';')[0];
+  const headers={'If-None-Match':'*','Accept-Encoding':'br',cookie};
+  for(const path of [project,project+'/canvas',project+'/content/references?rules=coat','/gamebrain.css?query=private','/studio/jump.js']){
+    const r=await get(path,headers);
+    assert.equal(r.status,200,path);
+    assert.equal(r.headers.get('cache-control'),'no-store',path);
+    assert.equal(r.headers.get('etag'),null,path);
+    assert.equal(r.headers.get('content-encoding'),path.endsWith('.js')||path.startsWith('/gamebrain.css')?'br':null,path);
+    await r.bytes();
+  }
+  assert.equal((await get('/studio/jump.js',{'If-None-Match':'*'})).status,303);
+});
+
 test('the shared shell permits the exact guide script on otherwise script-free pages', async t => {
   const {origin} = await instance(t);
   const script = await fetch(origin + '/studio-guide.js');
