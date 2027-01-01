@@ -1856,6 +1856,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             JOIN production_output o ON o.id=a.output_id JOIN production_plan pl ON pl.id=o.plan_id
             WHERE pl.project_id=item.project_id AND a.version=item.version AND a.id=substr(item.subject,7)
           ) END AS pitch_path,
+          first.input ->> '$.canvasQuestion.catchUp.root' AS catch_root,
+          CASE WHEN posts.kind='question' AND json_type(first.input,'$.canvasQuestion.delegate') IS NULL AND
+            json_array_length(first.input,'$.canvasQuestion.recipients')>=2 THEN EXISTS(
+              SELECT 1 FROM mission_task mt JOIN mission_run mr ON mt.id=mr.task_id
+              WHERE mt.mission_id=posts.mission_id AND mr.state IN ('failed','interrupted')
+            ) END AS question_interrupted,
           CASE WHEN posts.kind = 'question' AND first.input ->> '$.canvasQuestion.delegate' = 'custom'
             THEN json_object('lead', first.input ->> '$.specialistWork.roleId',
               'people', json_extract(first.input, '$.specialistWork.crew'),

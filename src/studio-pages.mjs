@@ -55,6 +55,7 @@ import {planesContent} from './multiplane/page.mjs';
 import {playContent as choiceContent} from './multiplane/play-page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {designContent} from './sheets/page.mjs';
+import {catchUpPanel} from './catch-up-panel.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
 import {workspaceContent} from './workspace/page.mjs';
 import {coverTrialContent} from './covers/page.mjs';
@@ -1966,7 +1967,7 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 function chosenReplies(base, {missionId,quotes}) {
-  return quotes.map(({author,postId,line})=>`<p class="prose"><a href="${base}/missions/${e(missionId)}#task-${e(postId)}"
+  return quotes.map(({author,postId,line,round})=>`<p class="prose"><a href="${base}/missions/${e(round??missionId)}#task-${e(postId)}"
     target="_blank" rel="noopener">${e(author)} ↗</a> · ${e(line)}</p>`).join('');
 }
 
@@ -10716,6 +10717,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
         : `<p class="prose">${e(mission.goal)}</p>`}
+      ${catchUpPanel(projectPath(project.id),mission.id,mission.catchUp,e)}
       ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
       ${mission.directions ?? ''}
       ${impressions ? `<p class="prose">${e(impressions.body)}</p>

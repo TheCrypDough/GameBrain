@@ -78,6 +78,8 @@ If another screen changes a participating role’s subscription choice before yo
 
 This check covers the team questions you compose. Automatic assignments and other Plan workflows still follow the project permissions you granted. To review future work before it starts, use mission approval.
 
+[Finish a partially answered Canvas question](first-release.md#finish-an-interrupted-team-question) to reuse the replies that arrived. The missing specialists and any comparison lead appear together with their next model choices. Changed destinations require another look. This uses a new mission and leaves the previous tasks intact.
+
 ### Invite a team from an idea
 
 Open **Explore this idea → Providers & models**. Assign a model to each missing role, including the Main Studio Agent. The first discussion can run entirely through signed-in clients or mix them with local models. Only the participating roles appear on the invitation. Check the model beside each name and the maximum subscription request count. A role can share the private brief, your direction, project context and earlier replies with its assigned provider.

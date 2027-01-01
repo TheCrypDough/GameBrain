@@ -322,8 +322,8 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
   };
   const choose=(path,provider)=>save(path+'/model',{modelId:get(provider).id,stamp:stamp(),allow:'yes'});
   const scopeId=missions.saveScope(one,{workspace,mode:'yolo',actions:['plan'],agentIds:[...leadReviewTeam.map(x=>x.id),specialistConsultant.id]});
-  async function tick() {
-    for(let i=0;i<2;i++){assert.equal(await worker.tick(),true);await runner.stop()}
+  async function tick(count=2) {
+    for(let i=0;i<count;i++){assert.equal(await worker.tick(),true);await runner.stop()}
   }
   const question=(provider,message)=>({id:randomUUID(),message,connection:get(provider).digest});
   return {workspace,registry,conversations,missions,scopeId,store,runner,origin,cookie,one,two,base,page,writer,director,get,save,choose,
@@ -1621,6 +1621,69 @@ test('a clipped subscription comparison offers no choices and uses no extra requ
   assert.equal(last.run_state,'failed');
   assert.match(last.answer,/ended at the text limit/u);
   assert.equal(last.lead_proposal,null);
+});
+
+test('a missing Canvas voice changes clients only on a reviewed retry and comparison keeps the first answer',async t=>{
+  const {base,one,choose,tick,questions,scopeId,missions,store,state,send,save}=await studio(t,{media:'game'});
+  const note=store.postBrief(one,{id:randomUUID(),brief:'A player crosses an orchard by moonlight.'});
+  const design={'lens-puzzle':'yes',fantasy:'Explore an orchard under an eclipse.',
+    loop:'Follow the light.',scope:'One bend in the path.',playtest:'Walk it in silence.'};
+  store.gameDesign.save(one,{...design,previous:'0'});
+  const path=base+'/conversation/question/brief/'+note;
+  const level=base+'/team/level-designer';
+  await choose(level,'claude');
+  await choose(base+'/team/gameplay-designer','antigravity');
+  await choose(base+'/team/main-studio-agent','codex');
+  const fields={scopeId,requestId:randomUUID(),question:'How should the orchard guide a player toward water?',teamPlan:'yes',
+    focus:'Compare a light cue with movement only.','role-level-designer':'yes','role-gameplay-designer':'yes'};
+  const original=await save(path,{...fields,...modelFields(await (await send(path)).text())});
+  const id=original.split('/').at(-1);
+  const end=original+'/catch-up';
+  assert.equal(missions.catchUp.view(one,id),undefined);
+  state.reply=' ';
+  await tick();
+  state.reply='Rustle the leaves at the edge of the bridge.';
+  await tick();
+  const kept=state.reply;
+  assert.equal(missions.catchUp.view(one,id),undefined);
+  await tick(1);
+  const view=()=>missions.catchUp.view(one,id);
+  const old=view();
+  assert.equal(old.answered,1);
+  assert.deepEqual(questions.map(q=>q.kind),['claude','antigravity']);
+  store.gameDesign.save(one,{...design,previous:'1',fantasy:'Investigate an underground waterfall.'});
+  await choose(level,'codex');
+  assert.equal((await send(end,{key:old.key})).status,409);
+  assert.equal(questions.length,2);
+  const page=await (await send(original)).text();
+  assert.match(page,/Up to 2 subscription requests/u);
+  assert.match(page,/previously Claude Code/u);
+  const form={key:view().key};
+  const next=await save(end,form);
+  const retryId=next.split('/').at(-1);
+  assert.equal(missions.details(one,retryId).state,'ready');
+  await choose(level,'antigravity');
+  assert.equal(await save(end,form),next);
+  const answer='Keep a clear opening through the nearest branches.';
+  state.reply=answer;
+  await tick();
+  const input=JSON.parse(missions.details(one,retryId).tasks.at(-1).input);
+  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Plan a crossing in silence.'}];
+  state.reply=json({recommendation:1,rationale:'The opening is visible from farther away.',options:[
+    {title:'Frame the path',goal:'Notice a gap in the branches.',tradeoff:'Less mystery.',tasks},
+    {title:'Wind in the leaves',goal:'Follow movement.',tradeoff:'May be hard to spot.',tasks}
+  ]});
+  await tick();
+  const result=missions.details(one,retryId);
+  assert.equal(result.complete,true,result.tasks.map(t=>t.last_error??t.answer).join(' '));
+  assert.deepEqual(questions.map(q=>q.kind),['claude','antigravity','codex','codex']);
+  assert.ok(questions[2].packet.includes(fields.question)&&!questions[2].packet.includes(kept));
+  assert.ok(questions[3].packet.includes(answer)&&questions[3].packet.includes(kept));
+  assert.ok(questions[2].packet.includes(design.fantasy));
+  assert.deepEqual(input.leadReview.gameDesign,JSON.parse(missions.details(one,id).tasks.at(-1).input).leadReview.gameDesign);
+  assert.ok(questions.every(q=>!q.packet.includes('underground waterfall')));
+  assert.ok(questions.every(q=>!q.packet.includes('No complete text reply')));
+  assert.ok((await (await send(next)).text()).includes('All 2 answers together'));
 });
 
 test('two game specialists and a lead compare answers across clients and hand off a separate draft',async t=>{

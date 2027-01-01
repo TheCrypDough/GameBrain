@@ -138,6 +138,11 @@
     ['Keep an editable copy', 'A .gbshot includes every loaded picture and the active timing. Choose Save both timings to keep A and B together. Keep it private. Use pictures only brings your drawings onto a different timing without changing the controls.', '[data-art-write], [data-art] > summary'],
     ['Choose the output', 'The project take saves rendered pictures to the Library. For games, the pixel sheet exports a transparent sprite strip and matching atlas. The crew receives settings without pictures.', '[data-rl=take]']
   ]);
+  if (find('#catch-up')) add('Finish the discussion', [
+    ['Keep the useful replies', 'Open each answer to see what the team already covered. Earlier replies stay linked to the original tasks.', '#catch-up'],
+    ['Review the missing voices', 'Check the model beside each assignment. Only the missing specialists get the original question. A comparison lead gets all the answers once they are ready.', '#catch-up form'],
+    ['Choose one next step', 'Back on Canvas, use Combine replies to choose a sentence from each of two or three people. The next reader sees only those excerpts.', '#catch-up a[href$="/canvas"]']
+  ]);
   if (find('[data-rehearse-control]')) add('Test a playable choice', [
     ['Check what the player knows', 'Try the choice after watching, then after Skip. Before pressing either button, say what’s at stake. The answer should be clear on both routes.', '[data-rehearse-control]'],
     ['Follow the reaction', 'Pick one action. Use Next beat to find the consequence. What changed in the world because of that decision?', '[data-theater] [data-next-beat], [data-handoff="watch"]'],
