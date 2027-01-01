@@ -1,3 +1,4 @@
+import {dressingRig} from './stage-furniture.mjs';
 import {modelSlot} from './stage-model.mjs';
 import {decodePlate,photoSet} from './stage-photo.mjs';
 import {lensPass} from './stage-material.mjs';
@@ -63,6 +64,8 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   key.shadow.camera.updateProjectionMatrix();
   rim.position.set(2.38,3.4,-3.67);
   scene.add(key,rim,fill,key.target,rim.target);
+  const dressing=dressingRig(T);
+  scene.add(dressing.group);
   const models={piece:modelSlot(scene),a:modelSlot(scene),b:modelSlot(scene)};
   const lens=lensPass(renderer);
   let set,environment;
@@ -71,6 +74,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const {width,height}=stageTime(plan);
     const w=faces?960:Math.round(width*factor),h=faces?480:Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
+    dressing.arrange(plan.dressing);
     const site=plan.site;
     const keyForSet=site?JSON.stringify([site.land,site.surface,site.point]):plan.set;
     if(keyForSet!==set){
@@ -151,6 +155,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     if(data)actors.push(performer(T,scene,data));
   };
   picture.close=()=>{
+    dressing.close();
     for(const a of actors)a.dispose();
     for(const slot of Object.values(models))slot.close();
     abortPhoto();image?.dispose();

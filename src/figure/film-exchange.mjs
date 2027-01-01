@@ -64,8 +64,8 @@ async function blocking({scene,assets},save,model){
     files[slot]=save(bytes,slot==='plate'?'png':'wav');
   }
   const exterior=plan.site?outdoor(plan.site):null;
-  if(!['photo','key'].includes(plan.set)){
-    files.set=await model({set:plan.set,site:plan.site},()=>worldGlb(plan,exterior?.location));
+  if(plan.dressing||!['photo','key'].includes(plan.set)){
+    files.set=await model({set:plan.set,site:plan.site,dressing:plan.dressing},()=>worldGlb(plan,exterior?.location));
   }
 
   async function prop(slot,spec){

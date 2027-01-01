@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {dressingRig} from './stage-furniture.mjs';
+import {readDressing} from './stage-dressing.mjs';
 import {scenery} from './stage-set.mjs';
 import {locationGround} from './stage-ground.mjs';
 import {habitat} from '../landscape/surfaces.mjs';
@@ -122,8 +124,15 @@ export function outdoor(site){
   return {weather,location};
 }
 
-export function worldGlb(plan,location){
-  const world=plan.site?landscape(plan.site,location):soundstage(plan.set);
+export async function worldGlb(plan,location){
+  const world=plan.site?landscape(plan.site,location):
+    ['key','photo'].includes(plan.set)?new T.Group():soundstage(plan.set);
   world.name='Location';
-  return writeGlb(world);
+  if(!plan.dressing)return writeGlb(world);
+  const dressing=dressingRig(T);
+  try{
+    dressing.arrange(readDressing(plan.dressing));
+    world.add(dressing.group);
+    return await writeGlb(world);
+  }finally{dressing.close();}
 }

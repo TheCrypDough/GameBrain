@@ -14,6 +14,8 @@ func run() -> void:
     app.set_process(false)
     var s = app.story
     var player = app.stage.company[0].player
+    var chair = app.stage.find_child("Prop_13_chair", true, false)
+    assert(chair and chair.global_position.distance_to(Vector3(1.52, 0, -1.46)) < 0.001)
     tick(12)
     assert(s.mode == "opening" and player.assigned_animation == "Take5")
     tick(60)

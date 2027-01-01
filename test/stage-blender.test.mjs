@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import {promisify} from 'node:util';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {stageLayout,prop} from '../src/figure/stage-dressing.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile,writeFile,mkdir,readdir,rename} from 'node:fs/promises';
 import {join,dirname,basename} from 'node:path';
@@ -228,7 +229,8 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
   });
   await t.test('a moonlit court reopens with two editable hanging lanterns and a keyed dolly zoom',{skip:!executable},async()=>{
     const night=s.filmStage.save(p,take,{id:randomUUID(),partner:null,
-      plan:{...coverage(false,'frost'),set:'nightcourt',shots:[{...shot('stage',13),lens:35,endLens:90}]}});
+      plan:{...coverage(false,'frost'),set:'nightcourt',dressing:[...stageLayout('grove'),prop('chair',152,-146,'red')],
+        shots:[{...shot('stage',13),lens:35,endLens:90}]}});
     const response=await post(entry.replace(id,night)+'?export=blender',{...field,format:'blend'});
     assert.equal(response.status,200,response.ok?'':await response.text());
     const file=join(tmp,'Moonlit.blend');
@@ -239,6 +241,9 @@ lights = [obj for obj in bpy.context.scene.objects if obj.type == "LIGHT" and ob
 assert len(lights) == 2 and all(light.data.energy > 0 for light in lights)
 assert sorted(round(obj.location.x, 2) for obj in lights) == [-2.96, 2.96]
 assert all(round(obj.location.z, 2) == 1.63 for obj in lights)
+chair = bpy.context.scene.objects["Prop_13_chair"]
+assert chair.children and len([obj for obj in bpy.context.scene.objects if obj.name.startswith("Prop_")]) == 13
+assert abs(chair.matrix_world.translation.x - 1.52) < 0.001 and abs(chair.matrix_world.translation.y - 1.46) < 0.001
 scene = bpy.context.scene
 samples = []
 for frame, expected in [(1, 35), (7, 62.5), (13, 90)]:

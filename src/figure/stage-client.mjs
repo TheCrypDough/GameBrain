@@ -18,6 +18,7 @@ import {foregroundDesk} from './stage-foreground-client.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
+import {dressingDesk} from './stage-props-client.mjs';
 import {plateFor,wideRehearsal,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
   moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
@@ -277,6 +278,7 @@ for(const node of all('adjust')){
 
 const shotOffset=()=>frame-clock.shots[selected].start;
 const optics=opticsDesk(el,change,shotOffset);
+const dress=dressingDesk(el('dressing'),change,()=>{drag=null;});
 const reviewDirection=stageAdvice({el,all,change,shotOffset,refresh:availability,pause:()=>{stop();video.pause();availability();}});
 
 const warning=el('cover');
@@ -329,6 +331,7 @@ function availability(){
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   reviewDirection?.(plan,selected,!!busy||!!cameras.display());
+  el('dressing').inert=!!busy||!!cameras.display();
   castView.inert=!!busy||!!cameras.display()||canvas.hidden;
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('browse',!draw||incomplete()||!!cameras.display()||plan.set==='key');
@@ -456,7 +459,7 @@ function styleControls(){
 }
 
 function controls(){
-  styleControls();imageControls();siteControls();model.controls();
+  styleControls();imageControls();siteControls();model.controls();dress(plan,!!partner);
   if(document.activeElement!==el('name'))el('name').value=plan.title??'';
   el('green').hidden=plan.set!=='key';
   const s=selectedShot();

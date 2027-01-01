@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {stageLayout,prop} from '../src/figure/stage-dressing.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -101,6 +102,7 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   assert.equal(plan.a.avatar.motion,5);
   assert.deepEqual(plan.shots,[{...shot('stage',72),size:'room'}]);
   plan.set='nightcourt';
+  plan.dressing=[...stageLayout('grove'),prop('chair',152,-146,'red')];
   const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan});
   const url=base+'/actors/'+take+'/stage/'+id+'/inside';
   s.library.unpin(p,performance);
@@ -117,6 +119,8 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   for(const item of hidden)assert.ok(!data.includes(Buffer.from(item)));
   const {film,files}=await unpack(await send(url+'?godot='+saved),hidden,tmp);
   const set=files.get('godot/Stage01.tscn').toString();
+  assert.deepEqual(unpackFilm(data,false).packets[0].scene.plan.dressing,plan.dressing);
+  assert.deepEqual(film.scenes[0].plan.dressing,plan.dressing);
   assert.equal(film.scenes[0].night.lanterns.length,2);
   assert.equal(set.match(/type="OmniLight3D"/gu)?.length,2);
   const actor=film.scenes[0].cast[0];

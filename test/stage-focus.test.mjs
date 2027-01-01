@@ -61,6 +61,7 @@ test('direct a focus shift on a phone, change both marks, cut and undo, then ren
     filmPrinter:createFilmPrinter({browser:chrome,scratchRoot:join(tmp,'print'),enabled:true})
   }));
   const plan=coverage(true);
+  plan.dressing=(await import('../src/figure/stage-dressing.mjs')).stageLayout('study');
   plan.shots=[{...shot('stage',18),yaw:32}];
   const {take,id}=s.filmStage.firstScene(p,null,{plan,partner:'stand-in',id:crypto.randomUUID()});
   const url=base+'/actors/'+take+'/stage/'+id;
