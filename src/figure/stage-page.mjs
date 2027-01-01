@@ -62,8 +62,8 @@ function blenderPanel(config,action,e){
 function controlRoom(){
   const direction=(key,label)=>`<fieldset>
     <legend>${label}</legend>
-    <label>Action<input dir="auto" name="${key}-label" maxlength="30" required></label>
-    <label>Result<textarea dir="auto" name="${key}-reply" maxlength="144" rows="2" required></textarea></label>
+    <label>Action<input dir="auto" name="${key}-label" maxlength="60" required></label>
+    <label>Result<textarea dir="auto" name="${key}-reply" maxlength="200" rows="2" required></textarea></label>
     <label>Reaction<select name="${key}-gesture">
       ${Object.entries(reactions).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}
     </select></label>
@@ -103,7 +103,7 @@ function controlRoom(){
   </template>`;
 }
 
-export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -112,7 +112,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
   const review=team?'/crew/'+team.id:'';
   const voiceCrew=team?.team==='dubbing',scouting=team?.team==='scouting';
   const rehearsal=actingTest&&{subject:actingTest.subject,frame:actingTest.frame,slot:actingTest.slot,auto:actingTest.access?.auto};
-  const config={base,url,reference,panel,review,rehearsal,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
+  const config={base,url,reference,story,panel,review,rehearsal,guest:guest?.id,voiceCrew,scouting,cameraSource:blender?.source,id:record?.id??null,lead,partner,plan,printing,film,projectStyle,comparison,sites:sites.map(row=>row.site)};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -165,6 +165,12 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
       </div>
     </section>`:''}
     ${keepWithPiece(back,e)}
+    ${story?`<div data-fs-story class="fs-desk-link">
+      <div><strong>Story Lab · v${story.version} · <bdi>${e(story.cues.title)}</bdi></strong>
+        <p>Choose <strong>Try a choice</strong> to act out both paths with a stand-in. Watch for the clue, then try skipping it. Save from there to keep the story link.</p>
+      </div>
+      <a href="${base}/story-lab/${story.id}">Back to the scene</a>
+    </div>`:''}
     ${start?`<div data-fs-pitch class="fs-desk-link">
       <div><strong>${e(start.labels.join(' · '))}</strong>
         <p>Starting choices from ${start.back?'the production plan':'your idea'}. Press Play, then try a different performance in Cast.</p></div>

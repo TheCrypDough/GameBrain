@@ -264,7 +264,7 @@ export async function buildInside(tools,p,record){
       if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
         throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
-        notes:`Playable scene ${record.number}. Take control at frame ${settings.at} and try both paths. Check each reaction and ending.`},
+        notes:`Playable scene ${record.number}. Take control after frame ${settings.at+1} and try both paths. Check each reaction and ending.`},
         null,null,{...build,inside:{scene,take,settings,request:body.request,...(lines&&{lines}),...(speaker&&{speaker}),...(crew&&{crew})},
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });

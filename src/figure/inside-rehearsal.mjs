@@ -45,8 +45,12 @@ export function rehearsals(db,write){
     if(!revisionId(id)||parent!==null&&!revisionId(parent))missing();
     return lineupWriter(db,write,token)(()=>{
       check(p,scene);
-      if(parent!==null&&!row.get(scene,parent))missing();
-      const content=JSON.stringify(rehearse());
+      const parentRow=parent!==null&&row.get(scene,parent);
+      if(parent!==null&&!parentRow)missing();
+      const data=rehearse();
+      // Only a server-verified first save can introduce a Story Lab link.
+      if(parentRow)data.decision=JSON.parse(parentRow.content).decision;
+      const content=JSON.stringify(data);
       const previous=row.get(scene,id);
       if(previous?.parent===parent&&previous.content===content)return {id,number:previous.number};
       if(db.prepare('SELECT 1 FROM performance_rehearsal WHERE id=?').get(id))

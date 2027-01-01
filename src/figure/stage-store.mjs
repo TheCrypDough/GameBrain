@@ -1,3 +1,4 @@
+import {stageStory} from './stage-story.mjs';
 import {readPlay} from './inside-rules.mjs';
 import {rehearsals} from './inside-rehearsal.mjs';
 import {boardSetup,boardStages,retainBoard,stagedBoard,matchStage} from './stage-board.mjs';
@@ -29,7 +30,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 function requireValue(ok,message='Check the scene and its performers.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
-export function filmStage(db,write,actors,library,looks,images,voiceArticulation){
+export function filmStage(db,write,actors,library,looks,images,voiceArticulation,storyLab){
   const eligible=`FROM project_library_version b JOIN library_version v ON v.id=b.version_id
     JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND a.kind='model'
     AND lower(v.filename) LIKE '%.glb' AND v.size BETWEEN 1 AND ?`;
@@ -122,16 +123,18 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       firstScene(p,take,data,token):{id:save(p,take,data,token)};
     if(!body||!Object.hasOwn(body,'choice'))return film(body,outer);
     const {choice,...scene}=body;
-    requireValue(choice&&Object.keys(choice).length===2&&uuid(choice.id)&&choice.settings&&!Object.hasOwn(choice.settings,'talk'),
+    const linked=!!choice&&Object.hasOwn(choice,'decision');
+    requireValue(choice&&Object.keys(choice).length===2+Number(linked)&&uuid(choice.id)&&choice.settings&&!Object.hasOwn(choice.settings,'talk'),
       'Check both actions before saving this rehearsal.');
     return inLineup(db,lineupWriter(db,write,outer),token=>{
+      const decision=linked?stageStory(storyLab,p,choice.decision).key:undefined;
       const saved=film(scene,token);
       const record=open(p,saved.take??take,saved.id);
       let settings;
       try{settings=readPlay(choice.settings,record.plan,record.cast.length===2);}
       catch(error){throw new StudioError(error.message);}
       const draft=drafts.keep(p,record.id,choice.id,null,
-        ()=>({settings,note:'',department:'film',incomplete:false}),token);
+        ()=>({settings,note:'',department:'film',incomplete:false,decision}),token);
       return {...saved,rehearsal:draft.id};
     });
   }

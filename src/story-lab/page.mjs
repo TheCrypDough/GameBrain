@@ -1,3 +1,4 @@
+import {stageLimit} from '../figure/stage-story.mjs';
 import {gameLinks} from '../quest/links.mjs';
 import {scriptHref} from '../screenplay/shots.mjs';
 import {progressUrl} from '../manuscript/progress-page.mjs';
@@ -365,6 +366,8 @@ function authorize(view,e){
       <div class="sl-actions">
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
+        ${stageLimit(t.scene)?`<p data-stage-limit>${stageLimit(t.scene)}</p>`:
+          `<a class="quiet" data-stage-choice href="/studio/projects/${project.id}/film-stage?decision=${t.id}.${prior.id}">Act out this choice in 3D</a>`}
         <a class="quiet" data-quest-opening href="/studio/projects/${project.id}/levels?decision=${t.id}.${prior.id}#quest-opening">Try this choice in an RPG</a>
         <a class="quiet" data-connect-story href="${url}/paths">What happens next?</a>
         ${t.passage&&view.canSaveBrowser&&!view.revised?`<form method="post" action="${url}/paths#read">${proof}

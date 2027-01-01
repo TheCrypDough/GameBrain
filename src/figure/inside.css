@@ -37,6 +37,13 @@
 .ip-screen{background:#070a09;margin:0 -14px;display:grid;place-items:center}
 .ip canvas{display:block;width:100%;height:auto;max-height:54svh;object-fit:contain;touch-action:pan-y}
 .ip-bar{margin:14px 0 0;gap:8px}
+.ip-story-link{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 15px;color:var(--dim);font-size:.94rem}
+.ip-story-link strong{color:var(--gold)}
+.ip-caption{margin:12px 0 2px;padding:9px 12px;border-inline-start:3px solid var(--sea);background:#182321}
+.ip-caption strong{color:var(--sea);font-size:.86rem}
+.ip-caption span{display:block;white-space:pre-line}
+.ip-caption span:last-child{color:var(--gold)}
+.ip-actions button,.ip [data-ip-choose]{max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .ip-turn,.ip-result{border-top:1px solid var(--edge);margin-top:14px;padding-top:14px}
 .ip-front p,.ip-fields p,.ip-teach p{color:var(--dim);margin:7px 0;font-size:.95rem}
 .ip-front .ip-error:not(:empty),.ip-fields [role=status]:not(:empty){margin-top:10px;color:#ffccac}

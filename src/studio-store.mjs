@@ -1055,7 +1055,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const levels=levelStudio(db,write,project,workflows,insertRevision,cels,pictures,storyLab,actors,looks);
   const players=playerSets(db,write,project,workflows);
   // Each stage direction refers to the exact saved scene that prompted the brief.
-  const scenes=filmStage(db,write,actors,library,looks,motion.images,content.voiceArticulation);
+  const scenes=filmStage(db,write,actors,library,looks,motion.images,content.voiceArticulation,storyLab);
   const visits=characterVisits(db,write,{outputs,actors,stage:scenes,workflows,insertRevision});
   const landscapes=landscapeStudio(db,write,project,workflows,insertRevision,looks,actors,visits);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);

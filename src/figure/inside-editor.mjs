@@ -116,7 +116,8 @@ function refresh(){
   for(const button of root.querySelectorAll('[data-ip-select]')){
     button.setAttribute('aria-pressed',String(Number(button.dataset.ipSelect)===interval.index));
   }
-  el('at').textContent=n+' · '+displayClock(n);
+  el('at').textContent=(n+1)+' · '+displayClock(n);
+  edit('at').setAttribute('aria-valuetext','After frame '+(n+1)+' at '+displayClock(n));
   el('shot').value=n===interval.end-1?n:-1;
   if(include){
     const letter=edit('slot').value==='a'?'B':'A';
@@ -143,7 +144,7 @@ function refresh(){
   checkDirection(next,custom,labels);
   booth.sync(next);
   valid=!!next;
-  if(!valid)player?.pause();
+  if(!valid){player?.pause();el('story').hidden=true;}
   for(const k of ['play','skip','restart','back','save'])el(k).disabled=!valid||k!=='save'&&!player;
   if(next){
     spec.settings=next;
