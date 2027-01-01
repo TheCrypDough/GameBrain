@@ -7895,6 +7895,8 @@ In **Production plan**, open a saved result and choose **Ask for improvements**.
 
 On the project home, **Name this project** sets a private working title. Search for it in Studio or open the same name on the floor. Clear it under **Edit working title** to return to the original name. This leaves releases and team instructions unchanged.
 
+Use **Set project art** to put one pinned PNG or JPEG on the private home of a game, film or content project. Choose a picture, position the crop and select **Use on project home**. Select **Change project art** to switch pictures or return to the room illustration. Unpinning the chosen version also restores the room. The Library original and the public Discover cover stay as they were.
+
 A pitch for a book, film and game starts with **Suggested formats**. Choose formats to change the list. Once saved, **Your production** shows the latest plan. Follow the editor beside each piece or open **First steps** to see a suggested crew and a check. **Plan crew** opens a lineup you can edit. The editor and team links for a linked piece work in its own project. Use **Production home** there to come back. Files and private instructions stay where you put them.
 
 The next link beside a saved piece opens one of six milestones. A reader can check a page proof. A player can try reconnecting. A viewer can watch, skip and regain control of a playable film. You can pick any milestone and open **First audience** or **Marketing** from day one. Editors, marketing and revision review open in the project that owns the piece.

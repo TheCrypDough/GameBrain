@@ -26,6 +26,9 @@ export function dimensions(bytes,type){
 }
 export async function artwork(studio,p,libraryFiles,id){
   const item=studio.images(p).find(image=>image.id===id);
+  return readArtwork(item,libraryFiles);
+}
+export async function readArtwork(item,libraryFiles){
   if(!item||!libraryFiles)throw new StudioError('Pin the same PNG or JPEG on this project.',409);
   const bytes=await libraryFiles.readImage(item);
   const [w,h]=dimensions(bytes,item.preview)||[];

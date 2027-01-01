@@ -1,0 +1,66 @@
+.pj-personal,.ha-row { display:flex;align-items:center;flex-wrap:wrap;gap:0 20px; }
+.pj-personal>details[open] { flex-basis:100%; }
+.pj-personal>a { color:var(--pj-note);font-size:.92rem;display:inline-flex;align-items:center;min-height:44px;margin-block:6px -8px; }
+.pj-lead.pj-illustrated { grid-template-columns:minmax(0,1fr) minmax(0,46%); }
+.pj-picture { grid-column:2;grid-row:1/3;align-self:center;display:block;position:relative; }
+.pj-picture>span {
+  position:absolute;right:12px;bottom:12px;border:1px solid #ffffff40;border-radius:3px;
+  background:#10120eeb;color:#faf6eb;padding:8px 12px;font-size:.87rem;
+}
+.pj-picture:hover span,.pj-picture:focus-visible span { border-color:var(--accent);color:var(--accent); }
+img.pj-still { display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#090b0a;border-radius:5px; }
+img.pj-still[hidden] { display:none; }
+.pj-still[data-align="0"] { object-position:0% 0%; }
+.pj-still[data-align="1"] { object-position:10% 10%; }
+.pj-still[data-align="2"] { object-position:20% 20%; }
+.pj-still[data-align="3"] { object-position:30% 30%; }
+.pj-still[data-align="4"] { object-position:40% 40%; }
+.pj-still[data-align="5"] { object-position:50% 50%; }
+.pj-still[data-align="6"] { object-position:60% 60%; }
+.pj-still[data-align="7"] { object-position:70% 70%; }
+.pj-still[data-align="8"] { object-position:80% 80%; }
+.pj-still[data-align="9"] { object-position:90% 90%; }
+.pj-still[data-align="10"] { object-position:100% 100%; }
+.ha-studio { padding-block:12px 48px;overflow-wrap:anywhere; }
+.ha-studio a { display:inline-flex;align-items:center;min-height:44px;max-width:100%; }
+.ha-home { font-size:.92rem; }
+.ha-studio header { margin:22px 0 28px; }
+.ha-studio h1 { font-size:clamp(2rem,5vw,3.3rem);line-height:1.05;letter-spacing:-.045em;margin:0 0 10px; }
+.ha-studio p { color:var(--muted);line-height:1.5; }
+.ha-work,.ha-note { display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,52px); }
+.ha-work { align-items:start; }
+.ha-work form,.ha-work figure,.ha-work input { margin:0;min-width:0; }
+.ha-work h2 { font-size:1.25rem;letter-spacing:-.02em;margin:0 0 16px; }
+.ha-work figure { display:flex;flex-direction:column;gap:14px; }
+.ha-work figcaption span { color:#9ddad2;margin-right:10px;text-transform:uppercase;letter-spacing:.07em;font:600 .8rem/1.5 var(--mono); }
+.ha-work button,.ha-note button { min-height:44px;max-width:100%; }
+.ha-adjust:not([hidden]) { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:18px 8px;margin-top:12px; }
+.ha-adjust label { margin:0;font-size:.95rem; }
+.ha-adjust input { width:100%;min-height:44px;accent-color:var(--accent);padding:0 4px; }
+.ha-row { margin-top:16px; }
+.ha-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px; }
+.ha-grid a { display:block;line-height:1.35;text-decoration:none; }
+.ha-grid span,.ha-grid small { display:block; }
+.ha-grid img { width:100%;display:block;aspect-ratio:8/5;object-fit:contain;background:#090b0a;border-radius:3px;margin-bottom:8px; }
+.ha-grid span { font-weight:600; }
+.ha-grid small { color:var(--muted); }
+.ha-grid [aria-current] img { outline:2px solid var(--accent);outline-offset:3px; }
+.ha-grid [aria-current] span,.ha-grid a:hover span { text-decoration:underline;color:var(--accent); }
+.ha-note { margin-top:32px;border-top:1px solid var(--line);padding-top:20px;font-size:.95rem; }
+.ha-note form { margin:0; }
+.ha-note p { margin-bottom:10px; }
+.ha-studio [id] { scroll-margin-top:20px; }
+@media(max-width:850px) {
+  .pj-lead.pj-illustrated { grid-template-columns:minmax(0,1fr) minmax(0,43%); }
+  .pj-picture { grid-row:1; }
+  .pj-picture>span { right:8px;bottom:8px;padding:5px 8px;font-size:.8rem; }
+  .ha-work,.ha-note { grid-template-columns:minmax(0,1fr); }
+  .ha-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:600px) {
+  .pj-lead.pj-illustrated { grid-template-columns:minmax(0,1fr); }
+  .pj-picture { grid-column:1;grid-row:2; }
+  .pj-illustrated .pj-head:has(.pj-name[open])+.pj-picture { display:none; }
+  .ha-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ha-studio header { margin:12px 0 20px; }
+}
