@@ -1,0 +1,226 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {tmpdir} from 'node:os';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {studio} from './fixtures/scene-studio.mjs';
+import {replyOffers} from '../src/selected-replies.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+const answers=[
+  'Let the runner pause behind the arch. Unchosen camera note.',
+  'Make the arch glow on approach. Unchosen play note.',
+  'Hold the cut through the first step. Unchosen editing note.'
+];
+const direction='What changes if we keep the pause but shorten the glow?';
+
+async function start(t,file){
+  const packets=[];
+  let runner;
+  const host=await studio(t,db=>{
+    const localText=createLocalTextRunner({jobs:db.ollamaJobs,backend:{
+      provider:'ollama',model:'selection:fixture',async installedDigest(){return 'c'.repeat(64);},
+      async complete({messages,format}){
+        const packet=JSON.parse(messages[1].content);
+        const content=format?.properties?.tradeoff ? JSON.stringify({
+          change:'Let the runner pause as the arch lights up.',tradeoff:'The shorter glow might hide the step.',
+          compare:'Try the same move after watching and after skipping.',
+          observe:'Count the first steps that reach the arch.'}) : answers[packets.length%3];
+        packets.push(packet);
+        return {complete:true,message:{role:'assistant',content}};
+      }
+    }});
+    runner=createProductionRunner({openBot:{async listAgents(){return [];}},localText});
+    return {runner};
+  },file);
+  const {store,p,send}=host;
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const scope=mode=>({workspace:tmpdir(),mode,agentIds:[specialistConsultant.id],actions:['plan']});
+  const scopeId=missions.saveScope(p,scope('mission'));
+  const path='/studio/projects/'+p+'/canvas';
+  const ask=async(fields,where=path)=>send(where,{askTeam:'yes',scopeId,brief:direction,id:randomUUID(),'role-project-lead':'yes',...fields});
+  async function run(id){
+    const draft=missions.details(p,id);
+    assert.equal(draft.state,'draft');
+    assert.equal((await send('/studio/projects/'+p+'/missions/'+id+'/authorize',{mode:'mission',reviewed:draft.reviewKey})).status,303);
+    for(let i=0;i<draft.tasks.length*2;i++){
+      assert.equal(await worker.tick(),true);
+      await runner.stop();
+    }
+    for(const task of missions.details(p,id).tasks)assert.equal(task.run_state,'completed',task.last_error??task.answer);
+  }
+  async function seed(){
+    const response=await ask({'role-project-lead':'no','role-animator':'yes','role-gameplay-designer':'yes','role-editor':'yes',
+      brief:'Private first direction. How do we show the exit?'});
+    assert.equal(response.status,303);
+    const id=response.headers.get('location').split('/').at(-1);
+    await run(id);
+    const rows=store.conversation(p).recent.filter(row=>row.mission_id===id);
+    const [offer]=replyOffers(rows).values();
+    return JSON.parse(offer).replies.map(row=>[row.id,0,row.stamp]);
+  }
+  return {...host,missions,worker,scopeId,scope,path,ask,seed,run,packets};
+}
+
+test('one question owns the quotes and only selected lines go to the next specialist',async t=>{
+  const {missions,scope,store,other,p,ask,seed,run,worker,send,packets}=await start(t);
+  const first=await seed(),second=await seed();
+  const [a,b,c]=first;
+  const combine=(keys,fields={},path)=>ask({selectedLines:JSON.stringify(keys),...fields},path);
+  for(const selection of [[],[a],[a,a],[a,[a[0],1,a[2]]],[a,b,c,second[0]],[a,second[1]],
+      [a,['no',0,b[2]]],[a,[b[0],-1,b[2]]],[a,[b[0],200,b[2]]],[a,[b[0],0,'a'.repeat(64)]],[b,{}]]){
+    assert.equal((await combine(selection)).status,409);
+  }
+  for(const mix of [{replyTo:a[0]},{suggestCrew:'yes'},{teamPlan:'yes'},{revisionId:randomUUID()},
+      {handoffLead:'producer'},{standalone:'yes'},{askTeam:''},{checkInTask:a[0]}]){
+    assert.equal((await combine([a,b],mix)).status,400);
+  }
+  const another=store.missions.saveScope(other,scope('mission'));
+  assert.equal((await combine([a,b],{scopeId:another},'/studio/projects/'+other+'/canvas')).status,409);
+  assert.equal(missions.list(other).length,0);
+  assert.equal(missions.list(p).length,2);
+  const request={id:randomUUID()};
+  const response=await combine([a,b],request);
+  assert.equal(response.status,303);
+  assert.equal((await combine([a,b],request)).headers.get('location'),response.headers.get('location'));
+  assert.equal((await combine([a,c],request)).status,409);
+  const id=response.headers.get('location').split('/').at(-1);
+  assert.equal(await worker.tick(),false);
+  const draft=missions.details(p,id);
+  const selection=draft.canvasQuestion.source.selection;
+  assert.equal(selection.quotes.length,2);
+  assert.deepEqual(selection.quotes.map(q=>q.postId),[a[0],b[0]]);
+  assert.equal(draft.title,'Combine replies');
+  const page=await (await send('/studio/projects/'+p+'/missions/'+id)).text();
+  for(const [task] of [a,b])assert.ok(page.includes('/missions/'+selection.missionId+'#task-'+task));
+  assert.ok(!page.includes('#task-'+c[0]));
+  await run(id);
+  const reply=missions.details(p,id).tasks[0].answer;
+  assert.match(reply,/Try · Let the runner.*\nTradeoff · The shorter.*\nCompare · Try the same.*\nWatch for · Count/);
+  const last=packets.at(-1);
+  assert.equal(last.missionGoal,direction);
+  assert.equal(last.sourcePost.text,selection.quotes.map(q=>q.author+' · '+q.line).join('\n\n'));
+  const printed=JSON.stringify(last);
+  assert.doesNotMatch(printed,/Private first direction|Secret ending|Private book|Unchosen/);
+  for(const token of [selection.missionId,a[0],b[0],a[2]])assert.ok(!printed.includes(token));
+});
+
+test('changed sources stop a quote at selection, approval and dispatch',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-selected-lines-'));
+  const file=join(root,'studio.sqlite');
+  const {seed,ask,send,worker,missions,p,packets}=await start(t,file);
+  const picks=(await seed()).slice(0,2),fields={selectedLines:JSON.stringify(picks)};
+  const db=new DatabaseSync(file);
+  t.after(async()=>{
+    db.close();
+    await rm(root,{force:true,recursive:true,maxRetries:3});
+  });
+  const task=picks[0][0];
+  const {answer}=db.prepare('SELECT answer FROM mission_run WHERE task_id=?').get(task);
+  const change=value=>db.prepare('UPDATE mission_run SET answer=? WHERE task_id=?').run(value,task);
+  change('A replacement suggestion.');
+  assert.equal((await ask(fields)).status,409);
+  change(answer);
+  const url=(await ask(fields)).headers.get('location');
+  const draft=()=>missions.details(p,url.split('/').at(-1));
+  const approve=()=>send(url+'/authorize',{mode:'mission',reviewed:draft().reviewKey});
+  change(answer+' Extra words.');
+  assert.equal((await approve()).status,409);
+  change(answer);
+  assert.equal((await approve()).status,303);
+  change('An answer from a later run.');
+  assert.equal(await worker.tick(),true);
+  assert.equal(draft().tasks[0].run_state,'failed');
+  assert.match(draft().tasks[0].last_error,/selected replies/);
+  assert.equal(packets.length,3);
+});
+
+test('combine on a phone, preserve the draft and confirm the new scope', {skip:!chrome},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {seed,origin,accessKey,path,missions,scope,p}=await start(t);
+  const older=await seed();
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(6800);
+  const errors=[],writes=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  page.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==origin)writes.push(r);});
+  await page.goto(origin+path);
+  const text=page.locator('#lc-text'),open=page.locator('[data-combine]').last();
+  const box=page.getByRole('dialog',{name:'Combine replies'});
+  const picked=page.locator('[data-picked-lines]');
+  await text.fill('Hold this question');
+  await open.tap();
+  assert.equal(await box.count(),0);
+  assert.equal(await text.inputValue(),'Hold this question');
+  await text.fill('');
+  await open.tap();
+  const lines=box.locator('fieldset');
+  await box.getByLabel('Hide names while choosing').check();
+  assert.equal(await lines.first().locator('legend').textContent(),'Reply 1');
+  assert.doesNotMatch(await lines.first().innerText(),/Animator|Gameplay Designer|Editor/);
+  const use=box.locator('[data-use]');
+  await lines.first().getByRole('checkbox').first().check();
+  assert.ok(await use.isDisabled());
+  await lines.nth(1).getByRole('checkbox').first().check();
+  assert.ok(await use.isEnabled());
+  assert.equal(await box.evaluate(d=>d.scrollWidth<=d.clientWidth),true);
+  await seed();
+  await page.locator('[data-combine]').nth(1).waitFor({state:'attached'});
+  assert.equal(await lines.locator(':checked').count(),2);
+  await box.locator('select').selectOption({label:'Make it playable'});
+  await use.tap();
+  assert.match(await text.inputValue(),/player action/);
+  await picked.locator('summary').tap();
+  const summary=await picked.locator('p').innerText();
+  assert.doesNotMatch(summary,/Unchosen/);
+  assert.match(summary,/Editor|Animator|Gameplay Designer/);
+  assert.match(await page.locator('[data-selected]').textContent(),/Gameplay Designer/);
+  await page.locator('[data-address]').click();
+  const picker=page.locator('.lc-picker');
+  assert.ok(await picker.locator('[data-suggest-crew]').isHidden());
+  await picker.getByText('Clear',{exact:true}).tap();
+  await picker.getByRole('searchbox').fill('animator');
+  await picker.locator('[data-member=animator]').check();
+  await picker.getByRole('searchbox').fill('editor');
+  await picker.locator('[data-member=editor]').check();
+  assert.ok(await picker.locator('[data-arrange]').isHidden());
+  assert.ok(await picker.locator('[data-compare]').isHidden());
+  await picker.locator('[data-apply]').tap();
+  await text.fill(direction);
+  assert.equal(writes.length,0);
+  missions.saveScope(p,scope('yolo'));
+  const send=page.locator('[data-send]');
+  await send.tap();
+  await page.locator('[data-result]').getByText(/Permissions changed/).waitFor();
+  assert.equal(await text.inputValue(),direction);
+  assert.equal(await picked.locator('p').textContent(),summary);
+  assert.equal(missions.list(p).length,2);
+  await page.locator('[data-address]').tap();
+  await picker.getByText(/Scoped YOLO/).waitFor();
+  await picker.locator('[data-apply]').tap();
+  assert.match(await send.innerText(),/Scoped YOLO/);
+  assert.equal(writes.length,1);
+  await send.tap();
+  await page.getByText('Selected from 2 replies').first().waitFor();
+  assert.equal(writes.length,2);
+  const [latest]=missions.list(p);
+  const work=missions.details(p,latest.id);
+  assert.equal(work.tasks.length,2);
+  assert.deepEqual(work.canvasQuestion.source.selection.quotes.map(q=>q.postId),older.slice(0,2).map(k=>k[0]));
+  assert.equal(work.canvasQuestion.source.body,summary);
+  assert.equal(await picked.isHidden(),true);
+  assert.equal(await text.inputValue(),'');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
+});

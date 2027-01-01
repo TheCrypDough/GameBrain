@@ -14,6 +14,7 @@ import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { screeningPath } from './saved-scenes.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
+import { replyOffers } from './selected-replies.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { leadReviewTeam } from './lead-review.mjs';
@@ -96,7 +97,7 @@ function frameAdvice(body) {
   }).join('');
 }
 
-function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, filmProject, chat }) {
+function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, filmProject, chat }, combination) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
@@ -127,6 +128,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
         data-scope="${e(scopeId)}" data-mode="${e(mode)}">Report what I noticed</button>` : ''}
       ${post.film_note ? `<a ${open} href="${base}/revisions/${e(post.note_revision)}/outcomes?note=${id}">Review outcome</a>` : ''}
       ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
+      ${combination ? `<button type="button" aria-haspopup="dialog" data-combine="${e(combination)}">Combine replies</button>` : ''}
       ${role && post.reply_goal && !post.lead_proposal && role.id !== 'independent-evidence-reviewer' ?
         `<button type="button" aria-haspopup="dialog" data-check-advice="${canvasQuestionLink(base, 'handoff', post.id)}"
           data-passages="${e(JSON.stringify(advicePassages(post.body.slice(0, specialistMessageLimit))))}"
@@ -214,10 +216,11 @@ function startingPoints(base, brief, permissions) {
 
 export function liveCanvasFeed(projectId, { recent }, missions, permissions, brief) {
   const base = projectPath(projectId);
+  const offers = permissions.chat ? replyOffers(recent) : null;
   return {
     chat: permissions.chat,
     firstSteps: firstSteps(base, brief, permissions),
-    posts: recent.map(post => postRow(base, post, permissions)).join('') ||
+    posts: recent.map(post => postRow(base, post, permissions, offers?.get(post.id))).join('') ||
       '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
     queue: missions.map(item => `<li data-mission-state="${e(item.state)}" data-receipt-id="${e(item.id)}"
       data-queued="${item.state==='ready' && !item.completed && !item.prototype_result && !item.roundtable_paused}"
@@ -1013,7 +1016,10 @@ export function liveCanvasPage(project, settings) {
               ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}
             <div class="lc-targets" hidden><div><span data-previous-model>Previously selected · </span><span data-selected></span>
               ${teamModelPanel(settings.clients,base,e)}
-              <details data-recipients><summary>Recipients</summary><p></p></details></div>
+              <details data-recipients><summary>Recipients</summary><p></p></details>
+              <details data-picked-lines hidden><summary></summary><p></p>
+                <small>Only these lines and your direction go with the project type. The current preview stays here.</small>
+              </details></div>
               <button type="button" data-clear-team>Clear</button></div>
             <details class="lc-lead-cues" data-lead-cues hidden>
               <summary>Film and play cues</summary>
