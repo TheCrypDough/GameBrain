@@ -147,7 +147,14 @@ const requests=[
 ];
 
 test('starting lineups use real specialists and keep their lead separate',()=>{
-  assert.equal(lineups.length,7);
+  const byTitle = new Map(lineups.map(([title, ...crew])=>[title,crew]));
+  assert.equal(byTitle.size,lineups.length,'Each team needs a distinct label');
+  for (const title of ['First game loop','Short film','Playable scene','Living character',
+    'Engine problem','Platform or film delivery','Launch plan']) assert.ok(byTitle.has(title),title);
+  assert.deepEqual(byTitle.get('Bloodshot frame review'),[
+    'cinematics-editorial-lead','editor','continuity-editor','sound-effects-designer',
+    'playable-film-assembly-specialist','film-delivery-specialist'
+  ]);
   for(const [title,lead,...roles] of lineups){
     assert.ok(handoffLeads.includes(findSpecialist(lead)),title);
     assert.ok(roles.length>=2 && roles.length<=guidedCrewLimit,title);

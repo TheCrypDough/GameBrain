@@ -1,6 +1,6 @@
 # GameBrain specialist roster
 
-The owner directs four studio leaders and thirteen departments. As of December 29, 2026, the Team directory includes 206 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
+The owner directs four studio leaders and thirteen departments. As of January 1, 2027, the Team directory includes 206 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
 
 ## Studio organization
 
@@ -8,7 +8,7 @@ The owner directs four studio leaders and thirteen departments. As of December 2
 
 [Try a genre team](first-release.md#try-a-genre-team) to connect strategy, tactics, puzzle, survival, roguelike or racing design to a level, gameplay system and playtest. Each specialist has a separate skill, practice case and peer reviewer.
 
-[Project workspace](first-release.md#project-workspace) covers all 223 individuals in 133 editable workflows. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
+[Project workspace](first-release.md#project-workspace) covers all 223 individuals in 138 editable workflows. Start from one of 112 suggested teams or assemble your own. Each has one lead, separate assignments, an outcome and a check. See [crew workflows](../src/workspace/workflows.mjs) and [visual production passes](../src/look/passes.mjs). The 22 engine and 12 platform workflows support planning and checks. Opening a workflow does not install an engine or establish that a build works on a device.
 
 [Match a team to a request](first-release.md#match-a-team-to-a-request) for a combination of crews or separate assignments. Each person has a distinct three-part delivery plus a check and a handoff. The two judges and the Improvement Council are separate review roles. [Compare work across departments](first-release.md#compare-work-across-departments) to request a focused change from one contributor.
 
@@ -16,7 +16,9 @@ Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to cho
 
 For example, find **Sound Effects Designer** and choose **Workflows with this person**. Preview **Crew** beside **Design a readable combat encounter**. Follow **Guard window** to the Action Combat Designer to see who decides when the player can respond. Follow that same field to the Animator. A shared decision can drive a pose and a sound cue. Choose **Use workflow** to start your own draft. The preview uses standard assignments. Check the fields and order after changing the crew.
 
-Across these workflows, 622 assignments sit under their leads. The suggested handoffs offer 1,268 fields to 490 recipients, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
+The [crew vocabulary checks](../test/crew-vocabulary.test.mjs) exercise 134 ways to ask for a craft, from “NPCs” to “fashion” and “open source projects”. The checker also sends the whole list as one brief. Repeated requests for gameplay, mechanics, progression and story resolve to the same people. Separate jobs stay distinct. An NPC writer can shape intent while a behavior engineer handles reactions and the live character engineer handles a model connection. A request for music and sound effects reaches both specialists.
+
+Across these workflows, 653 assignments sit under their leads. The suggested handoffs offer 1,335 fields to 515 receiving steps, counting repeat appearances in different workflows. You control which fields move forward. Previewing a team does not call a model.
 
 
 Start with [Assemble a crew](first-release.md#staff-a-project-from-a-list) for a long list of jobs. NPC behavior, writing the encounter and a live AI character can involve three people. The Creative Director sets the overall direction. The Film Director plans how to stage it. A department lead has an assignment only when you select them.
@@ -100,6 +102,12 @@ Open **Team** and expand **Skill** under a person’s name to read how they appr
 The four studio leaders, thirteen department heads and 206 specialists each have one [versioned skill](../src/skills). The Audience Experience Judge, Production Evidence Judge and Improvement Council have three more, used only for revision review. Two people may look at the same moment for different reasons. The Editor can compare the position of a sound cue across cuts. The Lip-Sync Timing Specialist measures two mouth closures against the audio clock. The Implementation Specialist checks the rig after the timing is known.
 
 [Studio’s reader](../src/role-skills.mjs) loads an exact role from this collection. It can never search a creator’s workspace or a global skills folder. New conversation and planning tasks pin the role, version and content digest. Direct advice uses the method, validation and limits. A short response, lead, crew or judge gets the compact method and its own task instructions. When film and play cues are fixed, 17 roles have an alternative instruction for that situation. For example, the Editor keeps the shared track continuous instead of recalculating the cue position. The creator’s brief and selected project guides take precedence. The fictional example and suggested recipient stay outside the prompt. A skill cannot grant access, change a project, add a teammate, claim an engine qualification or authorize release.
+
+### Compare proposals across departments
+
+A camera can move through a wall that would stop a player. [Draw the doorway and walk the shot](first-release.md#walk-out-of-the-shot), then ask the camera and gameplay team where to step in. The camera specialist can pick a frame. Controls checks touch and keyboard direction. Gameplay tests the doorway. Playability compares watching the entrance with skipping directly to control.
+
+Use [Combine replies](first-release.md#combine-replies) if two specialists see different problems. Choose one sentence from each and ask the next person for one change, a tradeoff, a comparison and an observable result. The creator can keep either suggestion, combine them or leave the work unchanged. The two judges and Improvement Council still evaluate the actual revision.
 
 ### Ask a colleague to check one reply
 

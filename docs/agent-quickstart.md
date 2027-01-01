@@ -18,6 +18,17 @@ Then ask what I want someone to feel or do. Open Production plan from my private
 Leave me a way to reopen the result and a short list of what worked, what failed and what to try next. Use only my own authorized tools and assets. Ask before using accounts, spending money, changing access or publishing.
 ```
 
+## Pick a first session
+
+Choose one route. [What you can try today](studio-direction.md#what-you-can-try-today) separates working tools from the next production checks.
+
+* **Game** · Open an idea, pick a [genre team](first-release.md#try-a-genre-team) and ask what a player should be able to do in the first minute. Play it and capture one point of friction.
+* **Film or ad** · [Start a film](first-release.md#start-a-film-or-video), choose a shot and test the opening without sound. Ask the Editor and Sound Effects Designer what changes when the cue returns.
+* **A place you can play** · Open **Content Studio → Splat camera** and use The Orrery. Pause a shot, [walk from here](first-release.md#walk-out-of-the-shot), mark the reverse angle and return it to the editor. No personal media or model account needed.
+* **A book or story** · Start with your own prose or use the example below. Keep proposals and approvals separate.
+
+If the project has a configured team, **Live Canvas → Field guide** opens an editable question. Pick the recipients before sending. You can [combine selected replies](first-release.md#combine-replies) for another opinion. Without a provider, use the local examples and the Guide.
+
 ## Try one story three ways
 
 In the private tour choose **A Borrowed Hour → Read, watch and play**. The four ways into the story share one example project.
