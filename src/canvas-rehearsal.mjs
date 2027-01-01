@@ -4,6 +4,7 @@ import {findSpecialist} from './specialist-roster.mjs';
 import {canvasBrief,rehearsalSource} from './canvas-brief.mjs';
 import {StudioError} from './studio-fields.mjs';
 import {stageSetup} from './figure/pitch.mjs';
+import {setRequest} from './figure/art-direction.mjs';
 import {standalonePage} from './figure/portable.mjs';
 import {preferredLevel} from './workspace/opening-crew.mjs';
 import {levelContent} from './levels/page.mjs';
@@ -15,7 +16,7 @@ const games={scroll:'Platformer',stealth:'Stealth',quest:'RPG quest',shooter:'Fi
 
 // Reuse the production teams. A pitch describes the whole project. A
 // rehearsal asks for one change the creator can judge on the current take.
-function rehearsalCrews(genre){
+function rehearsalCrews(genre,plan){
   const format=genre?games[genre]:'Camera';
   const rows=genre?[
     [genre,format,'Suggest one level setting to compare on the next attempt.'],
@@ -24,6 +25,7 @@ function rehearsalCrews(genre){
   ]:[
     ['coverage','Camera','Choose one camera adjustment for this shot. Name the move, angle, lens or focus.'],
     ['staging','Look & light','Suggest one change to the look of the shot or the lighting of the whole scene.'],
+    ['designsheet','Set design',setRequest(plan)],
     ['acting','Performance','Give the performer one playable gesture and name the frame to watch.']
   ];
   rows.push(['takeover','Film to play','Tell me where control should change hands and which clue must survive Skip.']);
@@ -59,7 +61,7 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
     const {plan,a,b,labels}=stageSetup(text);
     const figures=[store.filmStage.standIn('a',a).data];
     if(b)figures.push(store.filmStage.standIn('b',b).data);
-    return reply(response,{plan,figures,labels,range,teams:rehearsalCrews()});
+    return reply(response,{plan,figures,labels,range,teams:rehearsalCrews(null,plan)});
   }
   const suggested=preferredLevel(text);
   const genre=choice??(Object.hasOwn(games,suggested)?suggested:'scroll');

@@ -411,7 +411,7 @@ export function handoffFocus(role, cues) {
 }
 
 export function creatorHandoff(work, role, goal = '') {
-  const { watchPlay, next, practice } = work.creatorHandoff;
+  const { watchPlay, next, practice, setEdits } = work.creatorHandoff;
   const clock = watchPlay && keepTiming([practice?.brief ?? goal,watchPlay.film,watchPlay.play].join('\n'));
   const purpose = 'You are the ' + role.name + '. Help the creator design an experiment that is easy to try. ' +
     handoffFocus(role,watchPlay) + ' Use missionGoal as the brief. ' +
@@ -452,7 +452,8 @@ export function creatorHandoff(work, role, goal = '') {
     ...(watchPlay ? {
       filmDirection:plain(320,filmTask),
       playerResponse:plain(320,playTask)
-    } : { proposal:plain(360,'Give one concrete creative proposal within your craft.') }),
+    } : { proposal:setEdits ? {...plain(100,'Choose one available set edit.'),enum:setEdits}
+      : plain(360,'Give one concrete creative proposal within your craft.') }),
     reason:plain(320,'Identify one risk in the preceding suggestion.'),
     next:checkTiming ? { type:'string', enum:Object.keys(checks) } :
       plain(320,recipient ? 'Pass one specific decision to ' + recipient + '.' : 'Give the creator one observable test to try.')
@@ -463,6 +464,8 @@ export function creatorHandoff(work, role, goal = '') {
       'filmDirection is the ' + filmTask + ' for everyone. playerResponse is the additional ' + playTask + '. ' +
       'Use ' + craft.replace(/\.$/u,'') + '. Keep both triggers out of the wording. No timecodes or new schedules. ' +
       (decisionStarters[role.id] ? decisionStarters[role.id]+' Add a detail missing from the brief in each answer. ' : '')
+    : setEdits ? 'In proposal choose one exact set instruction from the available edits. Preserve the current set when no change helps. ' +
+      'In reason say what the viewer might miss and why. '
     : 'In proposal give one action from your craft and its effect. ';
   const pass = recipient ?
     'In next pass a specific decision to the ' + recipient + '. Their job is to ' +
@@ -505,6 +508,8 @@ export function creatorHandoff(work, role, goal = '') {
       }
       const rawValue=data[key];
       const compact = rawValue.trim().replace(/\s+/gu,' ');
+      if(key==='proposal'&&setEdits&&!setEdits.includes(compact))
+        revise(key,'Choose one available change to this set, or keep it unchanged.');
       const cue = watchPlay && (key==='filmDirection' ? watchPlay.film : key==='playerResponse' ? watchPlay.play : null);
       const value = cue ? creativeDetail(compact,cue) : compact;
       if (cue && !value) revise(key,'Add a concrete creative detail. Studio supplies each cue. Do not repeat it.');
@@ -576,10 +581,13 @@ export function checkTransfer(value) {
   }
 }
 
+// Constrain the assignment itself as well as its JSON envelope. Some
+// local models otherwise write a second, escaped object into every string.
+// Keep the independent report checks for clients without schema support.
 export function delegationFormat(crew) {
   return { type: 'object', additionalProperties: false, required: crew,
     properties: Object.fromEntries(crew.map(id => [id, { type: 'string', minLength: 1, maxLength: 240,
-      description: 'One short sentence in plain language for this specialist.' }])) };
+      pattern:'^[^{}\\[\\]]{1,240}$', description: 'One short sentence in plain language for this specialist.' }])) };
 }
 
 export function delegationReport(crew, raw) {

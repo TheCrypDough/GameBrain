@@ -1,6 +1,7 @@
 import { crewReview } from './crew-review/store.mjs';
 import { canvasCatchUp } from './canvas-catch-up.mjs';
 import {openingTake,replyTake} from './canvas-take.mjs';
+import {setChoices} from './figure/art-direction.mjs';
 import { optionRehearsal } from './option-rehearsal.mjs';
 import { selectedReplies, selectionKeys, verifySelectedReplies } from './selected-replies.mjs';
 import { twoLeads } from './responsibilities/leads.mjs';
@@ -4267,7 +4268,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             input.specialistWork.leadPerspective = true;
             if (watchPlay) input.specialistWork.leadCues = watchPlay;
           }
-          if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), ...(clarification && { clarification }), next: roles[index+1]?.id ?? null };
+          if (handoffLead) {
+            const setEdits=take?.type==='film'&&!watchPlay&&roles[0].id==='art-assets-lead'&&setChoices(role.id,goal,take.plan);
+            input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), ...(clarification && { clarification }),
+              ...(setEdits&&{setEdits}), next: roles[index+1]?.id ?? null };
+          }
           input.canvasQuestion = { scopeId, ...(!index&&opening&&{openingTake:opening}), ...(continuity && { storySource: storyChecks.signature(scopeId,continuity) }), ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(peerLeads && watchPlay && { watchPlay }),
             ...(teamPlan && { teamPlan: true, planningFocus }) }) };

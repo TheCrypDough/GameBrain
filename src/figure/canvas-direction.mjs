@@ -1,5 +1,6 @@
 import {optionContext} from '../option-rehearsal.mjs';
 import {stageSuggestions} from './pitch.mjs';
+import {setCues} from './set-direction.mjs';
 import {sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
 import {stageStyles} from './stage-style.mjs';
 
@@ -10,6 +11,10 @@ const names={size:sizes,height:heights,move:moves,focus:focusModes,style:stageSt
 export function canvasDirection({lines,frame,option,take},e){
   const pages=lines.map((line,index)=>{
     const choices=stageSuggestions(line);
+    const cues=setCues(line);
+    // An option is already staged with its whole set. Do not offer to
+    // apply its changes again as if they were fresh suggestions.
+    const set=!option&&(cues.layout||cues.edits.length);
     function options(scene){
       const buttons=choices.filter(([key])=>['set','light'].includes(key)===scene).map(([key,value])=>
         `<button type="button" data-fs-try="${key}" data-option="${value}" aria-pressed="false">${e(key==='lens'?value+' mm':names[key][value])}</button>`);
@@ -25,7 +30,11 @@ export function canvasDirection({lines,frame,option,take},e){
           <option value="dolly">Dolly zoom to this lens</option>
         </select>
       </label>`:''}
-      ${choices.length?options(false)+options(true):'<small>No setting matched. Keep this line in view as you direct.</small>'}
+      ${choices.length?options(false)+options(true):set?'':'<small>No setting matched. Keep this line in view as you direct.</small>'}
+      ${set?`<div class="fs-try-options">
+        <small data-fs-set-preview></small>
+        <button type="button" data-fs-set-trial disabled>Try set change</button>
+      </div>`:''}
     </article>`;
   });
   return `<details class="fs-advice" data-fs-advice open>

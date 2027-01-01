@@ -653,7 +653,7 @@ test('ask the crew from a paused rehearsal, cancel to the same frame and draft j
   const routed=[];
   const host=await setup(t,{runner:{specialistTextConfigured:true,listAgents:async()=>[specialistConsultant,studioLead],
     validateTask(task,input){if(input?.specialistWork)routed.push(input);}}}),{cookie,s,p,base}=host;
-  s.postBrief(p,{id:randomUUID(),brief:'A fast platformer with high jumps. A six second anime film in a moonlit courtyard. Secret name.'});
+  s.postBrief(p,{id:randomUUID(),brief:'A fast platformer with high jumps. A six second anime film in a moonlit courtyard. Add two lamps. Secret name.'});
   const page=await (await host.launch()).newPage({viewport:{width:360,height:812},isMobile:true,hasTouch:true});
   const [name,value]=cookie.split('=');
   await page.context().addCookies([{name,value,url:new URL(base).origin}]);
@@ -697,6 +697,11 @@ test('ask the crew from a paused rehearsal, cancel to the same frame and draft j
   await dialog.locator('[data-key=staging]').tap();
   assert.equal(await note.inputValue(),observation);
   assert.notEqual(await question.inputValue(),initial);
+  await dialog.locator('[data-key=designsheet]').tap();
+  assert.match(await dialog.locator('summary').innerText(),/Art.+5 specialists/u);
+  assert.match(await question.inputValue(),/2 Standing lamp/u);
+  assert.doesNotMatch(await question.inputValue(),/Secret|platformer|Add two lamps/);
+  assert.equal(await review.isDisabled(),false);
   await dialog.locator('[data-key=coverage]').tap();
   assert.equal(await question.inputValue(),initial);
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -736,6 +741,7 @@ test('ask the crew from a paused rehearsal, cancel to the same frame and draft j
     assert.deepEqual(input.specialistGuides,[]);
     assert.ok(!input.projectDecisions&&!input.specialistWork.gameDesign);
     assert.equal(input.canvasQuestion.openingTake.frame,92);
+    assert.deepEqual(input.canvasQuestion.openingTake.plan.dressing.map(o=>o.kind),['lamp','lamp']);
     assert.doesNotMatch(JSON.stringify(input),/Secret name|My other question|Private notes|Private scene/);
   }
   assert.deepEqual(errors,[]);
