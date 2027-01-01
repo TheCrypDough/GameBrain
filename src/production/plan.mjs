@@ -91,21 +91,27 @@ function picture(text){
 function startsPiece(tail){
   const title=tail.replace(/^\s*(?:(?:and|plus|then)\s+){0,2}(?:(?:make|create|cut|produce|build|animate|plan|include|add)\s+)?/iu,'')
     .replace(/^(?:(?:an?|the|my|our|its|their|that|this)\s+)?/iu,'')
-    .replace(/^(?:(?:\d+[- ]second|interactive|feature|standalone|separate|independent|playable|vertical|short|social|TV|stylized|futuristic|photorealistic|realistic|companion|launch|promo|official|theatrical)\s+){1,3}/iu,'');
+    .replace(/^(?:(?:\d+[- ]second|interactive|feature|full|standalone|separate|independent|playable|vertical|short|social|TV|stylized|futuristic|photorealistic|realistic|companion|launch|promo|official|theatrical)\s+){1,3}/iu,'');
   if(/^(?:(?:3[ -]?d|2[ -]?d|anime|cartoon|stop[- ]?motion) )?(?:animated |cartoon |anime )?(?:characters?|sprites?|icons?|assets?|textures?|avatars?|heroes?|costumes?|objects?|backgrounds?|cutscenes?)\b/iu.test(title))return false;
-  if(/^(?:books?|novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|virtual reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?|video games?|animation|music video)\b/iu.test(title))return true;
+  if(/^(?:(?:illustrated|picture|graphic|children['’]s|comic|chapter|middle[- ]grade|young adult|sci[- ]fi|fantasy|companion|interactive|printed|print|digital)\s+){1,3}(?:books?|novels?)\b/iu.test(title))return true;
+  if(/^(?:books?|novels?|visual novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|virtual reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?|video games?|animation|music video)\b/iu.test(title))return true;
   if(/^(?:iOS|Android|PC|desktop|mobile|browser|console|web)\s+(?:game|platformer|RPG|shooter)\b/iu.test(title))return true;
   if(/^(?:live[- ]action|animated) (?:scene|feature|film|short)\b/iu.test(title))return true;
   return /^(?:2[ -]?d|3[ -]?d|hand[- ]drawn|anime|cartoon|stop[- ]?motion|claymation)\b(?=\s+(?:animat\w*|cartoon|anime|short|scene|film|movie|feature|and|plus|with|for|about|at|in|set|on|where)\b|[.,;!?]|$)/iu.test(title);
 }
 
+// A physical book in a shot is a prop. A companion book is a piece.
+const bookProp=/\b(?:finds?|reads?|holds?|carries|carrying|opens?|steals?|with)\s+(?:(?:an?|the) )?(?:(?!companion )\w+ ){0,2}(?:books?|novels?)(?= (?:on|in|under|beside|by|inside|at|lying|sitting|open)\b)/iu;
+
 function portions(vision){
   const parts=[];
   for(const phrase of vision.split(/[.!?](?=\s|$)|[;\n]/u)){
     let from=0;
-    for(const match of phrase.matchAll(/,|\b(?:and|plus|with|then)\b|\+/giu)){
+    for(const match of phrase.matchAll(/,|\b(?:and|plus|with|then)\b|[+&]/giu)){
       const start=match.index+match[0].length;
-      if(!startsPiece(phrase.slice(start)))continue;
+      const tail=phrase.slice(start);
+      if(!startsPiece(tail))continue;
+      if(/^with$/iu.test(match[0])&&bookProp.exec(phrase.slice(match.index))?.index===0)continue;
       parts.push(phrase.slice(from,match.index));
       from=start;
     }
@@ -129,6 +135,11 @@ function portions(vision){
 }
 function kinds(text){
   text=formatHints(text);
+  // Keep the subject of an adaptation out of the format list. The next
+  // requested piece has already been separated by portions().
+  text=text.replace(new RegExp(bookProp,'giu'),' ');
+  if(!/\b(?:visual|game|movie|film|video|teaser|trailer|ad|series|advert)\b.*\b(?:books?|novels?)\b/iu.test(text))
+    text=text.replace(/\b(books?|novels?)\s+(?:about|where|featuring|based on)\b.*$/iu,'$1');
   const found=[];
   const scan=(kind,re)=>{const index=text.search(re);if(index>=0)found.push({index,kind});return index>=0};
   // “A game about a lost book” and “a novel mechanic” aren't requests for a manuscript.
@@ -168,19 +179,28 @@ export function setupDirection({vision,outputs},row){
 export function suggestOutputs(vision,media){
   // Split coordinated formats only when a new format starts the phrase.
   // “iOS and Android” stays intact, as do “Game in Godot 4.8” and tool names.
-  const pieces=portions(positivePitch(vision)),groups=new Map();
+  const pieces=portions(positivePitch(vision)),groups=new Map(),technical=[];
   for(const piece of pieces){
-    for(const kind of kinds(piece))groups.set(kind,((groups.get(kind)||'')+' '+piece).trim());
+    const requested=kinds(piece);
+    for(const kind of requested)groups.set(kind,((groups.get(kind)||'')+' '+piece).trim());
+    // A separate instruction can belong to one playable piece. Without a
+    // named engine the devices could equally belong to a video or a book.
+    if(!requested.length&&/^\s*(?:launch|ship|build|publish|deploy|export|release|target|use|using|develop|support)\b/iu.test(piece)&&
+        tools(piece,true).length===1)technical.push(piece);
+  }
+  const games=[...groups.keys()].filter(key=>playKinds.includes(key));
+  if(games.length===1&&technical.length){
+    const key=games[0];
+    groups.set(key,[groups.get(key),...technical].join('. '));
   }
   if(!groups.size)groups.set(media==='game'?'game':media==='film'?'film':'other',vision);
   const rows=[];
   for(const [kind,portion] of groups){
     const text=groups.size===1?positivePitch(vision):portion;
     const row=firstOutput(kind);
-    if(mediaFor(kind)==='game'){
-      const engines=tools(text,true);
-      if(engines.length===1)row.tool=engines[0].name;
-    }else row.tool=text.match(/\b(?:Blender|DaVinci Resolve|Premiere Pro|Final Cut Pro|After Effects)(?: \d+(?:\.\d+)*)?\b/i)?.[0]||'';
+    const engines=playKinds.includes(kind)?tools(text,true):[];
+    if(engines.length===1)row.tool=engines[0].name;
+    else if(mediaFor(kind)!=='game')row.tool=text.match(/\b(?:Blender|DaVinci Resolve|Premiere Pro|Final Cut Pro|After Effects)(?: \d+(?:\.\d+)*)?\b/i)?.[0]||'';
     const devicesHere=unique(devices.map(([re])=>text.match(re)?.[0]));
     const channels=unique(text.match(/\b(?:Steam(?!\s+(?:Deck|effects?|cloud|rising|engine|from|rises|vents|pours|hiss)\b)|Epic Games Store|Google Play|App Store|GameBrain|itch\.io|YouTube|Instagram|TikTok|TV|cinemas?|broadcast)\b/gi)||[]);
     row.target=devicesHere.join(', ').slice(0,limits.target);
@@ -295,7 +315,8 @@ const direction={
 };
 export function guideFor(row){
   const base=direction[row.kind],engines=tools(row.tool);
-  const engine=mediaFor(row.kind)==='game'&&row.tool.trim()?
+  const trackEngine=mediaFor(row.kind)==='game'||(row.kind==='interactive'&&engines.length===1);
+  const engine=trackEngine&&row.tool.trim()?
     (engines.length===1?engines[0].key:'custom-engine')+'-specialist':null;
   const crew=unique([...base.crew,engine]);
   const release=devices.filter(([pattern,key])=>key&&pattern.test(row.target)).map(([,key])=>key+'-release-specialist');

@@ -1206,6 +1206,8 @@ Schema 169 stores the optional role in `idea_guest`. Existing ideas keep their o
 
 Try “A book, film and game about a lighthouse keeper who can lend an hour to a stranger.” Choose **Explore this idea**. Check the suggested formats, tools and targets. Open **Who would work on each piece?** to compare the first crews and tests.
 
+Try “An animated film, an illustrated book and a playable movie. Launch on PC and mobile with Godot.” The playable movie gets the engine specialist as well as the film and play crew. If you have more than one playable piece, put the engine and target next to each title. Check **Adjust formats** before saving. Check the actual build on each device separately.
+
 - **Save shared plan** keeps the pieces in one private project. The optional rule goes on each piece. For instance, “Only the keeper remembers the missing hour.” Use **Adjust formats** first if the suggestions missed something. A book on its own can start with **Save book plan**.
 - **Open manuscript** starts the writing. **Rehearse one scene** tries both endings. The shared rule is a private reference in both places. It stays out of the text fields until you choose to use it. Edit the rule for one piece and the shared reference disappears.
 - Select the name of a piece to review its targets, keep test results or create a separate linked project. Choosing a first release sets up tools for that release and keeps the plan.
