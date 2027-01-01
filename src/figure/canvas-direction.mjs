@@ -1,6 +1,6 @@
 import {optionContext} from '../option-rehearsal.mjs';
 import {stageSuggestions} from './pitch.mjs';
-import {setCues} from './set-direction.mjs';
+import {setCues,movementIdea} from './set-direction.mjs';
 import {sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
 import {stageStyles} from './stage-style.mjs';
 
@@ -11,7 +11,7 @@ const names={size:sizes,height:heights,move:moves,focus:focusModes,style:stageSt
 export function canvasDirection({lines,frame,option,take},e){
   const pages=lines.map((line,index)=>{
     const choices=stageSuggestions(line);
-    const cues=setCues(line);
+    const cues=setCues(line),movement=movementIdea(line);
     // An option is already staged with its whole set. Do not offer to
     // apply its changes again as if they were fresh suggestions.
     const set=!option&&(cues.layout||cues.edits.length);
@@ -30,11 +30,23 @@ export function canvasDirection({lines,frame,option,take},e){
           <option value="dolly">Dolly zoom to this lens</option>
         </select>
       </label>`:''}
-      ${choices.length?options(false)+options(true):set?'':'<small>No setting matched. Keep this line in view as you direct.</small>'}
+      ${choices.length?options(false)+options(true):set||movement?'':'<small>No setting matched. Keep this line in view as you direct.</small>'}
       ${set?`<div class="fs-try-options">
         <small data-fs-set-preview></small>
         <button type="button" data-fs-set-trial disabled>Try set change</button>
         <button type="button" data-fs-see-prop hidden>Frame object</button>
+      </div>`:''}
+      ${movement?`<div data-fs-motion-trial>
+        <div class="fs-prop-pair">
+          <label>Set piece<select data-motion-part></select></label>
+          <label>Move a detail<select data-motion-when></select></label>
+        </div>
+        <div class="fs-try-options">
+          <small data-motion-preview></small>
+          <button type="button" data-motion-apply disabled>Try motion</button>
+          <button type="button" data-motion-play hidden>Play cue</button>
+          <button type="button" data-motion-see hidden>Frame object</button>
+        </div>
       </div>`:''}
     </article>`;
   });

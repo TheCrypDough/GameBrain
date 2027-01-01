@@ -307,7 +307,7 @@ test('try chosen Canvas settings in all six game editors and save only the move 
 test('compare crew directions in Film stage and save the chosen camera without the prose',{skip:!chrome,timeout:60000},async t=>{
   const {chromium}=await import('playwright-core');
   const sample=['Pull back with a high angle in the moonlit courtyard for the sailor and add two ivory chairs on the right. Other note.',
-    'Try a low angle with an 85 mm or 90 mm lens, shallow focus and an anime look and place 2 white chairs to the right. Private detail.',
+    'Try a low angle with an 85 mm or 90 mm lens, shallow focus and an anime look and place 2 white chairs to the right and turn the clock back on frame 7 for 12 frames. Private detail.',
     'The child never answers the letter. Extra line.'];
   const {origin,path,seed,accessKey,packets}=await start(t,undefined,sample);
   await seed();
@@ -393,6 +393,21 @@ test('compare crew directions in Film stage and save the chosen camera without t
   await root.locator('[data-fs-jump="1"]').tap();
   assert.equal(await panel.locator('[data-fs-for-shot]').textContent(),'Shot 2');
   assert.equal(await panel.locator('[data-option="anime"]').getAttribute('aria-pressed'),'false');
+  const motion=what=>panel.locator('article:visible [data-motion-'+what+']');
+  assert.match(await motion('preview').innerText(),/Frames 7–18/);
+  assert.equal(await motion('apply').innerText(),'Add and animate');
+  await motion('apply').tap();
+  assert.equal(await count.textContent(),'· 3');
+  await motion('play').tap();
+  await film.waitForFunction(()=>document.querySelector('[data-fs-time]').value==='18');
+  await motion('when').selectOption('control');
+  assert.match(await motion('preview').innerText(),/Replaces the existing/);
+  await motion('apply').tap();
+  assert.equal(await motion('play').innerText(),'Play the choice');
+  await panel.locator('[data-fs-undo-setting]').tap();
+  await motion('when').selectOption('suggestion');
+  assert.equal(await motion('apply').isDisabled(),true);
+  assert.equal(await count.textContent(),'· 3');
   await line('letter');
   assert.match(await panel.innerText(),/No setting matched/);
   assert.deepEqual(posts,[]);
@@ -400,7 +415,10 @@ test('compare crew directions in Film stage and save the chosen camera without t
   await film.waitForURL(/\/stage\/[a-f0-9-]{36}$/u);
   const {plan}=JSON.parse(await root.getAttribute('data-film-stage'));
   assert.equal(plan.set,'nightcourt');
-  assert.deepEqual(plan.dressing.map(p=>[p.kind,p.paint,p.x>0]),[['chair','ivory',true],['chair','ivory',true]]);
+  assert.deepEqual(plan.dressing.slice(0,2).map(p=>[p.kind,p.paint,p.x>0]),[['chair','ivory',true],['chair','ivory',true]]);
+  assert.equal(plan.dressing.length,3);
+  assert.equal(plan.dressing[2].kind,'clock');
+  assert.deepEqual(plan.dressing[2].cue,{at:6,span:12});
   assert.equal(plan.shots[0].move,'out');
   assert.equal(plan.shots[0].height,'high');
   assert.equal(plan.shots[0].look.source,'anime');
@@ -409,7 +427,7 @@ test('compare crew directions in Film stage and save the chosen camera without t
   assert.ok(!plan.shots[0].distanceLens);
   assert.ok(!plan.shots[1].look);
   assert.equal(posts.length,1);
-  assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail|ivory chairs/);
+  assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail|ivory chairs|turn the clock back/);
   assert.equal(packets.length,3);
   assert.deepEqual(errors,[]);
 });

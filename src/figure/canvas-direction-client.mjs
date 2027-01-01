@@ -1,10 +1,77 @@
 import {tryLens} from './stage-optics.mjs';
 import {shotStyle} from './stage-style.mjs';
-import {setCues,stageDirection} from './set-direction.mjs';
+import {setCues,stageDirection,movementIdea,motionParts,motionDraft} from './set-direction.mjs';
+import {props,responseTriggers,responses} from './stage-dressing.mjs';
+
+function tryMovement(box,{el,change,pause,refresh,frameObject,timeline,hint}){
+  const select=key=>box.querySelector('[data-motion-'+key+']');
+  const part=select('part'),when=select('when'),preview=select('preview');
+  const apply=select('apply'),play=select('play'),see=select('see');
+  const idea=movementIdea(box.closest('article').querySelector('p').textContent);
+  const {event,span}=idea;
+  const proposed=idea.at!==undefined;
+  if(proposed)when.add(new Option('Suggested frame '+(idea.at+1),'suggestion'));
+  for(const [key,label] of Object.entries(responseTriggers)){
+    if(key!=='none')when.add(new Option(label,key));
+  }
+  when.value=event==='film'&&proposed?'suggestion':event;
+  let rows,signature,draft,frame=timeline.frame();
+  part.onchange=when.onchange=()=>{
+    pause();
+    frame=timeline.frame();
+    refresh();
+  };
+  see.onclick=()=>frameObject(draft.index);
+  play.onclick=()=>{
+    const {cue}=draft.items[draft.index];
+    if(cue)timeline.play(cue.at,cue.at+cue.span);
+    else el('choice').click();
+  };
+  apply.onclick=()=>{
+    pause();
+    if(apply.disabled||!draft?.items)return;
+    const {items,index}=draft;
+    change(n=>{n.plan.dressing=items;});
+    if(draft.active){
+      hint.textContent=props[items[index].kind]+' · '+(items[index].cue?'Play the cue or frame the object.':'Watch or skip to test it.')+' Undo edit to compare.';
+    }
+  };
+  return (plan,blocked,cannotFrame)=>{
+    const items=plan.dressing??[],parts=motionParts(idea,items);
+    const key=JSON.stringify(parts);
+    if(key!==signature){
+      const prev=rows?.[part.selectedIndex];
+      signature=key;rows=parts;
+      part.replaceChildren(...parts.map(({label},i)=>new Option(label,i)));
+      if(prev){
+        const match=parts.findIndex(p=>p.kind===prev.kind&&(prev.index<0||p.index===prev.index));
+        if(match>=0)part.selectedIndex=match;
+      }
+    }
+    const picked=rows[part.selectedIndex];
+    const trigger=when.value==='suggestion'?'film':when.value;
+    const frames=plan.shots.reduce((n,s)=>n+s.frames,0);
+    if(when.value==='film'&&!draft?.active)frame=timeline.frame();
+    const at=when.value==='suggestion'?idea.at:frame;
+    draft=motionDraft(items,picked,trigger,at,span,frames);
+    const {active,warning,replaces,add}=draft;
+    const note=warning||responses[picked.kind].label+
+      (trigger==='film'?' Frames '+(at+1)+'–'+(at+span)+(at+span>frames?' · Cut short by the ending.':'.'):'')+
+      (active?' Already on set.':replaces?' Replaces the existing trigger.':'');
+    if(preview.textContent!==note)preview.textContent=note;
+    apply.textContent=add?'Add and animate':'Try motion';
+    apply.disabled=blocked||!!warning||!!active;
+    play.hidden=!active;
+    play.disabled=cannotFrame;
+    play.textContent=trigger==='film'?'Play cue':'Play the choice';
+    see.hidden=!active;
+    see.disabled=cannotFrame;
+  };
+}
 
 // Use the editor's own select controls and single undo stack. The reading
 // copy and button state never become part of a scene.
-export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject}){
+export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject,timeline}){
   const panel=el('advice');
   if(!panel)return;
   const hint=el('try-note'),original=hint.textContent,undo=el('undo-setting');
@@ -45,6 +112,7 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject}
       if(label.textContent!==preview)label.textContent=preview;
     };
   });
+  for(const box of all('motion-trial'))trials.push(tryMovement(box,{el,change,pause,refresh,frameObject,timeline,hint}));
   const scene=key=>key==='light'||key==='set';
   const field=key=>key==='style'?el('style'):el((scene(key)?'plan':'shot')+'="'+key+'"');
   const lensMode=button=>button.closest('article').querySelector('[data-fs-lens-trial]').value;

@@ -287,10 +287,11 @@ const gaze=glanceDesk(el('dressing'),{change,seek,
     try{return {point:draw.objectMark(index).slice(0,3),at:frame,span};}
     catch{fail('Select a stage object after the monitor is ready.');}
   }});
-const dress=dressingDesk(el('dressing'),change,()=>{drag=null;},{
+const timeline={
   frame:()=>frame,
   play:(start,end)=>{if(draw&&!cameras.display())hear(start,Math.min(end,clock.frames));}
-});
+};
+const dress=dressingDesk(el('dressing'),change,()=>{drag=null;},timeline);
 el('frame-object').onclick=()=>frameObject(el('dressing').querySelector('[data-dress-choice]').selectedIndex);
 function frameObject(select){
   if(busy||!draw||!plan.dressing?.length||incomplete()||cameras.display())return;
@@ -311,7 +312,7 @@ function frameObject(select){
     }
   });
 }
-const reviewDirection=stageAdvice({el,all,change,shotOffset,frameObject,refresh:availability,pause:()=>{stop();video.pause();availability();}});
+const reviewDirection=stageAdvice({el,all,change,shotOffset,frameObject,timeline,refresh:availability,pause:()=>{stop();video.pause();availability();}});
 
 const warning=el('cover');
 let covered=[];
