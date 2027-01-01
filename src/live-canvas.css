@@ -283,6 +283,23 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-setup [data-plan-status]:empty {display:none}
 .lc-setup-models {line-height:1.6;color:#c2c8c2}
 .lc-setup a {white-space:normal}
+.lc:not(.lc-can-start) [data-pitch-draft] {display:none}
+.lc-start-links [data-pitch-draft] {min-height:44px;font-size:.9rem}
+.lc-pitch [data-choices] {display:flex;flex-wrap:wrap;gap:6px;margin-top:.65rem}
+.lc-pitch [data-choices][hidden] {display:none}
+.lc-pitch [data-key] {border:1px solid #54584e;background:#121614;color:var(--ink);padding:6px 12px;
+  font-size:.92rem;min-height:44px;border-radius:8px;white-space:normal}
+.lc-pitch [aria-pressed=true] {background:#1b302b;color:var(--mint);border-color:currentColor}
+.lc-pitch h3 {margin:1rem 0 .3rem;font-size:1.02rem}
+.lc-pitch summary {color:var(--mint);min-height:44px;padding:8px 0;cursor:pointer}
+.lc-pitch ol {padding-left:1.35rem;font-size:.92rem;margin:0 0 1rem}
+.lc-pitch li+li {margin-top:.55rem}
+.lc-pitch-heading {display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin:.6rem 0}
+.lc-pitch-heading label {background:none;padding:0;margin:0;border:none;font-weight:700}
+.lc-pitch [data-count] {font-size:.86rem;color:#c2c8c2}
+.lc-pitch textarea {font-size:1rem;line-height:1.45;padding:10px;width:100%;resize:vertical}
+.lc-pitch [role=status] {color:#f9d89e}
+.lc-pitch [role=status]:empty {display:none}
 .lc-picker {
   width: min(540px, calc(100% - 24px)); height: min(730px, calc(100dvh - 24px)); max-height: none;
   padding: 16px; color: var(--ink); background: var(--panel); border: 1px solid #67695d; font-size: .9rem;

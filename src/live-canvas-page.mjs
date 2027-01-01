@@ -190,14 +190,21 @@ function firstSteps(base, brief, permissions) {
 }
 
 function startingPoints(base, brief, permissions) {
+  const launch=brief&&permissions.starter&&!permissions.decisions?.length?
+    `<button type="button" class="action" data-pitch-draft="${e(brief.id)}" aria-haspopup="dialog">Draft for a crew</button>`:'';
   if (permissions.idea) {
     const { direction, body } = permissions.idea;
     return `<p class="lc-guide-label">Your idea</p><p class="lc-excerpt">${e(body)}</p>
-      <h2>${direction ? creativeGuides[direction === 'content' ? 'audience' : direction].title : 'Watch, play or both?'}</h2>
-      <a class="action" ${open} href="${base}/idea">${direction ? 'Idea and team' : 'Explore with the leads'}</a>
-      <a ${open} href="${base}#revisions">Add a revision</a>`;
+      <h2>${direction ? creativeGuides[direction === 'content' ? 'audience' : direction].title : 'Where should we start?'}</h2>
+      <div class="lc-start-links">${direction?'':launch}
+        <a class="${launch&&!direction?'quiet':'action'}" ${open} href="${base}/idea">${direction ? 'Idea and team' : 'Explore with the leads'}</a>
+        <a ${open} href="${base}#revisions">Add a revision</a></div>`;
   }
-  if (!brief || !(permissions.prototypes || permissions.filmProject)) return `<h2>Start with a brief</h2>
+  if (brief && !permissions.prototypes && !permissions.filmProject) return `<p class="lc-guide-label">From your latest brief</p>
+    <p class="lc-excerpt">${e(brief.body)}</p><h2>Where should we start?</h2>
+    <div class="lc-start-links">${launch}<a ${open} href="${base}/production">Open production plan</a>
+      <a ${open} href="${base}#revisions">Add a revision</a></div>`;
+  if (!brief) return `<h2>Start with a brief</h2>
     <p>Describe what the player or viewer should experience in the project conversation.</p>
     <a class="quiet" ${open} href="${base}#revisions">Add a revision</a>`;
   const type = permissions.filmProject ? 'film' : 'game';
@@ -211,6 +218,7 @@ function startingPoints(base, brief, permissions) {
     <h2>${guide.title}</h2><p>${guide.lesson}</p>
     <div class="lc-start-links">
       <a class="action" ${open} href="${path}?guide=${type}">Plan with the team</a>${direct}
+      ${launch}
       <a ${open} href="${path}?guide=interactive">Explore a playable film</a>
       <a ${open} href="${path}?guide=audience">Find your first audience</a>
       <a ${open} href="${base}#revisions">Add a revision</a>

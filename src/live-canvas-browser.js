@@ -1,3 +1,4 @@
+import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
 import { suggestionTrial } from './reply-trial-browser.mjs';
@@ -736,10 +737,10 @@ function teamComposer(picker) {
   return {
     prepareTrial: excerpts.prepare,
     clear() { commit([]); },
-    forReview(people,coordinator) {
+    forReview(people,coordinator,split=false) {
       if(selected.length||reply||plan) return false;
-      openPicker(coordinator?{people,lead:coordinator}:{people,parallel:true});
-      return true;
+      openPicker(coordinator?{people,lead:coordinator,split}:{people,parallel:true});
+      return picker.open;
     },
     reviewModels: models.review,
     focusReview: models.focusReview,
@@ -917,6 +918,7 @@ function bindAdvice(){
 
 bindAdvice();
 
+let invite;
 const setup = find('[data-setup-plan]');
 if (setup) {
   const link=find('[data-setup-chat]'),confirm=setup.querySelector('[data-allow-plan]');
@@ -944,12 +946,18 @@ if (setup) {
       modes.onchange();
     }
   };
-  start.onclick=()=>{
+  let afterPlanning;
+  invite=callback=>{
+    afterPlanning=callback;
     showSettings(previous?.chat);
     setup.showModal();
   };
-  cancel.onclick=()=>setup.close();
-  setup.addEventListener('cancel',event=>{if(confirm.disabled)event.preventDefault();});
+  start.onclick=()=>invite();
+  cancel.onclick=()=>{afterPlanning=null;setup.close();};
+  setup.addEventListener('cancel',event=>{
+    if(confirm.disabled)event.preventDefault();
+    else afterPlanning=null;
+  });
   modes.onchange=()=>{
     confirm.textContent=mode()==='mission'?'Enable planning with approval':'Enable Scoped YOLO for planning';
   };
@@ -995,8 +1003,46 @@ if (setup) {
     setup.close();setup.remove();start.remove();
     const address=find('[data-address]');
     address.focus({preventScroll:true});
-    address.click();
+    const next=afterPlanning;
+    afterPlanning=null;
+    if(next)next();else address.click();
   };
+}
+
+const initialPicker=picker??find('[data-canvas-team]')?.content.querySelector('.lc-picker');
+if(initialPicker&&!initialPicker.dataset.savedOrder&&find('[data-empty]')&&
+   !compose.querySelector('[name=referenceSet],[name=studioWork],[name=recordingEdit],[name=cameraMove]')){
+  const box=compose.elements.brief;
+  const report=message=>notice(result,message);
+  const available=()=>{
+    if(box.value||box.disabled||box.readOnly||compose.getAttribute('aria-busy')==='true'||!find('.lc-targets').hidden){
+      report('Finish the current Canvas draft or clear its recipients first. Nothing changed.');
+      return false;
+    }
+    if(team&&previous&&!previous.chat){
+      report('Team chat changed. Check project permissions before choosing a crew.');
+      return false;
+    }
+    return true;
+  };
+  pitchCrew(root,{base,cap:Math.min(box.maxLength,Number(initialPicker.dataset.length)),available,notice:report,
+    begin(crew,request,current){
+      const launch=()=>{
+        if(!current())return report('The brief changed. Choose a crew for the latest one.');
+        if(!available())return;
+        const roles=crew.members.map(member=>member.id);
+        const people=roles.length?roles:[crew.leadId];
+        if(find('.lc-thread').dataset.channel==='review')find('[data-channel=chat]').click();
+        if(!team.forReview(people,roles.length>1?crew.leadId:undefined,['takeover','play'].includes(crew.key)))
+          return report('Choose the crew directly on Canvas. Your message has not changed.');
+        box.value=request;
+        box.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+      if(!current())return report('The brief changed. Choose a crew for the latest one.');
+      if(!available())return;
+      if(team)launch();else invite(launch);
+    }
+  });
 }
 
 root.addEventListener('submit', async event => {
