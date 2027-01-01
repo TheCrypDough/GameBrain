@@ -1,11 +1,13 @@
 import {fps,stageTime} from './stage.mjs';
+import {actionFor,discovery} from './stage-dressing.mjs';
+import {spots,walkMap,steerOnFloor,stepOnFloor,facingMark} from './stage-floor.mjs';
 import {timing} from './recipe.mjs';
 import {meetPartner,readTalk,steerTo} from './inside-talk.mjs';
 
 export const reactions={greet:'Wave',guard:'Guard',jump:'Jump'};
 export const sides=['left','right'];
 export const fixedMotion=avatar=>!!avatar&&!avatar.controls;
-export const spots=[[-2.42,1.09],[2.42,1.09]];
+export {spots};
 export const radius=.49;
 const angle=d=>Math.atan2(Math.sin(d),Math.cos(d));
 const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
@@ -24,9 +26,16 @@ export function playSections(plan,clock=stageTime(plan)){
 export function firstPlay(plan){
   const [opening,left,right]=playSections(plan);
   const lane=(label,gesture,reply,next)=>({label,gesture,reply,first:next?.first??-1,last:next?.last??-1});
+  const result=(side,fallback)=>discovery[plan.dressing?.find(o=>o.role===side)?.kind]??fallback;
+  const label=(side,fallback)=>{
+    const item=plan.dressing?.find(o=>o.role===side);
+    if(!item)return fallback;
+    const suffix=plan.dressing.some(o=>o!==item&&o.kind===item.kind&&sides.includes(o.role))?' · '+side:'';
+    return actionFor[item.kind]+suffix;
+  };
   return {name:'Two ways forward',question:'What will you do?',slot:'a',at:opening.end-1,
-    left:lane('Signal a friend','greet','A familiar face turns toward you.',left),
-    right:lane('Stand your ground','guard','You hold the line.',right)};
+    left:lane(label('left','Signal a friend'),'greet',result('left','A familiar face turns toward you.'),left),
+    right:lane(label('right','Stand your ground'),'guard',result('right','You hold the line.'),right)};
 }
 
 export function readPlay(value,plan,pair){
@@ -84,7 +93,9 @@ export function startWalk(play,figures,plan){
   const walk=controls?.walk??timing({...figure,motion:'walk'}),still=controls?.still??timing({...figure,motion:'still'});
   const other=index?'a':'b';
   const chat=play.talk?meetPartner(play.talk,other,figures[1-index],-x,!!plan[other].avatar,plan[other].avatar?.controls):null;
-  return {x,z:0,partner:figures.length>1?-x:null,chat,slot:play.slot,side:null,aim:null,chosen:null,
+  const floor=walkMap(plan.dressing,figures.length>1,plan.gap,play.slot);
+  const marks=floor?sides.map(k=>floor.routes[k].to):spots;
+  return {x,z:0,floor,marks,partner:figures.length>1?-x:null,chat,slot:play.slot,side:null,aim:null,chosen:null,
     time:0,phase:0,yaw:0,motion:'still',elapsed:0,done:false,figure,pace:Math.max(1.12,Math.min(3.1,walk.stride/walk.seconds)),
     stride:walk.stride,rest:still.seconds,controls,avatar:!!plan[play.slot].avatar};
 }
@@ -108,7 +119,7 @@ export function walkStep(walk,x,z,seconds){
     budget-=dt;walk.time+=dt;
     walk.chat?.tick(walk,dt);
     if(walk.chosen){
-      walk.yaw=angle(walk.yaw+clamp(angle(-walk.yaw),dt*8));
+      walk.yaw=angle(walk.yaw+clamp(angle(facingMark(walk,walk.chosen)-walk.yaw),dt*8));
       walk.elapsed+=dt;
       walk.phase=Math.min(1,walk.elapsed/walk.duration);
       if(walk.phase>=1)walk.done=true;
@@ -119,8 +130,9 @@ export function walkStep(walk,x,z,seconds){
     if(dx||dz)walk.aim=null;
     if(walk.aim){
       const visiting=walk.aim==='talk';
-      const [gx,gz]=visiting?[walk.partner-Math.sign(walk.partner),1.02]:spots[sides.indexOf(walk.aim)];
-      [dx,dz]=steerTo(walk,gx,gz);
+      const [gx,gz]=walk.floor?walk.floor.routes[walk.aim].to:
+        visiting?[walk.partner-Math.sign(walk.partner),1.02]:spots[sides.indexOf(walk.aim)];
+      [dx,dz]=walk.floor?steerOnFloor(walk):steerTo(walk,gx,gz);
       if(Math.hypot(gx-walk.x,gz-walk.z)<.035){
         walk.aim=null;dx=dz=0;
         if(visiting)walk.chat.begin();
@@ -130,9 +142,12 @@ export function walkStep(walk,x,z,seconds){
     const length=Math.hypot(dx,dz);
     if(length){
       const step=walk.aim?Math.min(length,dt*walk.pace):dt*walk.pace*Math.min(1,length);
-      walk.x=clamp(walk.x+dx*step/length,2.78);
-      walk.z=clamp(walk.z+dz*step/length,1.66);
-      if(walk.partner!==null){
+      if(walk.floor)stepOnFloor(walk,dx*step/length,dz*step/length);
+      else{
+        walk.x=clamp(walk.x+dx*step/length,2.78);
+        walk.z=clamp(walk.z+dz*step/length,1.66);
+      }
+      if(!walk.floor&&walk.partner!==null){
         const gap=Math.hypot(walk.x-walk.partner,walk.z);
         if(gap<.76&&gap>0){
           walk.x=walk.partner+(walk.x-walk.partner)*.76/gap;
@@ -143,12 +158,12 @@ export function walkStep(walk,x,z,seconds){
     const moved=Math.hypot(walk.x-startX,walk.z-startZ);
     const motion=moved>1e-7?'walk':'still';
     const yaw=motion==='walk'?Math.atan2(walk.x-startX,walk.z-startZ):
-      walk.chat?.visit.conversing?Math.atan2(walk.partner-walk.x,-walk.z):0;
+      walk.chat?.visit.conversing?Math.atan2(walk.partner-walk.x,-walk.z):facingMark(walk,walk.side);
     walk.yaw=angle(walk.yaw+clamp(angle(yaw-walk.yaw),dt*12));
     if(walk.motion!==motion)walk.phase=0;
     walk.motion=motion;
     walk.phase=(walk.phase+(motion==='walk'?moved/walk.stride:dt/walk.rest))%1;
-    walk.side=sides.find((_,i)=>Math.hypot(walk.x-spots[i][0],walk.z-spots[i][1])<=radius)??null;
+    walk.side=sides.find((_,i)=>Math.hypot(walk.x-walk.marks[i][0],walk.z-walk.marks[i][1])<=radius)??null;
   }
   return walk;
 }

@@ -104,6 +104,9 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   assert.deepEqual(plan.shots,[{...shot('stage',72),size:'room'}]);
   plan.set='nightcourt';
   plan.dressing=[...stageLayout('grove'),prop('chair',152,-146,'red')];
+  plan.dressing[10]={...plan.dressing[10],x:-165,z:-160,role:'left'};
+  plan.dressing[12].role='right';
+  plan.dressing.push({...prop('crate',-118,-14),role:'block'});
   const opening=firstPlay(plan);
   const insert={...shot('detail',12),size:'full',lens:32,target:[1520,486,-1460,524,972,528]};
   plan.shots=cutToObject(plan.shots,0,insert,24,12).shots;
@@ -128,6 +131,8 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   assert.deepEqual(film.scenes[0].plan.dressing,plan.dressing);
   assert.deepEqual(unpackFilm(data,false).packets[0].scene.plan.shots[1].target,plan.shots[1].target);
   assert.equal(film.scenes[0].camera[24][0],1.52);
+  assert.deepEqual(film.scenes[0].floor.routes.left.to,[-2,-.8]);
+  assert.deepEqual(film.scenes[0].floor.routes.right.to,[2,-.7]);
   assert.deepEqual(film.scenes[0].camera[23],film.scenes[0].camera[36]);
   assert.equal(film.scenes[0].night.lanterns.length,2);
   assert.equal(set.match(/type="OmniLight3D"/gu)?.length,2);

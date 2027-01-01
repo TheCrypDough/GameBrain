@@ -17,16 +17,45 @@ export const distances={
 };
 export const prop=(kind,x=92,z=-55,paint='oak',yaw=0,scale=100,y=0)=>({kind,x,z,paint,yaw,scale,y});
 
+export const gameRoles={scenery:'Scenery only',block:'Walk around',left:'Left choice',right:'Right choice'};
+export const actionFor={
+  chair:'Check the chair',table:'Inspect the table',stool:'Check the stool',couch:'Search the sofa',
+  books:'Check the books',lamp:'Check the lamp',plant:'Inspect the plant',rug:'Inspect the rug',
+  clock:'Read the clock',wall:'Check the wall',door:'Try the door',arch:'Examine the arch',
+  window:'Look through the window',crate:'Inspect the crate',console:'Use the console',
+  gate:'Approach the gate',tree:'Examine the tree',stone:'Inspect the rock',post:'Check the lantern',bench:'Check the bench'
+};
+export const discovery={
+  chair:'The cushion is still warm.',table:'A name has been scratched into the edge.',
+  stool:'There is a fresh scuff on the floor.',couch:'A folded map slips out from between the cushions.',
+  books:'One book has no dust on its spine.',lamp:'A second shadow crosses the light.',
+  plant:'A small key sticks out of the soil.',rug:'The weave hides a seam in the floor.',
+  clock:'The minute hand moves backwards.',wall:'One section sounds hollow.',
+  door:'Two knocks answer from the far side.',arch:'Another set of footsteps echoes through the arch.',
+  window:'Someone on the other side steps out of sight.',crate:'A shipping label covers the original destination.',
+  console:'The last entry is dated tomorrow.',gate:'The lock clicks twice.',
+  tree:'A trail mark points back the way you came.',stone:'The ground beneath it was disturbed recently.',
+  post:'A second light answers in the distance.',bench:'A message is carved under the seat.'
+};
 export function readDressing(items){
   const invalid=()=>{throw new Error('Choose up to '+maxDressing+' stage objects and check their placement.');};
   if(!Array.isArray(items)||!items.length||items.length>maxDressing)invalid();
+  const occupied=new Set();
   return Array.from(items,item=>{
-    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==7||
+    const assigned=item&&Object.hasOwn(item,'role');
+    if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==(assigned?8:7)||
       typeof item.kind!=='string'||!Object.hasOwn(props,item.kind)||typeof item.paint!=='string'||!Object.hasOwn(paints,item.paint))invalid();
     for(const [key,[,min,max]] of Object.entries(distances)){
       if(!Number.isInteger(item[key])||item[key]<min||item[key]>max)invalid();
     }
-    return prop(item.kind,item.x,item.z,item.paint,item.yaw,item.scale,item.y);
+    const placed=prop(item.kind,item.x,item.z,item.paint,item.yaw,item.scale,item.y);
+    if(assigned){
+      const {role}=item;
+      if(!['block','left','right'].includes(role)||occupied.has(role))invalid();
+      if(role!=='block')occupied.add(role);
+      placed.role=role;
+    }
+    return placed;
   });
 }
 

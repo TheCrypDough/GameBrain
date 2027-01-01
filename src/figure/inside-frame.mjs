@@ -3,7 +3,7 @@ import {mouth} from '../cast/model.mjs';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
 import {discard} from './stage-set.mjs';
-import {spots,sides} from './inside-rules.mjs';
+import {sides} from './inside-rules.mjs';
 
 function puppet(root,figure){
   const group=new T.Group(),rig=buildActor(T,figure);
@@ -46,8 +46,8 @@ function puppet(root,figure){
   return {show,dispose(){mixer.stopAllAction();mixer.uncacheRoot(rig.base);}};
 }
 
-function beacon(root,i){
-  const [x,z]=spots[i],group=new T.Group();
+function beacon(root,i,[x,z]){
+  const group=new T.Group();
   group.position.set(x,.033,z);
   root.add(group);
   const paint=new T.MeshBasicMaterial({color:i?'#7bf6e8':'#ffc36b',side:T.DoubleSide});
@@ -83,7 +83,7 @@ export function playerLayer(state,plan,reduced){
   const rig=state.avatar?null:puppet(root,state.figure);
   const other=state.chat?.actor;
   const partner=other&&!other.avatar?puppet(root,other.figure):null;
-  const markers=spots.map((_,index)=>beacon(root,index));
+  const markers=state.marks.map((at,index)=>beacon(root,index,at));
   const tilt=new T.Vector3(),pivot=new T.Vector3();
   let focus=0,previous=0;
   return {

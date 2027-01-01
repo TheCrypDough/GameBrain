@@ -1,0 +1,144 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {stageHost,chrome} from './fixtures/stage-host.mjs';
+import {coverage,readStage} from '../src/figure/stage.mjs';
+import {prop,stageLayout,layouts} from '../src/figure/stage-dressing.mjs';
+import {footprint,withChoices} from '../src/figure/stage-floor.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {firstPlay,startWalk,walkStep,confirmMark,readPlay} from '../src/figure/inside-rules.mjs';
+
+const mark=(kind,x,z,role,yaw=0)=>({...prop(kind,x,z,'oak',yaw),role});
+const play=(items,pair=false)=>readStage({...coverage(pair),dressing:items},pair);
+
+test('a free walk stops and slides, assisted walks can turn corners from either side',()=>{
+  const plan=play([mark('crate',-115,0,'block'),mark('clock',-208,-163,'left',29),
+    mark('console',185,-151,'right',-22)]);
+  const settings=readPlay(firstPlay(plan),plan,false);
+  assert.equal(settings.left.label,'Read the clock');
+  assert.equal(settings.right.label,'Use the console');
+  const walk=startWalk(settings,[defaultFigure],plan),boxes=plan.dressing.map(footprint);
+  const step=(x=0,z=0)=>{
+    walkStep(walk,x,z,.06);
+    for(const box of boxes)assert.ok(box.distance(walk.x,walk.z)>.25);
+  };
+  for(let i=0;i<45;i++)step(-1);
+  assert.ok(walk.x>-.4&&walk.x<-.22);
+  for(let i=0;i<6;i++)step(-1,-1);
+  assert.ok(walk.z<-.25);
+  for(const side of ['left','right','left']){
+    walk.aim=side;
+    for(let i=0;walk.aim&&i<120;i++)step();
+    assert.equal(walk.aim,null);
+    assert.equal(walk.side,side);
+    const {to,face}=walk.floor.routes[side];
+    assert.ok(Math.hypot(walk.x-to[0],walk.z-to[1])<.035);
+    for(let i=0;i<12;i++)step();
+    assert.ok(Math.cos(walk.yaw-Math.atan2(face[0]-walk.x,face[1]-walk.z))>.99);
+  }
+  assert.equal(confirmMark(walk,settings),true);
+  assert.equal(walk.chosen,'left');
+});
+
+test('a blocked set, duplicate destination or arbitrary role cannot silently become a game',()=>{
+  assert.throws(()=>play([mark('crate',0,0,'block')]),/space around actor/u);
+  assert.throws(()=>play([mark('lamp',550,400,'right')]),/right choice/u);
+  assert.throws(()=>play([mark('lamp',110,40,'right'),mark('lamp',180,95,'right')]));
+  assert.throws(()=>play([mark('crate',-120,0,'prototype')]));
+  const wall=mark('wall',-86,0,'block',90);
+  wall.scale=215;
+  assert.throws(()=>play([wall]),/path/u);
+  const plain=play([prop('chair')]);
+  const route=startWalk(firstPlay(plain),[defaultFigure],plain);
+  assert.equal(route.floor,null);
+  assert.deepEqual(route.marks,[[-2.42,1.09],[2.42,1.09]]);
+});
+
+test('every arrangement can suggest a pair of reachable actions without mutating the original layout',()=>{
+  for(const key of Object.keys(layouts)){
+    const source=stageLayout(key);
+    for(const pair of [false,true]){
+      const next=withChoices(source,pair,165);
+      const plan=play(next,pair);
+      assert.ok(!source.some(item=>item.role));
+      assert.ok(firstPlay(plan).right.label!==firstPlay(plan).left.label);
+      assert.equal(next.filter(p=>p.role).length,2);
+    }
+  }
+  assert.equal(withChoices([prop('clock')],false,0),undefined);
+});
+
+test('a phone director can start two playable actions from scenery, watch or skip and reopen the game',
+  {skip:!chrome,timeout:75000},async t=>{
+  const {base,launch,cookie}=await stageHost(t);
+  const browser=await launch();
+  const page=await browser.newPage({viewport:{width:360,height:790},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(14000);
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  await page.goto(base+'/film-stage');
+  const root=page.locator('[data-film-stage]:not([inert])'),at=k=>root.locator('[data-fs-'+k+']');
+  const desk=at('dressing'),get=k=>desk.locator('[data-dress-'+k+']');
+  await at('tab=set').tap();await at('plan=set').selectOption('studio');
+  await desk.locator('summary').first().tap();
+  await get('layout').selectOption('hall');await get('place').tap();
+  await get('suggest').tap();
+  assert.match(await get('path').innerText(),/Left · Panelled door . Right · Open arch/u);
+  assert.equal(await get('role').inputValue(),'left');
+  await get('copy').tap();
+  assert.equal(await get('role').inputValue(),'scenery');
+  await at('undo').tap();
+  const byName=async word=>{
+    const choices=await get('choice').locator('option').allTextContents();
+    await get('choice').selectOption(String(choices.findIndex(line=>line.includes(word))));
+  };
+  await byName('Panelled door');
+  await get('role').selectOption('right');
+  assert.ok(await get('blocked').isVisible());
+  assert.equal(await get('role').inputValue(),'left');
+  await get('role').selectOption('scenery');
+  assert.match(await get('path').innerText(),/Left · Open floor/u);
+  await at('undo').tap();
+  assert.match(await get('path').innerText(),/Left · Panelled door/u);
+  const dialog=page.locator('dialog.fs-choice'),ip=k=>dialog.locator('[data-ip-'+k+']');
+  const mode=n=>page.locator('dialog.fs-choice[data-ip-mode="'+n+'"]').waitFor();
+  await at('play-floor').tap();await mode('ready');
+  await dialog.locator('summary').tap();
+  assert.equal(await dialog.locator('[name=left-label]').inputValue(),'Try the door');
+  assert.equal(await dialog.locator('[name=right-label]').inputValue(),'Examine the arch');
+  for(const side of ['left','right']){
+    await ip(side==='left'?'play':'skip').tap();await mode('move');
+    await ip(side).tap();
+    await page.waitForFunction(()=>!document.querySelector('dialog.fs-choice [data-ip-choose]').disabled);
+    await ip('choose').tap();await mode('done');
+    assert.match(await ip('outcome').innerText(),side==='left'?/knocks/u:/footsteps/u);
+    if(side==='left')await ip('restart').tap();
+  }
+  await dialog.locator('[data-save-choice]').tap();
+  const editor=page.locator('[data-ip-editor][data-ip-mode=ready]');
+  await editor.waitFor();
+  await page.reload();await editor.waitFor();
+  await editor.locator('[data-ip-skip]').tap();
+  await page.locator('[data-ip-editor][data-ip-mode=move] [data-ip-right]').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-ip-editor] [data-ip-choose]').disabled);
+  assert.deepEqual(errors,[]);
+});
+
+test('each performer can still reach the conversation and both marks on the set',()=>{
+  const plan=play(stageLayout('hall').map(item=>item.kind==='door'?{...item,role:'left'}:
+    item.kind==='arch'?{...item,role:'right'}:item),true);
+  for(const slot of ['a','b']){
+    const settings=readPlay({...firstPlay(plan),slot,talk:{name:'Q',greeting:'Go?',choice:'Yes.',fallback:'No.',return:'Back.',gate:'none'}},plan,true);
+    const walker=startWalk(settings,[defaultFigure,defaultFigure],plan);
+    for(const target of ['right','left','talk']){
+      walker.aim=target;
+      for(let i=0;walker.aim&&i<150;i++){
+        walkStep(walker,0,0,.07);
+        assert.ok(Math.hypot(walker.x-walker.partner,walker.z)>.76);
+      }
+      assert.equal(walker.aim,null);
+      if(target==='talk')assert.ok(walker.chat.visit.conversing);
+      else assert.equal(walker.side,target);
+    }
+  }
+});

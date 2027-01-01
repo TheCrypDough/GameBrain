@@ -178,7 +178,31 @@ func resolve() -> void:
     else:
         watch(int(scene.shots[int(path.first)].start), int(scene.shots[int(path.last)].end), "ending")
 
+# Follow the same baked ten-centimetre cells as the Studio preview.
+# Directions use a 3 x 3 keypad in row order with 4 as the destination.
+func floor_cell(p: Vector2) -> int:
+    var grid: Dictionary = scene.floor
+    return int(grid.cx) + floori(p.x * 10.0 + 0.5) + int(grid.width) * (int(grid.cz) + floori(p.y * 10.0 + 0.5))
+
+func floor_step(delta: Vector2) -> void:
+    var open: String = scene.floor.routes.left.flow
+    var to := (point + delta).clamp(Vector2(-2.74, -1.64), Vector2(2.74, 1.64))
+    var z_ok := open[floor_cell(Vector2(point.x, to.y))] != "-"
+    if open[floor_cell(Vector2(to.x, point.y))] != "-":
+        point.x = to.x
+    if z_ok and open[floor_cell(Vector2(point.x, to.y))] != "-":
+        point.y = to.y
+
+func face_goal(key: String) -> float:
+    if key in SIDES and scene.has("floor") and scene.floor.routes[key].has("face"):
+        var mark: Array = scene.floor.routes[key].face
+        return atan2(float(mark[0]) - point.x, float(mark[1]) - point.y)
+    return 0.0
+
 func goal(key: String) -> Vector2:
+    if scene.has("floor"):
+        var target: Array = scene.floor.routes[key].to
+        return Vector2(target[0], target[1])
     if key == "talk":
         return Vector2(partner - signf(partner), 1.02)
     var mark: Array = film.spots[SIDES.find(key)]
@@ -193,6 +217,14 @@ func steer() -> Vector2:
         aim = ""
         change += 1
         return Vector2.ZERO
+    if scene.has("floor"):
+        var grid: Dictionary = scene.floor
+        var cell := floor_cell(point)
+        var flow: String = grid.routes[aim].flow
+        var code := int(flow[cell])
+        var x := cell % int(grid.width) - int(grid.cx) + code % 3 - 1
+        var z := floori(float(cell) / grid.width) - int(grid.cz) + floori(float(code) / 3.0) - 1
+        return Vector2(x, z) * 0.1 - point
     if scene.cast.size() > 1 and point.y < 0.0 and absf(point.x - partner) < 0.83:
         var direction := signf(point.x - partner) if point.x != partner else -signf(partner)
         return Vector2(partner + direction * 0.92 - point.x, 0)
@@ -204,7 +236,7 @@ func walk(axis: Vector2, dt: float) -> void:
     guest_time += dt
     var clips: Dictionary = scene.cast[actor].clips
     if mode == "react":
-        turn = rotate_toward(turn, 0, dt * 8)
+        turn = rotate_toward(turn, face_goal(chosen), dt * 8)
         phase = minf(1, phase + dt / float(clips[motion].seconds))
         if phase >= 1:
             resolve()
@@ -217,17 +249,17 @@ func walk(axis: Vector2, dt: float) -> void:
         change += 1
     var before := point
     var speed := clampf(float(clips.walk.stride) / float(clips.walk.seconds), 1.12, 3.1)
-    if aim != "":
-        point += steer().limit_length(dt * speed)
+    var delta := steer().limit_length(dt * speed) if aim != "" else axis.limit_length(1.0) * dt * speed
+    if scene.has("floor"):
+        floor_step(delta)
     else:
-        point += axis.limit_length(1.0) * dt * speed
-    point = point.clamp(Vector2(-2.78, -1.66), Vector2(2.78, 1.66))
-    var gap := point - Vector2(partner, 0)
-    if scene.cast.size() > 1 and gap.length() < 0.76:
-        point = Vector2(partner, 0) + gap.normalized() * 0.76
+        point = (point + delta).clamp(Vector2(-2.78, -1.66), Vector2(2.78, 1.66))
+        var gap := point - Vector2(partner, 0)
+        if scene.cast.size() > 1 and gap.length() < 0.76:
+            point = Vector2(partner, 0) + gap.normalized() * 0.76
     var offset := point - before
     var moving := offset.length() > 0.0000001
-    var look := atan2(partner - point.x, -point.y) if mode == "talk" else 0.0
+    var look := atan2(partner - point.x, -point.y) if mode == "talk" else face_goal(side)
     turn = rotate_toward(turn, atan2(offset.x, offset.y) if moving else look, dt * 12)
     var action := "walk" if moving else "still"
     if action != motion:

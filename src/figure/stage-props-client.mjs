@@ -1,11 +1,39 @@
-import {props,prop,layouts,maxDressing,stageLayout,distances} from './stage-dressing.mjs';
+import {footprint,walkMap,withChoices} from './stage-floor.mjs';
+import {props,prop,layouts,maxDressing,stageLayout,distances,gameRoles} from './stage-dressing.mjs';
 import {setCues,stageDirection} from './set-direction.mjs';
 
 const limit=(key,value)=>Math.min(distances[key][2],Math.max(distances[key][1],Math.round(value)));
 const readout=(key,n)=>n+(key==='scale'?'%':key==='yaw'?'°':' cm');
 const origin=332;
 
-function plot(canvas,items,selected,gap,focus,marks){
+function plotFloor(g,items,floor){
+  g.save();
+  const unit=50;
+  g.beginPath();g.rect(origin-2.75*unit,origin-1.65*unit,5.5*unit,3.3*unit);
+  g.fillStyle='#acdfff10';g.fill();
+  g.strokeStyle='#8ec8f0';g.lineWidth=2;g.setLineDash([7,6]);g.stroke();g.setLineDash([]);
+  for(const item of items){
+    if(!item.role)continue;
+    const {x,z,a,hx,hz,round}=footprint(item);
+    g.save();g.translate(origin+x*unit,origin+z*unit);g.rotate(-a);
+    g.beginPath();
+    if(round)g.arc(0,0,hx*unit,0,Math.PI*2);
+    else g.rect(-hx*unit,-hz*unit,2*hx*unit,2*hz*unit);
+    g.fillStyle='#ed988446';g.fill();g.strokeStyle='#fa9982';g.lineWidth=3;g.stroke();g.restore();
+  }
+  for(const side of ['left','right']){
+    const {to:[x,z],face}=floor.routes[side];
+    g.strokeStyle=side==='left'?'#ffc36b':'#7bf6e8';g.lineWidth=4;
+    if(face){
+      g.beginPath();g.moveTo(origin+x*unit,origin+z*unit);
+      g.lineTo(origin+face[0]*unit,origin+face[1]*unit);g.stroke();
+    }
+    g.beginPath();g.arc(origin+x*unit,origin+z*unit,24,0,Math.PI*2);g.stroke();
+  }
+  g.restore();
+}
+
+function plot(canvas,items,selected,gap,focus,marks,floor){
   const g=canvas.getContext('2d');
   if(!g)return;
   g.fillStyle='#101615';g.fillRect(0,0,664,564);
@@ -32,6 +60,7 @@ function plot(canvas,items,selected,gap,focus,marks){
     g.lineTo(origin+x/2+Math.sin(r)*30,origin+z/2+Math.cos(r)*30);g.stroke();
     mark(x,z,i+1,color,i===selected?23:19);
   }
+  if(floor)plotFloor(g,items,floor);
   for(const {x,point} of marks){
     const px=origin+point[0]/20,pz=origin+point[2]/20;
     g.save();g.strokeStyle='#d3c6ff';g.lineWidth=4;g.setLineDash([8,6]);
@@ -99,6 +128,44 @@ export function dressingDesk(panel,change,finish){
   const status=find('status'),add=find('add'),copy=find('copy');
   const axes=Array.from(panel.querySelectorAll('[data-dress-value]'));
   let items=[],index=0,drag,gap=0,listKey,marks=[];
+  const suggest=find('suggest');
+  suggest.onclick=()=>{
+    const next=withChoices(items,!!gap,gap);
+    if(!next){
+      warning.hidden=false;
+      warning.textContent='Place a piece of scenery on each side near the playable floor, or choose a room arrangement.';
+      return;
+    }
+    replace(next,next.findIndex(o=>o.role==='left'));
+    panel.querySelector('[data-fs-play-floor]').focus({preventScroll:true});
+  };
+  const role=find('role'),warning=find('blocked'),path=find('path');
+  let floor;
+  function roleNote(item){
+    const role=item.role;
+    let text=!role?'Scenery lets players pass through. Use Walk around to block the floor, or send players to an object for a choice.':
+      role==='block'?'Players walk around this footprint. This also applies to lifted objects.':
+      'Players approach this '+props[item.kind].toLowerCase()+' for the '+role+' choice. Edit the action and result in Try a choice.';
+    if(floor)text+=' Blue outline shows the floor. Gold marks the left action and mint the right'+(gap?' for actor A.':'.');
+    const linked=items.filter(o=>o.role==='left'||o.role==='right');
+    suggest.hidden=!!linked.length;
+    if(linked.length){
+      const describe=side=>props[items.find(o=>o.role===side)?.kind]??'Open floor';
+      text='Left · '+describe('left')+' / Right · '+describe('right')+'. '+text;
+    }
+    if(path.textContent!==text)path.textContent=text;
+  }
+  role.onchange=()=>{
+    const use=role.value;
+    const next=items.map((item,i)=>{
+      if(i!==index)return use!=='block'&&item.role===use?{...item,role:'block'}:item;
+      const copy={...item};
+      if(use==='scenery')delete copy.role;
+      else copy.role=use;
+      return copy;
+    });
+    replace(next,index);
+  };
   const note=find('note'),apply=find('apply'),reading=find('reading');
   function preview(){
     const draft=stageDirection(setCues(note.value),items);
@@ -125,6 +192,9 @@ export function dressingDesk(panel,change,finish){
       items=plan.dressing??[];gap=pair?plan.gap:0;
       marks=[plan.a.glance,plan.b.glance].flatMap((cue,i)=>cue?[{x:i?gap/2:-gap/2,point:cue.point}]:[]);
       find('transform').hidden=!items.length;
+      floor=walkMap(items,pair,gap);
+      panel.querySelector('[data-fs-play-floor]').hidden=!floor;
+      warning.hidden=true;
     }
     preview();
     index=Math.max(0,Math.min(index,items.length-1));
@@ -133,7 +203,7 @@ export function dressingDesk(panel,change,finish){
     find('count').textContent=items.length?'· '+items.length:'';
     place.textContent=items.length?'Replace objects with arrangement':'Place arrangement';
     add.disabled=copy.disabled=full;
-    const names=items.map(({kind},i)=>(i+1)+' · '+props[kind]);
+    const names=items.map(({kind,role},i)=>(i+1)+' · '+props[kind]+(role?' · '+gameRoles[role]:''));
     if(listKey!==names.join('/')){
       listKey=names.join('/');
       select.replaceChildren(...names.map((name,i)=>new Option(name,i)));
@@ -142,13 +212,14 @@ export function dressingDesk(panel,change,finish){
     if(!items.length)return;
     const item=items[index];
     select.value=String(index);paint.value=item.paint;
+    role.value=item.role??'scenery';roleNote(item);
     for(const node of axes){
       const key=node.dataset.dressValue,label=readout(key,item[key]);
       node.value=String(item[key]);
       node.setAttribute('aria-valuetext',label);
       find('read="'+key+'"').textContent=label;
     }
-    if(panel.open)plot(map,items,index,gap,centre(),marks);
+    if(panel.open)plot(map,items,index,gap,centre(),marks,floor);
   }
   const centre=()=>zoom.getAttribute('aria-pressed')==='true'?drag?.focus??items[index]:null;
   zoom.onclick=()=>{
@@ -157,6 +228,16 @@ export function dressingDesk(panel,change,finish){
   };
   panel.ontoggle=()=>refresh();
   function replace(next,at,source){
+    warning.hidden=true;
+    try{
+      if(next.some(item=>item.role)){
+        walkMap(next,!!gap,gap);
+        if(gap)walkMap(next,true,gap,'b');
+      }
+    }catch(error){
+      refresh();warning.textContent=error.message;warning.hidden=false;
+      return;
+    }
     index=at;
     change(n=>{
       if(next.length)n.plan.dressing=next;
@@ -169,7 +250,7 @@ export function dressingDesk(panel,change,finish){
     const next=items.with(index,{...items[index],...changes});
     replace(next,index,source);
   }
-  select.onchange=()=>{index=Number(select.value);refresh();};
+  select.onchange=()=>{warning.hidden=true;index=Number(select.value);refresh();};
   place.onclick=()=>{
     const layout=find('layout').value,next=stageLayout(layout);
     const centre=next.findIndex(p=>!['wall','window','gate'].includes(p.kind));
@@ -185,7 +266,9 @@ export function dressingDesk(panel,change,finish){
   };
   copy.onclick=()=>{
     const item=items[index];
-    replace([...items,{...item,x:item.x>510?item.x-64:item.x+64}],items.length);
+    const copy={...item,x:item.x>510?item.x-64:item.x+64};
+    delete copy.role;
+    replace([...items,copy],items.length);
   };
   find('remove').onclick=()=>{
     replace(items.filter((_,i)=>i!==index),index);

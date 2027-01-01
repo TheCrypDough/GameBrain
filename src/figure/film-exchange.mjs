@@ -12,6 +12,7 @@ import {nightSet,stageLight} from './stage-set.mjs';
 import {stageTime,fps} from './stage.mjs';
 import {filmedAction} from './film-performance.mjs';
 import {stageCamera,frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
+import {walkMap} from './stage-floor.mjs';
 import {spots,radius} from './inside-rules.mjs';
 import {unpackFilm} from './film-media.mjs';
 import {worldGlb,outdoor} from './film-world.mjs';
@@ -121,7 +122,8 @@ async function blocking({scene,assets},save,model){
   const [sky,ground,ambient,key,power,rim,edge]=stageLight(plan,lighting);
   const night=nightSet(plan.set);
   const light={sky:color(sky),ground:color(ground),ambient,key:color(key),power,rim:color(rim),edge};
-  return {settings,...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,...(night&&{night}),step,camera:cameraFrames,cast,
+  const floor=settings&&walkMap(plan.dressing,pair,plan.gap,settings.slot);
+  return {settings,...(floor&&{floor}),...(scene.cues&&{cues:scene.cues}),files,width,height,frames,shots,plan,light,...(night&&{night}),step,camera:cameraFrames,cast,
     ...(propSet&&{prop:propSet.info}),...(exterior&&{weather:exterior.weather}),mouths:mouths??{},speaking:speaking??{}};
 }
 
