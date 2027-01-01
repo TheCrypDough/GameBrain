@@ -1312,6 +1312,7 @@
     ['One fix or a pattern?', 'Compare notes about this shot or asset. If the problem only appears once, you can leave it in the shot log.', '[data-shot-rule] section'],
     ['Decide what carries forward', 'State when the rule applies, what to do and why. Only your decision goes into future crew guidance. You can revise it later.', '[data-shot-rule] section:last-child']]);
   if (find('[data-shot-matches]')) add('Match shots', [
+    ...(find('#shoot')?[['Check shoot progress', 'A shot can have several tests but no footage on the board. Review a waiting keeper or rehearse a gap. Watch a placed performance to check the cut.', '#shoot']]:[]),
     ['Choose a sequence', 'Open two shots using the same registered item. Check whether each set is a plan or came from a placed take.', '.mc-boards a, #sources'],
     ['Look for a change', 'Follow one asset through the shots. A reverse angle without that asset does not break the comparison. Check the actual footage before deciding.', '.mc-strip, #sources'],
     ['Decide what to keep', 'Mark a change as intentional or flag a repair. Try the earlier reference in a private draft. Check the exact cue, file and timing before saving.', '[data-mc-form] summary, #sources']]);

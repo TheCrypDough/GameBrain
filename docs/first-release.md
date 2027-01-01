@@ -149,6 +149,12 @@ Only a decision you record enters [Project decisions](#project-decisions). New c
 
 In **Shot references → Directing rules**, search for any current accepted decision by title or direction. Read the exact words before adding them to **Action**, **Keep** or **Exclude**. Only those words enter a reviewed shot package. Earlier versions keep the wording you used. If you change the rule later, check the superseded direction before saving a new set. Unlink to keep your own wording, or remove the old text and add a replacement. Editing an inserted line also removes its link.
 
+### Shoot progress
+
+Open **Shoot progress** on a storyboard. Read down the shots in edit order. The time counts the trims of pinned clips, so a missing pin or a stand-in adds no time here. Open a clip, read a later decision or go directly to the take log for a gap. **Keeper waiting** opens the newest matching take by take number for an empty shot on the latest board. Its video must still be pinned, its latest decision must be Keeper and its original direction must still match. Check the take’s own references, even if you picked a different set for a comparison. Placing it is a separate decision.
+
+Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.
+
 ### Match shots
 
 In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaway with no coat, then the wet variant in a reverse angle. The strip follows the coat past the cutaway. Check changes in variants, register versions and direction. Select the reference sets if the studio cannot tell which one you used. A recorded take placement is useful while the same file and trim stay on the board. Otherwise the studio can suggest a single current set made for that shot on that version.
