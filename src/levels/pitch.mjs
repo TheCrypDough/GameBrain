@@ -66,13 +66,16 @@ export function levelStart(idea,media){
   if(!crew)throw new StudioError('Choose a level from this project’s idea.');
   return levelSetup(crew.key,idea.body);
 }
-export function levelSetup(genre,brief){
-  const kind=levelKind(genre);
-  if(!kind)throw new StudioError('Choose a supported type of level.');
+export function levelSuggestions(genre,brief){
+  if(!levelKind(genre))throw new StudioError('Choose a supported type of level.');
   const changes={},positive=positivePitch(brief);
   for(const [pattern,patch] of hints[genre]){
     if(pattern.test(positive))Object.assign(changes,patch);
   }
+  return changes;
+}
+export function levelSetup(genre,brief){
+  const changes=levelSuggestions(genre,brief),kind=levelKind(genre);
   const data=kind.readLevel({...kind.initial,...changes});
   return {data,genre,labels:Object.keys(changes).map(k=>kind.options[k][0]+' · '+changes[k])};
 }

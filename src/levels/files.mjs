@@ -3,8 +3,68 @@ import {directLevel} from './direction-client.mjs';
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
 // The map editors and the household share the same version and release path.
+// Exercise the same control as a manual edit, including its history,
+// play-state checks and dirty flag. Never submit a Canvas sentence.
+function tryAdvice(root,data){
+  const panel=root.querySelector('[data-lv-advice]');
+  if(!panel)return;
+  const status=panel.querySelector('[role=status]'),undo=new Map();
+  const [attribute,event]=data.genre==='quest'?['q-field','input']:data.genre==='life'?['life-key','input']:
+    data.genre==='voxel'?['vx-option','change']:['lv-setting','change'];
+  let changing=false;
+  const entries=[...panel.querySelectorAll('[data-lv-try]')].map(button=>{
+    const {lvTry:key,value,title}=button.dataset;
+    const field=root.querySelector('[data-'+attribute+'="'+key+'"]');
+    return {button,field,key,value,title};
+  });
+  function refresh(){
+    for(const {button,field,key,value,title} of entries){
+      const current=String(data[key]),last=undo.get(key);
+      const selected=current===value;
+      const revert=selected&&last?.button===button;
+      if(last&&current!==last.value)undo.delete(key);
+      button.disabled=!field||field.disabled||selected&&!revert;
+      const [name,unit]=title.split(' · ');
+      const target=revert?last.before:value;
+      const label=(revert?'Undo · ':selected?'In use · ':'Try · ')+name+' '+target+(unit?' '+unit:'');
+      if(button.textContent!==label)button.textContent=label;
+    }
+  }
+  for(const {button,field,key,value,title} of entries)button.onclick=()=>{
+    const current=String(data[key]),last=undo.get(key);
+    const revert=current===value&&last?.button===button;
+    const next=revert?last.before:value;
+    if(!field||field.disabled||current===next)return refresh();
+    field.value=next;
+    if(field.value!==next){
+      field.value=current;
+      status.textContent='Choose another value in the editor.';
+      return;
+    }
+    changing=true;
+    try{field.dispatchEvent(new Event(event,{bubbles:true}));}
+    finally{changing=false;}
+    if(String(data[key])!==next)return refresh();
+    if(revert)undo.delete(key);
+    else undo.set(key,{button,before:current,value});
+    refresh();
+    status.textContent=title.split(' · ')[0]+' · '+current+' → '+next+'. Play again to compare.';
+  };
+  // Reconcile the buttons after typing, import, or the editor's own Undo.
+  root.addEventListener(event,evt=>{
+    if(changing)return;
+    for(const {field,key} of entries)if(evt.target===field)undo.delete(key);
+    refresh();
+  });
+  root.addEventListener('click',refresh);
+  panel.addEventListener('toggle',refresh);
+  refresh();
+  return ()=>{undo.clear();refresh()};
+}
+
 export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,travelers,soundChange=sync}){
   const path=root.dataset.project+'/levels';
+  const importedAdvice=tryAdvice(root,data);
   const sounds=editSounds(root,soundChange,data,pause);
   const hints=editHints(root,soundChange);
   const color=colorControls(root,soundChange);
@@ -119,6 +179,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       if(quest)for(const key of Object.keys(data))if(!Object.hasOwn(next,key))delete data[key];
       Object.assign(data,next);
       imported();
+      importedAdvice?.();
     }catch{fail('Choose a valid GameBrain '+(quest?'quest':island?'island':life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
     finally{busy=false;root.inert=false;}
   };

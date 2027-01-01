@@ -55,6 +55,7 @@ export function suggestionTrial(root,{prepare,video,player,replay,notice}){
     const lines='?lines='+encodeURIComponent(JSON.stringify({trial:[current.id,index,current.stamp]}));
     find('[data-try-film]').href=root.dataset.project+'/story-lab/short'+lines;
     find('[data-try-choice]').href=root.dataset.project+'/story-lab/moment'+lines;
+    find('[data-try-level]').href=root.dataset.project+'/levels'+lines;
     notice(status,'');
     panel.hidden=false;
     if(video)hold();

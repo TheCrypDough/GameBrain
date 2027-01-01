@@ -359,6 +359,7 @@ function suggestionTrial(timed,playing) {
     <blockquote><small data-try-author></small><span data-try-line></span></blockquote>
     <div class="row" data-try-scene>
       <a ${open} data-try-film>Try as a short film ↗</a><a ${open} data-try-choice>Try as a playable scene ↗</a>
+      <a ${open} data-try-level>Try in Level Studio ↗</a>
     </div>
     ${timed?`<div class="row">
       <button type="button" class="quiet" data-hold>Hold this moment</button>

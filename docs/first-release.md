@@ -5653,6 +5653,10 @@ A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence b
 
 The next specialist is asked to propose one change, name the tradeoff, explain how to compare versions and say what to watch for. You decide whether to try it. An answer is a proposal until you have seen the result in a build or a cut.
 
+**Try in Level Studio** opens a new game draft using just the selected lines. Try a single suggestion from **Check advice → Try it here**, or choose two or three in **Combine replies**. The default level follows the first supported genre in the selection, with a platformer as the fallback. You can take the same lines to another of the six game editors.
+
+For example, try a higher jump. Play the first gap, go back to edit and undo that change. Compare the same jump. Each line offers settings independently, so conflicting suggestions can both be tried. These are matches to known phrases. Unmatched lines stay as playtest notes. Save a level to keep the current settings. The private lines, names and link to the discussion stay out of the game.
+
 [Selection, routing and privacy checks](../test/selected-replies.test.mjs)
 
 #### Rehearse selected lines
