@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {tryOption} from './option-rehearsal.mjs';
+import {tryOption,compareOptions} from './option-rehearsal.mjs';
 import {pinRepair} from './library-restore.mjs';
 import {performanceTools} from './bloodshot/release.mjs';
 import {assemblyPage} from './assembly/page.mjs';
@@ -9289,7 +9289,8 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
     <div class="experiment-options">${cards.join('')}</div></div>`;
   const guidance = revisiting
     ? '<p class="muted">The team worked from text. Try the check yourself before deciding what caused the result.</p>' : '';
-  return `<div class="${inline ? 'lc-proposals' : 'review'}">${guidance}${cards.join('')}</div>`;
+  const compare = canRehearse ? compareOptions(missionsPath.slice(0, -'/missions'.length),sourceMission,taskId,proposal.options,e) : '';
+  return `<div class="${inline ? 'lc-proposals' : 'review'}">${guidance}${compare}${cards.join('')}</div>`;
 }
 
 function councilRatings(ratings) {

@@ -1,3 +1,4 @@
+import {gameSetup} from './option-setups.mjs';
 import {workflows} from './workspace/workflows.mjs';
 import {findSpecialist} from './specialist-roster.mjs';
 import {canvasBrief,rehearsalSource} from './canvas-brief.mjs';
@@ -41,6 +42,15 @@ function rehearsalCrews(genre){
 // a fixed type of starter and builds the same controls the editor will open.
 export async function canvasRehearsal({store,p,query,response,reply,check}){
   const id=query.get('brief'),type=query.get('type'),choice=query.get('genre');
+  if(type==='player'&&query.has('lines')&&query.has('playTest')&&choice&&query.size===4){
+    const keys=query.get('lines');
+    const source=store.missions.canvasLines(p,keys);
+    const {data}=gameSetup(source,choice,query.get('playTest'));
+    return previewLevel(data,levelKind(choice),response,()=>{
+      check();
+      store.missions.canvasLines(p,keys);
+    });
+  }
   if(!id||!['game','player','film'].includes(type)||query.size!==2+Number(choice!==null)||
     (choice!==null&&(type==='film'||!Object.hasOwn(games,choice)))||type==='player'&&!choice)
     throw new StudioError('Choose a rehearsal from your brief.');
@@ -55,12 +65,18 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
   const genre=choice??(Object.hasOwn(games,suggested)?suggested:'scroll');
   const {data,labels}=levelSetup(genre,text),kind=levelKind(genre);
   if(type==='game')return reply(response,{genre,games,labels,range,teams:rehearsalCrews(genre),tryIt:kind.tryIt,matched:suggested===genre});
+  return previewLevel(data,kind,response,()=>{
+    check();
+    if(canvasBrief(store,p,id)!==text)throw new StudioError('Reopen the current brief.',409);
+  });
+}
+
+async function previewLevel(data,kind,response,verify){
   // Use the packaged player's exact script and style hashes. Only this
   // read-only starter may be framed here. No project media or network.
   const {html,policy}=await standalonePage(kind.player,escape=>
     levelContent({view:{data,rehearsal:true},portable:true},escape));
-  check();
-  if(canvasBrief(store,p,id)!==text)throw new StudioError('Reopen the current brief.',409);
+  verify();
   response.setHeader('Content-Type','text/html; charset=utf-8');
   response.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'self'; sandbox allow-scripts allow-pointer-lock");
   response.setHeader('Permissions-Policy','microphone=(), camera=(), display-capture=()');

@@ -1,3 +1,4 @@
+import {openingSetup} from '../option-setups.mjs';
 import {levelReturn} from '../levels/film-return.mjs';
 import {roles as questRoles} from '../quest/costume.mjs';
 import {questMark} from '../quest/film.mjs';
@@ -178,11 +179,10 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }else if(!take&&!id&&query.size===1&&query.has('decision')){
       story=stageStory(store.storyLab,p,query.get('decision'));
       plan=blockingFor(story);
-    }else if(!id&&!take&&query.size===1&&query.has('lines')){
+    }else if(!id&&!take&&query.has('lines')&&query.size===1+Number(query.has('opening'))){
       advice=store.missions.canvasLines(p,query.get('lines'));
-      if(advice.option){
-        const pitch=[advice.option.title,...advice.lines].join('\n');
-        advice.take={type:'film',frame:0,...stageSetup(pitch)};
+      if(advice.option||query.has('opening')){
+        advice.take={type:'film',frame:0,...openingSetup(advice,query.get('opening')??'cues')};
       }
       if(advice.take?.type==='film'){
         const {plan:initial,a,b,frame}=advice.take;

@@ -5520,6 +5520,12 @@ After a planning review on a posted brief, open either proposal from Canvas, the
 
 For a short film or playable scene, highlight the words to place in a shot or scene. You decide what to copy and whether to save or send it. Reopening a proposal starts fresh. **Team review** goes back to the original decision. Opening a tab never starts the proposed mission or marks an idea as approved.
 
+### Compare in motion
+
+Choose **Compare in motion** at the top of the team’s proposals. Start with the audience goal and constraint. **Play both** uses one 24 fps clock. If a take ends first, its last frame stays on screen. Step across a cut or use the slider to compare the same moment. If the starting picture is the same, try a held wide shot on one side and a push on the other. An opening test only changes shot one.
+
+In **Game**, choose a level for each option. Match the genres to see the settings that differ. Try the same stealth route with half a second or a second and a half to escape a guard’s gaze. **Play 1** and **Play 2** start separate runs. Switch back to Film to find your camera choices. Open either editor to keep working with the controls you tried. Both tools use stand-ins or starter layouts, so check the actual staging, story and assets before deciding.
+
 ### Check a review’s models
 
 A Canvas planning review shows the configured service and model by role. With an explicit model assignment, the quick buttons open a team preview first. Check the subscription count and project context before continuing. Open **Manage models** to change assignments, then **Refresh choices** to keep your draft. Reading the list uses saved settings. It does not sign in, check live usage or send a prompt. The client checks the actual account and model again before accepting text.

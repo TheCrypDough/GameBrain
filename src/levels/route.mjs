@@ -79,7 +79,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const movement=query.size===3&&move!==null&&rest!==null&&drawing!==null;
   const trial=!!id&&!action&&!before&&request.method==='GET'&&query.size===1&&(query.has('trySetting')||query.has('recast'));
   const fromCanvas=!id&&!action&&!before&&request.method==='GET'&&query.has('lines')&&
-    (query.size===1||query.size===2&&genre!==null);
+    query.size===1+Number(genre!==null)+Number(query.has('playTest'));
   const rehearsal=!id&&!action&&!before&&request.method==='GET'&&query.size===2&&
     query.has('rehearsal')&&query.has('genre');
   if(query.size&&!trial&&!fromCanvas&&!rehearsal&&(request.method!=='GET'||id||before||
@@ -105,7 +105,7 @@ export async function serveLevel([,p,id,action,before],tools){
     await levelArt(store,p,saved,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
-    const canvas=fromCanvas?playSuggestions(store.missions,p,query.get('lines'),genre):null;
+    const canvas=fromCanvas?playSuggestions(store.missions,p,query.get('lines'),genre,query.get('playTest')):null;
     const start=canvas?.starter??(rehearsal?levelSetup(genre,canvasBrief(store,p,query.get('rehearsal'))):planned?fromPiece(store,p,query.get('piece'),'levels',genre):
       pitch?levelStart(store.studioIdea(p),project.media):null);
     const view=book.view(p,id,workflow,decision===null?(canvas?.genre??start?.genre??genre??'scroll'):'quest');
