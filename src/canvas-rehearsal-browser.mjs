@@ -65,6 +65,48 @@ export function openingDraft(root,form,report){
   };
 }
 
+// A retry starts at the choice. Keep it separate from watching the film
+// or taking control early. Only a completed outcome earns a check.
+function choiceRecord(section,settings){
+  const entries=['Watched','Took control early','Retried at the choice'];
+  const routes=['after watching','after skipping','on a retry'];
+  const sides=['left','right'],done=new Set();
+  const table=section.querySelector('table');
+  const hint=section.querySelector('[data-path-hint]');
+  const stamp=(side,entry)=>side+'-'+entry;
+  const has=(side,index)=>done.has(stamp(side,entries[index]));
+  function render(){
+    sides.forEach((side,i)=>{
+      const row=table.tBodies[0].rows[i];
+      row.cells[0].textContent=settings[side].label;
+      for(let j=0;j<entries.length;j++){
+        const cell=row.cells[j+1],hit=has(side,j);
+        cell.textContent=hit?'Yes':'–';
+        cell.dataset.tried=String(hit);
+        cell.setAttribute('aria-label',hit?'Completed':'Not tried');
+      }
+    });
+    const both=sides.every(side=>has(side,0)&&has(side,1));
+    hint.textContent=both?'All four runs complete. Is the decision clear even without the opening?':
+      done.size?'Restart and try the same action with Play and Take control. A retry starts at the decision.':
+        'Watch with Play or skip with Take control. Finish an action to mark it here.';
+  }
+  render();
+  return {
+    mark({entry,finished,chosen}){
+      if(!finished||!sides.includes(chosen)||!entries.includes(entry))return;
+      done.add(stamp(chosen,entry));
+      render();
+    },
+    summary(){
+      return sides.map(side=>{
+        const checked=routes.filter((_,i)=>has(side,i));
+        return settings[side].label+' → '+settings[side].reply+(checked.length?' Completed '+checked.join(', ')+'.':' Still untried.');
+      }).join('\n');
+    }
+  };
+}
+
 // A rehearsal stays next to chat. Load the 3D renderer only on request
 // and tear it down if the creator switches briefs during an import.
 export function firstRehearsal(root,base,prepare){
@@ -75,6 +117,7 @@ export function firstRehearsal(root,base,prepare){
   const el=selector=>desk.querySelector(selector);
   const back=el('[data-brief-back]'),editor=el('[data-open-editor]'),status=el('[role=status]');
   const ask=el('[data-consult]');
+  const toggle=el('[data-toggle-choice]'),stage=el('[data-choice-stage]'),table=el('[data-choice-checks]');
   const view=el('[data-first-view]'),genre=el('[data-pick-level]'),tip=el('.lc-first-tip');
   const controls=el('[data-first-play]'),play=controls.querySelector('button');
   const seek=controls.querySelector('input'),time=controls.querySelector('output');
@@ -114,7 +157,9 @@ export function firstRehearsal(root,base,prepare){
     pause();
     picture?.close();
     picture=null;
-    seek.oninput=play.onclick=null;
+    play.disabled=seek.disabled=toggle.disabled=false;
+    toggle.hidden=true;
+    toggle.onclick=seek.oninput=play.onclick=null;
     view.replaceChildren();
     controls.hidden=editor.hidden=ask.hidden=true;
     ask.onclick=null;
@@ -131,7 +176,7 @@ export function firstRehearsal(root,base,prepare){
     if(focus)(prompt.querySelector('[data-rehearse="'+projected?.type+'"]')||prompt).focus();
     projected=null;
   }
-  function offer(info,title,describe){
+  function offer(info,title,describe,choice){
     const draft=prepare?.();
     if(!draft)return;
     const rehearsal=projected,active=session;
@@ -139,13 +184,16 @@ export function firstRehearsal(root,base,prepare){
     ask.textContent=title;
     ask.hidden=false;
     const caption=tip.textContent;
-    ask.onclick=()=>{
+    ask.onclick=function request(){
       pause();
+      choice?.pause();
       const settings=describe();
-      const valid=()=>active===session&&source()===rehearsal.id&&settings===describe();
-      const sourceText=settings+'\nYou have settings only, with no footage or play log. Explain why and how I can compare the change.';
-      const key=rehearsal.token+'/'+kind+'/'+(kind==='film'?Number(seek.value)-1:info.genre);
-      const shown=draft({key,source:sourceText,teams:info.teams,title,valid});
+      const valid=()=>active===session&&ask.onclick===request&&source()===rehearsal.id&&settings===describe();
+      const sourceText=settings+(choice?
+        '\nYou have the settings and completion checks only. Name a clue to test after Skip and one change to compare.':
+        '\nYou have settings only, with no footage or play log. Explain why and how I can compare the change.');
+      const key=rehearsal.token+'/'+kind+'/'+(choice?.at??(kind==='film'?Number(seek.value)-1:info.genre));
+      const shown=draft({key,source:sourceText,teams:info.teams,title,valid,notes:choice?.notes});
       tip.textContent=shown===false?'Finish the current chat draft or check team permissions first. Your test is still here.':caption;
     };
   }
@@ -194,11 +242,99 @@ export function firstRehearsal(root,base,prepare){
       time.textContent='Shot '+shot+' · '+(frame+1)+' / '+frames;
       seek.setAttribute('aria-valuetext','Shot '+shot+', frame '+(frame+1)+' of '+frames);
     }
+    let viewer,returnCanvas,record,lost=false;
+    const choiceNotes={};
+    const shotLabel=status.textContent,shotTip=tip.textContent;
+    function cameraReview(){
+      offer(info,'Ask about this frame',()=>{
+        const {index,start}=shots.find(s=>frame<s.end),shot=info.plan.shots[index];
+        return [
+          'Camera rehearsal. Frame '+(frame+1)+' of '+frames+' at '+fps+' fps. Shot '+(index+1)+' starts on frame '+(start+1)+'.',
+          'Zero-based offsets · scene '+frame+', shot '+(frame-start)+'.',
+          info.labels.join(' · '),
+          [views[shot.view],sizes[shot.size],moves[shot.move],heights[shot.height],lensCue(shot)+(shot.endLens?' ('+opticsAt(shot,frame-start).mm.toFixed(1)+' mm here)':''),focusModes[shot.focus]].join(' · ')
+        ].join('\n');
+      });
+    }
+    function leave(){
+      viewer?.close();
+      viewer=null;
+      returnCanvas?.();
+      returnCanvas=null;
+      stage.replaceChildren();
+      stage.hidden=table.hidden=true;
+      view.hidden=false;
+      delete stage.dataset.ipMode;
+    }
+    function restore(){
+      leave();
+      status.textContent=shotLabel;
+      tip.textContent=shotTip;
+      controls.hidden=false;
+      toggle.textContent='Try a choice';
+      cameraReview();
+      try{draw(frame)}catch{failed()}
+    }
     function failed(){
       pause();
-      controls.hidden=ask.hidden=true;
+      lost=true;
+      leave();
+      controls.hidden=ask.hidden=toggle.hidden=true;
       status.textContent='This device could not draw the camera test. Open Film stage on a WebGL 2 device.';
     }
+    current.signal.addEventListener('abort',leave,{once:true});
+    toggle.onclick=async()=>{
+      if(viewer){
+        restore();
+        toggle.focus({preventScroll:true});
+        return;
+      }
+      pause();
+      toggle.disabled=true;
+      play.disabled=seek.disabled=true;
+      try{
+        const [{playPicture,lendCanvas},{firstPlay}]=await Promise.all([
+          import('./figure/inside-player.mjs'),import('./figure/inside-rules.mjs')]);
+        if(current!==session||lost)return;
+        const settings=firstPlay(info.plan);
+        const handoff='Take control after frame '+(settings.at+1)+' of '+frames+' at '+fps+' fps.';
+        record??=choiceRecord(table,settings);
+        stage.replaceChildren(el('template[data-choice-player]').content.cloneNode(true));
+        returnCanvas=lendCanvas(stage,canvas);
+        view.hidden=controls.hidden=true;
+        stage.hidden=table.hidden=false;
+        // Both modes use one WebGL context. Only the outer rehearsal owns it.
+        const renderer=Object.assign((...args)=>picture(...args),{close(){}});
+        viewer=playPicture(stage,{...info,settings},renderer,null,{
+          decided:side=>{
+            if(side&&viewer)record.mark(viewer.observation());
+            if(stage.dataset.ipMode==='move'&&stage.contains(document.activeElement)){
+              const turn=stage.querySelector('[data-ip-turn]');
+              if(turn.getBoundingClientRect().bottom>innerHeight)turn.scrollIntoView({block:'end',inline:'nearest'});
+            }
+          }
+        });
+        toggle.textContent='Back to shot';
+        status.textContent=handoff;
+        tip.textContent='Results stay in this rehearsal. Edit the timing, actions and endings in Film stage.';
+        const teams=info.teams.slice().sort((a,b)=>Number(b.key==='takeover')-Number(a.key==='takeover'));
+        offer({teams},'Ask about this choice',()=>[
+          'Playable rehearsal. '+handoff,info.labels.join(' · '),record.summary()
+        ].join('\n'),{at:settings.at,pause:viewer.pause,notes:choiceNotes});
+        if(document.activeElement===document.body||document.activeElement===toggle){
+          const next=stage.querySelector('[data-ip-play]');
+          next.focus({preventScroll:true});
+          stage.scrollIntoView({block:'nearest',inline:'nearest'});
+        }
+      }catch{
+        if(current!==session||lost)return;
+        restore();
+        if(!lost)status.textContent='Could not open the choice. Try again or use Edit shot.';
+      }finally{
+        if(current===session)toggle.disabled=play.disabled=seek.disabled=false;
+      }
+    };
+    toggle.hidden=false;
     canvas.addEventListener('webglcontextlost',failed,{signal:current.signal});
     seek.max=String(frames);
     seek.oninput=()=>{pause();try{draw(Number(seek.value)-1)}catch{failed()}};
@@ -218,15 +354,7 @@ export function firstRehearsal(root,base,prepare){
     };
     controls.hidden=false;
     draw(0);
-    offer(info,'Ask about this frame',()=>{
-      const {index,start}=shots.find(s=>frame<s.end),shot=info.plan.shots[index];
-      return [
-        'Camera rehearsal. Frame '+(frame+1)+' of '+frames+' at '+fps+' fps. Shot '+(index+1)+' starts on frame '+(start+1)+'.',
-        'Zero-based offsets · scene '+frame+', shot '+(frame-start)+'.',
-        info.labels.join(' · '),
-        [views[shot.view],sizes[shot.size],moves[shot.move],heights[shot.height],lensCue(shot)+(shot.endLens?' ('+opticsAt(shot,frame-start).mm.toFixed(1)+' mm here)':''),focusModes[shot.focus]].join(' · ')
-      ].join('\n');
-    });
+    cameraReview();
   }
   async function open(type,choice,token){
     release();

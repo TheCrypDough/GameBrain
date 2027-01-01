@@ -1199,7 +1199,9 @@ On a project with no brief or revision, open **Live Canvas**. **Write my idea** 
 
 **Post & play** saves the brief in this project and opens a local level. **Post & stage** opens a local shot. **Post to chat** saves the brief by itself. Selecting recipients switches to the normal team controls. An example cannot overwrite a draft or address an agent.
 
-Try “A playable animated film. Two couriers wait in an entry hall after dark. Inspect the clock or answer the door.” Open **Edit shot**, then **Try a choice**. Walk to each prop, confirm and compare the results. The crew can help refine the timing. Change any suggested action or reaction before saving. The first set uses stand-ins and known objects. When there is no clear route, choose the destinations yourself in Film stage.
+Try “A playable animated film. Two couriers wait in an entry hall after dark. Inspect the clock or answer the door.” On Canvas choose **Try a choice**. Use **Play** to watch the opening, or **Take control** to skip it. Walk to a prop, confirm and compare the results. **Try other path** counts as a retry. To check that the same clue survives a skip, use **Restart** and make the same choice the other way.
+
+**Endings tried here** lasts for this rehearsal. **Back to shot** restores the camera frame and keeps the checks. Returning to the brief or changing the selected passage clears the run. **Ask about this choice** prepares a question with the suggested actions, completion checks and handoff frame. You can change the wording and choose who receives it. When ready to edit the scene, open **Edit shot**, then **Try a choice**. Change any suggested action or reaction before saving. The first set uses stand-ins and known objects. When there is no clear route, choose the destinations yourself in Film stage.
 
 If you start from the Studio idea box instead, choose **Playable scene** to stage the handoff or **Playable film** to branch existing clips. Each offers its own crew for review.
 
