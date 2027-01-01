@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { createReadStream, renameSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { staticText, staticScript } from './studio-static.mjs';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -942,6 +943,48 @@ async function artReplacementForm(request) {
 // documents keep their own policies. Never enable arbitrary same-origin JS.
 const guide = await readFile(new URL('./studio-guide.js', import.meta.url));
 const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url));
+// Preserve the existing precedence when bundling the browser modules.
+const sharedText = new Map();
+for (const [path, source] of [
+  ['/gamebrain.css',stylesheet],
+  ['/live-canvas.css',canvasStyle],
+  ['/live-canvas.js',canvasScript],
+  ['/workbench.js',findingScript],
+  ['/copy-review.js',copyReviewScript],
+  ['/source-picker.js',sourcePickerScript],
+  ['/preview-progress.js',previewProgressScript],
+  ['/cue-comparison.js',cueComparisonScript],
+  ['/cinematic-editor.js',cinematicEditorScript],
+  ['/project-team.js',projectTeamScript],
+  ['/idea-progress.js',ideaProgressScript],
+  ['/comparison-practice.js',comparisonPracticeScript],
+  ['/comparison-guide.js',comparisonGuideScript],
+  ...stageScripts,
+  ['/film-moment.js',filmMomentScript],
+  ['/film-outcome.js',outcomeReplayScript],
+  ['/film-progress.js',filmProgressScript],
+  ['/camera-crew.js',cameraCrewScript],
+  ['/gameplay.js',gameplayScript],
+  ['/transcript.js',transcriptScript],
+  ['/release-activity.js',releaseActivityScript],
+  ['/release-experience.js',releaseExperienceScript],
+  ['/browser-asset-form.js',browserAssetScript],
+  ...studioModules,
+  ['/promo-preview.js',promoScript],
+  ['/edit-playback.js',editPlayback],
+  ['/film-practice.js',filmPracticeScript],
+  ['/playable-film-form.js',playableFilmForm],
+  ['/playable-film-player.js',playableFilmPlayer],
+]) {
+  if (!sharedText.has(path)) sharedText.set(path, staticText(source, path.endsWith('.css')));
+}
+const vendors = new Map(['three.module.js','three.core.js','fflate.module.js','GLTFExporter.js']
+  .map(name=>['/cast/'+name,staticScript(()=>castModule('/cast/'+name))]));
+const sendMediaBunny = staticScript(()=>readFile(new URL('../../bundles/mediabunny.min.mjs', import.meta.resolve('mediabunny'))));
+const sendGuide = staticText(guide);
+const sendGuideStyle = staticText(guideStyle, true);
+// Keep the sign-in requirement and no-store policy on the private finder.
+const sendJump = staticText(jumpScript, false, {store:false});
 const guideHash = 'sha256-' + digest(guide).toString('base64');
 const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
 const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
@@ -1838,10 +1881,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="5" fill="#171513" stroke="#f3c167" stroke-width="2"/><path d="M23 10a9 9 0 1 0 0 12v-6h-7" fill="none" stroke="#f3c167" stroke-width="3"/></svg>');
       }
       if (method === 'GET' && (path === '/studio-guide.js' || path === '/studio-guide.css')) {
-        const script = path.endsWith('.js');
-        response.setHeader('Content-Type', (script ? 'text/javascript' : 'text/css') + '; charset=utf-8');
         response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-        return response.end(script ? guide : guideStyle);
+        return await (path.endsWith('.js') ? sendGuide : sendGuideStyle)(request, response);
       }
       if (method==='GET'&&path==='/ground-markers'){
         response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
@@ -1889,7 +1930,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return page(response, storyRehearsal.html);
       }
       if (method === 'GET' && (path.startsWith('/cast/')||path.startsWith('/rooms/vendor/')||path.startsWith('/scout/vendor/')||path.startsWith('/street/vendor/')||path.startsWith('/harbor/vendor/')||path.startsWith('/story-lab/vendor/'))) {
-        const script = castModule(path.replace(/^\/(?:harbor|story-lab|street|scout|rooms)\/vendor\//u,'/cast/vendor/'));
+        const modulePath = path.replace(/^\/(?:harbor|story-lab|street|scout|rooms)\/vendor\//u,'/cast/vendor/');
+        const vendor = vendors.get(modulePath.replace(/^\/cast\/vendor\/(three\.(?:module|core)\.js)$/u,'/cast/$1'));
+        if (vendor) {
+          response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+          return await vendor(request,response);
+        }
+        const script = castModule(modulePath);
         if (script) {
           response.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -1901,127 +1948,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Cross-Origin-Resource-Policy','same-origin');
         return response.end(await readFont(path));
       }
-      if (method === 'GET' && path === '/gamebrain.css') {
-        response.setHeader('Content-Type', 'text/css; charset=utf-8');
-        return response.end(stylesheet);
-      }
-      if (method === 'GET' && path === '/live-canvas.css') {
-        response.setHeader('Content-Type', 'text/css; charset=utf-8');
-        return response.end(canvasStyle);
-      }
-      if (method === 'GET' && path === '/live-canvas.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(canvasScript);
-      }
-      if (method === 'GET' && path === '/workbench.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(findingScript);
-      }
-      if (method === 'GET' && path === '/copy-review.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(copyReviewScript);
-      }
-      if (method === 'GET' && path === '/source-picker.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(sourcePickerScript);
-      }
-      if (method === 'GET' && path === '/preview-progress.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(previewProgressScript);
-      }
-      if (method === 'GET' && path === '/cue-comparison.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(cueComparisonScript);
-      }
-      if (method === 'GET' && path === '/cinematic-editor.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(cinematicEditorScript);
-      }
-      if (method === 'GET' && path === '/project-team.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(projectTeamScript);
-      }
-      if (method === 'GET' && path === '/idea-progress.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(ideaProgressScript);
-      }
-      if (method === 'GET' && path === '/comparison-practice.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(comparisonPracticeScript);
-      }
-      if (method === 'GET' && path === '/comparison-guide.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(comparisonGuideScript);
-      }
-      if (method === 'GET' && path === '/look/mediabunny.min.mjs') {
-        const bundle=new URL('../../bundles/mediabunny.min.mjs',import.meta.resolve('mediabunny'));
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(await readFile(bundle));
-      }
-      if (method === 'GET' && stageScripts.has(path)) {
-        response.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
-        return response.end(stageScripts.get(path));
-      }
-      if (method === 'GET' && path === '/film-moment.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(filmMomentScript);
-      }
-      if (method === 'GET' && path === '/film-outcome.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(outcomeReplayScript);
-      }
-      if (method === 'GET' && path === '/film-progress.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(filmProgressScript);
-      }
-      if (method === 'GET' && path === '/camera-crew.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(cameraCrewScript);
-      }
-      if (method === 'GET' && path === '/gameplay.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(gameplayScript);
-      }
-      if (method === 'GET' && path === '/transcript.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(transcriptScript);
-      }
-      if (method === 'GET' && path === '/release-activity.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(releaseActivityScript);
-      }
-      if (method === 'GET' && path === '/release-experience.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(releaseExperienceScript);
-      }
-      if (method === 'GET' && path === '/browser-asset-form.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(browserAssetScript);
-      }
-      if (method === 'GET' && studioModules.has(path)) {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(studioModules.get(path));
-      }
-      if (method === 'GET' && path === '/promo-preview.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(promoScript);
-      }
-      if (method === 'GET' && path === '/edit-playback.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(editPlayback);
-      }
-      if (method === 'GET' && path === '/film-practice.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(filmPracticeScript);
-      }
-      if (method === 'GET' && path === '/playable-film-form.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(playableFilmForm);
-      }
-      if (method === 'GET' && path === '/playable-film-player.js') {
-        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(playableFilmPlayer);
-      }
+      if (method === 'GET' && path === '/look/mediabunny.min.mjs') return await sendMediaBunny(request, response);
+      if (method === 'GET' && sharedText.has(path)) return await sharedText.get(path)(request, response);
       if (method === 'GET' && path === '/leaderboard') {
         return page(response, creatorLeaderboardPage(store.creatorLeaderboard()));
       }
@@ -2346,9 +2274,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         back = '/studio';
         if(method==='GET'&&path==='/studio/jump.js'){
-          response.setHeader('Content-Type','text/javascript; charset=utf-8');
           response.setHeader('Cross-Origin-Resource-Policy','same-origin');
-          return response.end(jumpScript);
+          return await sendJump(request, response);
         }
         const openProject=method==='GET'&&path.match(openProjectRoute);
         if(openProject)scopeJump(response,()=>store.project(openProject[1]),libraryFiles,!!bloodshotPreview&&!!playableClip);
