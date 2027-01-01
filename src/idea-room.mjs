@@ -432,7 +432,7 @@ export function ideaRoom(project, idea, options) {
     </nav>`;
   // Make the way back to an existing production the first action on a phone.
   const resume = chosen || options.saved;
-  const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e):'';
+  const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e,options.draftId):'';
   const pictureFirst=preview&&!together?.saved&&together?.outputs.some(r=>['animation','feature','stopmotion'].includes(r.kind));
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">

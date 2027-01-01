@@ -54,6 +54,8 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
   input.oninput=()=>{drafts.set(choice,input.value);check();};
   get('[data-leave-plan]').onclick=()=>dialog.close();
   root.classList.add('lc-can-start');
+  const linked=/^#draft\/([a-f0-9-]{36})\/([a-z0-9-]+)$/u.exec(location.hash);
+  let requested=linked&&linked[1]===current()?.dataset.pitchDraft?linked[2]:null;
   root.addEventListener('click',async event=>{
     const button=event.target.closest('[data-pitch-draft]');
     if(!button||loading||button!==current()||!available())return;
@@ -72,6 +74,10 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
         return notice('The brief changed. Choose a crew for the latest one.');
       if(root.querySelector('dialog[open]'))return;
       if(brief!==id||source!==original){drafts.clear();choice=null;}
+      if(requested){
+        choice=requested;requested=null;
+        if(!teams.some(team=>team.key===choice))return notice('That team changed. Review the current crew suggestions.');
+      }
       brief=id;source=original;
       if(!teams.length)teams.push({key:'solo',label:'Planning',title:'Start with the Project Lead',lead:'Project Lead',members:[],leadId:'project-lead'});
       choices.hidden=teams.length<2;
@@ -91,4 +97,9 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
       button.removeAttribute('aria-busy');
     }
   });
+  if(requested){
+    history.replaceState(history.state,'',location.pathname+location.search);
+    current().focus({preventScroll:true});
+    current().click();
+  }
 }

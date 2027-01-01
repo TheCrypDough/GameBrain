@@ -304,6 +304,7 @@ import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint 
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { openingStarts } from './workspace/opening-crew.mjs';
+import { technicalStarts } from './workspace/technical-crews.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { rehearsalMoments } from './rehearsal-review.mjs';
@@ -3353,6 +3354,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = manual && (idea.direction === 'game' ? store.ideaStory(projectId, idea.brief_id) :
               store.storyboards.list(projectId).find(board => board.rehearsal && board.sourceBriefId === idea.brief_id));
             return page(response, ideaRoom(project, idea, { ...options, manual, saved,
+              draftId:!idea.direction&&configured&&permitted&&(scope||!tour&&missionDispatch)&&
+                !store.latestRevision(projectId)&&store.latestStandaloneBrief(projectId)?.id===idea.brief_id?idea.brief_id:null,
               production:store.production.latest(projectId),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
@@ -3559,7 +3562,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('The brief changed. Reopen the current brief to choose a crew.',409);
             // Match the pitch page, but only rank a team on explicit request,
             // never in the four-second poll. Send no brief or routing settings.
-            const teams=openingStarts(brief.body,project.media).map(({key,label,title,lead,leadId,members,goal,check})=>
+            const starts=openingStarts(brief.body,project.media);
+            const teams=[...starts,...technicalStarts(brief.body,project.media,starts)].map(({key,label,title,lead,leadId,members,goal,check})=>
               ({key,label,title,lead,leadId,members,goal,check}));
             return canvasReply(response,{teams});
           }
