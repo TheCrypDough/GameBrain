@@ -28,6 +28,15 @@
 .pp.au .au-options button:nth-last-child(2) { justify-self:end }
 .pp.au .au-options button:last-child { justify-self:start }
 @media(max-width:535px){ .pp.au .au-options button:has(small) { grid-column:1/-1 } }
+.pp.au .au-test { margin:1.6rem 0; border-top:1px solid var(--rule); padding-top:1.3rem; scroll-margin-top:1rem }
+.pp.au .au-test blockquote { margin:1.1rem 0; padding:.2rem 1.1rem; border-left:3px solid var(--sea); font:1.25rem/1.5 Georgia,serif; overflow-wrap:anywhere }
+.pp.au .au-test summary { cursor:pointer; color:var(--sea); min-height:44px; padding:.65rem 0 }
+.pp.au .au-test details { border-top:1px solid var(--rule); padding:.25rem 0 }
+.pp.au .au-test input[type=file] { display:block; width:100%; margin-top:.5rem }
+.pp.au .au-test input[type=checkbox] { display:inline-block; width:1.17rem; height:1.17rem; vertical-align:middle; accent-color:var(--sea) }
+.pp.au .au-test h3 { margin:1rem 0 .25rem; font-size:1.01rem }
+.pp.au .au-test [hidden] { display:none!important }
+.pp.au .au-test a { display:inline-block; margin:.5rem 1rem .5rem 0 }
 .pp.au .au-status { color:var(--sea); font-size:.95rem }
 .pp.au label { display:block; margin:1rem 0 }
 .pp.au label span { display:flex; gap:.72rem; margin-bottom:.4rem; align-items:baseline; font-size:1.06rem }
@@ -73,5 +82,5 @@
 .pp.au .au-team .au-reply { border-left:2px solid var(--sea); padding-left:clamp(.8rem,2vw,1.2rem); margin:1.35rem 0 }
 .pp.au .au-team .au-reply h3 { margin:0; font-size:1.06rem }
 .pp.au .au-team .au-reply .au-reason { color:var(--muted); font-size:.94rem }
-.pp.au .au-team .au-words { white-space:pre-wrap; overflow-wrap:anywhere }
+.pp.au .au-words { white-space:pre-wrap; overflow-wrap:anywhere }
 .pp.au .au-team [data-au-dirty] { color:var(--accent) }

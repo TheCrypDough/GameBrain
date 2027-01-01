@@ -1,3 +1,4 @@
+import {readerCode} from './first-impression.mjs';
 import {audienceTeam} from './audience-team.mjs';
 import {formats} from './plan.mjs';
 import {startingAngles} from './audiences.mjs';
@@ -43,6 +44,42 @@ function transfer({link,row,target,project,audience:desk},e){
     <p data-au-paused hidden>Save or undo your changes above before switching the campaign.</p>
     <nav class="pp-links" aria-label="Campaign tools"><a href="${root}/workspace?job=trailer">Compare trailer openings</a>
       <a href="${root}/workspace?job=launch">Plan a launch</a><a href="${path}/audience">Audience activity</a></nav>
+  </section>`;
+}
+
+function impression({link,row,audience:{draft,current}},e){
+  if(!draft||draft.output_id!==row.id)return '';
+  const code=readerCode(draft);
+  return `<section id="first-impression" class="au-target au-test" data-au-test aria-labelledby="au-heading">
+    <div class="pp-between"><h2 id="au-heading">Test the invitation</h2><span class="pp-tag">Draft ${draft.version}</span></div>
+    <p>Read it as a stranger would. If this is still a direction to your team, rewrite it for a reader and save a new draft first.</p>
+    <blockquote class="au-words" dir="auto">${e(draft.positioning)}</blockquote>
+    <details data-au-export>
+      <summary>Make an offline reader test</summary>
+      <p>They’ll see the words above, then “What would you expect to happen next?” Your audience, goal and other drafts stay here.</p>
+      <form method="post" action="${link}/invitation">
+        <input type="hidden" name="draft" value="${draft.id}">
+        <input type="hidden" name="code" value="${code}">
+        <label><input type="checkbox" name="include" value="yes" required> Include this saved invitation and matching code <code>${code.slice(0,8)}</code>.</label>
+        <button class="quiet" type="submit">Download reader test</button>
+        <p data-au-test-paused hidden>Save or undo your edits before downloading.</p>
+        <p>Open the HTML file in a browser or share it yourself. The reader can return a JSON reply file. Nothing is sent automatically.</p>
+      </form>
+    </details>
+    <details data-au-return hidden>
+      <summary>Read a reply on this device</summary>
+      <p>Choose a reply for code <code>${code.slice(0,8)}</code>. The code matches this draft, but can’t verify who responded. This page reads one file locally. Keep the file to revisit it.</p>
+      <label>Reply file<input type="file" accept=".json,application/json"></label>
+      <p role="status"></p>
+      <section data-au-reaction hidden>
+        <h3>What the reader expects</h3><p class="au-words" data-au-answer dir="auto"></p>
+        <div data-au-reason><h3>Words they noticed</h3><p class="au-words" dir="auto"></p></div>
+        <h3>Your original test</h3><p class="au-words" dir="auto">${e(draft.goal)}</p>
+        <p>Where did the invitation give them a different idea? Try changing one phrase and ask a new reader. One response tells you about one person.</p>
+        ${current?'<a class="quiet" href="#audience-draft">Revise your invitation ↑</a>':''}
+        <button class="quiet" type="button" data-au-clear>Clear reply</button>
+      </section>
+    </details>
   </section>`;
 }
 
@@ -135,7 +172,7 @@ export function audiencePage(view,e){
     <nav class="pp-links" aria-label="Audience navigation">
       <a href="/studio/projects/${project.id}#pieces">← Production home</a><a href="${link}">Plan v${saved.version}</a>
       <a href="${link}#observations">Test log</a>
-      ${view.audience.review?'<a href="#audience-team">Audience team</a>':''}
+      ${view.audience.review?'<a href="#audience-team">Audience team</a><a href="#first-impression">Test invitation</a>':''}
       ${view.audience.drafts.length?'<a href="#audience-drafts">Saved drafts</a>':''}
       ${current?'':`<a href="${base}">Open current plan</a>`}
     </nav>
@@ -147,6 +184,7 @@ export function audiencePage(view,e){
     <div class="au-layout">
       ${side(view,e)}<div class="au-work">
         ${composer(view,e)}
+        ${impression(view,e)}
         ${audienceTeam(view,e)}
         ${transfer(view,e)}
       </div>

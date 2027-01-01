@@ -1,3 +1,4 @@
+import {testDesk} from './reader-reply.mjs';
 import {reviewForm} from '../figure/stage-invite-client.mjs';
 
 function invite(ready){
@@ -19,6 +20,7 @@ function invite(ready){
   return update;
 }
 
+const reader=testDesk(document.querySelector('[data-au-test]'));
 const form=document.querySelector('[data-au-editor]');
 if(form){
   const keys=['audience','positioning','goal'];
@@ -35,6 +37,7 @@ if(form){
   const refreshInvite=invite(()=>({changed:changed(),busy:form.inert}));
   function refresh(){
     const edited=changed();
+    reader(edited||form.inert);
     if(switcher){
       switcher.querySelector('button').disabled=edited||form.inert;
       paused.hidden=!edited;

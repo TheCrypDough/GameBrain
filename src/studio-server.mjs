@@ -630,7 +630,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
-  'production/editor.js','production/cast.js','production/plan.mjs','production/audience.js',
+  'production/editor.js','production/cast.js','production/plan.mjs','production/audience.js','production/reader-reply.mjs',
   'production/view-pair.js','production/view-frame.js','production/view-level.js',
   'production/rehearse-level.js','production/level-input.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
