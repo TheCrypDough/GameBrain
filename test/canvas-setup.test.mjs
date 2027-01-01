@@ -287,7 +287,7 @@ async function focusedReview(t){
       }else if(data.assignments){
         const options=['Low angle','Wide shot'].map((title,i)=>({title,goal,tradeoff:'Lose the 100 mm shot.',
           tasks:[{assignment:data.assignments[0].number,action:'plan',instructions:i?
-            'Use a platformer in the rainforest with a 28 mm lens.':'Try stealth in a gallery with one guard and an 85 mm lens.'}]}));
+            'Use a platformer in the rainforest with a 28 mm lens. Glance at the arch.':'Try stealth in a gallery with one guard and an 85 mm lens.'}]}));
         content=JSON.stringify({recommendation:2,rationale:'Show the space.',options});
       }
       return {complete:true,message:{role:'assistant',content}};
@@ -390,6 +390,11 @@ test('compare the two proposals on a phone and take a chosen camera or playtest 
   await m.locator('.oc-transport:not([inert])').waitFor();
   await fit();
   const caption=m.locator('[data-oc-shot]').first(),clock=m.locator('[data-oc-time]');
+  assert.match(await m.locator('[data-oc-diff]').innerText(),/A glances in option 2 at frame 19/u);
+  await m.locator('[data-oc-glance="19"]').tap();
+  assert.equal(await clock.innerText(),'19 / 120');
+  assert.equal(await m.locator('[data-oc-shot]').last().innerText(),'A glances');
+  assert.equal(await caption.innerText(),'Shot 1');
   await m.locator('[data-oc-frame]').evaluate(el=>{el.value='36';el.dispatchEvent(new Event('input'));});
   assert.equal(await caption.innerText(),'Shot 1');
   await m.locator('[data-oc-next]').tap();
@@ -410,6 +415,7 @@ test('compare the two proposals on a phone and take a chosen camera or playtest 
     return data;
   };
   const film=await open('[data-oc-edit-film]','data-film-stage');
+  assert.equal(film.plan.a.glance.at,18);
   assert.deepEqual(film.plan.shots.map(shot=>[shot.lens,shot.endLens]),[[35,85],[65,undefined],[65,undefined]]);
   await m.locator('[data-oc-mode=game]').tap();
   const diff=m.locator('[data-oc-diff]');

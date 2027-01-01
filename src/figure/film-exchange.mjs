@@ -89,7 +89,7 @@ async function blocking({scene,assets},save,model){
       cast.push({...obj.info,slot,clips:avatar.controls??clips,mark:yaw,top:avatar.height/100});
       players.push(obj);
     }else{
-      const directed=plan.acting?.[slot]?.length;
+      const directed=plan.acting?.[slot]?.length||!!plan[slot].glance;
       const rig=performer(T,world,figure),samples=[];
       const file=directed?await model({figure,plan,slot,pair},()=>{
         const performance=filmedAction(T,rig.animation,n=>rig.place(plan,n,pair,side),frames,fps);

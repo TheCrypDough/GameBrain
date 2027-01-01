@@ -109,6 +109,56 @@ test('both landscape and portrait fit every original prop at the extremes of the
   }finally{rig.close();}
 });
 
+test('pick a prop, direct the actor and remove the prop without losing the glance at phone width',
+  {skip:!chrome,timeout:55000},async t=>{
+  const {base,launch,cookie}=await stageHost(t);
+  const page=await (await launch()).newPage({viewport:{width:320,height:760},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  await page.goto(base+'/film-stage');
+  const root=page.locator('[data-film-stage]:not([inert])');
+  const at=k=>root.locator('[data-fs-'+k+']'),get=k=>root.locator('[data-dress-'+k+']');
+  const snap=()=>at('view').evaluate(c=>c.toDataURL());
+  await at('tab=set').tap();await at('plan=set').selectOption('studio');
+  await at('dressing').locator('summary').first().tap();
+  await get('new').selectOption('clock');await get('add').tap();
+  await at('time').fill('25');
+  const before=await snap();
+  await get('eye').locator('summary').tap();
+  await get('span').selectOption('48');await get('look').tap();
+  assert.notEqual(await snap(),before);
+  assert.match(await get('glance').innerText(),/Frame 25 · 48 frames/u);
+  const ring=(x,z)=>get('map').evaluate((el,[x,z])=>{
+    const g=el.getContext('2d');
+    return [...g.getImageData(x,z,1,1).data].slice(0,3);
+  },[x,z]);
+  assert.deepEqual(await ring(332+47+28,332-30),[211,198,255]);
+  await get('zoom').tap();
+  assert.deepEqual(await ring(332+56,282),[211,198,255]);
+  await get('who').evaluate(e=>e.scrollIntoView({block:'center'}));
+  await page.waitForFunction(()=>{
+    const dock=document.querySelector('.gb-coach').getBoundingClientRect();
+    const box=document.querySelector('[data-dress-eye]').getBoundingClientRect();
+    return dock.bottom<=box.top||dock.top>=box.bottom||dock.left>=box.right||dock.right<=box.left;
+  });
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth),320);
+  await get('remove').tap();
+  const held=await snap();
+  await at('time').fill('9');await get('go').tap();
+  assert.equal(await at('time').inputValue(),'25');
+  assert.ok(await sameStagePicture(at('view'),held));
+  await get('clear').tap();assert.notEqual(await snap(),held);
+  await at('undo').tap();assert.ok(await sameStagePicture(at('view'),held));
+  await at('save').tap();await page.waitForURL('**/actors/*/stage/*');await root.waitFor();
+  const {plan}=JSON.parse(await root.getAttribute('data-film-stage'));
+  assert.equal(plan.dressing,undefined);assert.equal(plan.a.glance.at,24);
+  await at('time').fill('25');assert.ok(await sameStagePicture(at('view'),held));
+  assert.deepEqual(errors,[]);
+});
+
 test('at phone width preview and cancel, then cut away for twelve frames and reopen on the same mark',
   {skip:!chrome,timeout:55000},async t=>{
   const {base,launch,cookie}=await stageHost(t);

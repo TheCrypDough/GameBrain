@@ -49,6 +49,7 @@ async function unpack(bytes,home,check){
   assert.equal(data.cast[1].motion,'Take2');
   assert.equal(data.cast[0].motion,'Dialogue');
   assert.equal(data.plan.acting.a[0].move,'appeal');
+  assert.deepEqual(data.plan.a.glance,{at:13,span:12,point:[1520,486,-1460]});
   assert.ok(!data.plan.sound);
   assert.equal(data.camera.length,27);
   assert.equal(data.mouths.a.length,27);
@@ -77,6 +78,7 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
     shots:[shot('stage',9),shot('a',9),shot('b',9)],piece:pieceFor(model),sound:{a:voiceFor(voice)}};
   plan.plate.front=[[[1300,9800],[1600,4800],[4400,4800],[4400,6200],[9000,6200],[9600,9500]]];
   plan.sound.a.beat={...newBeat(),speaker:'appeal',speakerFace:'smile'};
+  plan.a.glance={at:13,span:12,point:[1520,486,-1460]};
   plan.b.avatar={...avatarFor(model),motion:2};
   const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,
     data:{...defaultFigure,name:'Private character',motion:'still',poses:{still:{frames:96,keys:[

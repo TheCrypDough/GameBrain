@@ -5,7 +5,7 @@ const limit=(key,value)=>Math.min(distances[key][2],Math.max(distances[key][1],M
 const readout=(key,n)=>n+(key==='scale'?'%':key==='yaw'?'°':' cm');
 const origin=332;
 
-function plot(canvas,items,selected,gap,focus){
+function plot(canvas,items,selected,gap,focus,marks){
   const g=canvas.getContext('2d');
   if(!g)return;
   g.fillStyle='#101615';g.fillRect(0,0,664,564);
@@ -32,6 +32,12 @@ function plot(canvas,items,selected,gap,focus){
     g.lineTo(origin+x/2+Math.sin(r)*30,origin+z/2+Math.cos(r)*30);g.stroke();
     mark(x,z,i+1,color,i===selected?23:19);
   }
+  for(const {x,point} of marks){
+    const px=origin+point[0]/20,pz=origin+point[2]/20;
+    g.save();g.strokeStyle='#d3c6ff';g.lineWidth=4;g.setLineDash([8,6]);
+    g.beginPath();g.moveTo(origin+x/2,origin);g.lineTo(px,pz);g.stroke();
+    g.setLineDash([]);g.beginPath();g.arc(px,pz,28,0,Math.PI*2);g.stroke();g.restore();
+  }
   for(const [i,v] of items.entries())if(i!==selected)item(v,i);
   mark(-gap/2,0,'A','#b5b6ff',19);
   if(gap)mark(gap/2,0,'B','#b5b6ff',19);
@@ -41,13 +47,58 @@ function plot(canvas,items,selected,gap,focus){
   g.fillText('FRONT',origin,548);
 }
 
+// The eyes and camera use the same measured world mark. No object
+// reference survives the edit, so removal can be part of the performance.
+export function glanceDesk(panel,{change,seek,place}){
+  const get=k=>panel.querySelector('[data-dress-'+k+']');
+  const who=get('who'),span=get('span'),look=get('look'),go=get('go');
+  const selected=get('choice'),cue=get('glance'),cues=get('cues');
+  let plan,pair,ready,frames;
+  const write=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+  function sync(){
+    const slots=pair?['a','b']:['a'];
+    for(const option of who.options)option.disabled=!slots.includes(option.value)||!!plan[option.value].avatar;
+    if(who.selectedOptions[0]?.disabled)who.value=slots.find(slot=>!plan[slot].avatar)??'a';
+    const active=plan[who.value].glance;
+    get('eye').hidden=!plan.dressing?.length&&!slots.some(s=>plan[s].glance);
+    write(cues,slots.filter(s=>plan[s].glance).map(s=>s.toUpperCase()+' · '+(plan[s].glance.at+1)).join(' / '));
+    const available=!plan[who.value].avatar;
+    look.disabled=!available||!ready||!plan.dressing?.length;
+    write(look,active?'Replace glance here':'Look at selection');
+    get('cued').hidden=!active;
+    go.disabled=!active||active.at>=frames;
+    write(cue,!available?'Cast a built-in performer to direct their gaze.':!active?'One glance per actor.':
+      'Frame '+(active.at+1)+' · '+active.span+' frames'+(active.at>=frames?' · Past the end of this cut.':''));
+  }
+  who.onchange=()=>{sync();span.value=String(plan[who.value].glance?.span??24);};
+  look.onclick=()=>{
+    if(look.disabled)return;
+    const glance=place(selected.selectedIndex,Number(span.value));
+    if(glance)change(next=>{next.plan[who.value].glance=glance;});
+  };
+  go.onclick=()=>seek(plan[who.value].glance.at);
+  get('clear').onclick=()=>{
+    const slot=who.value;
+    change(next=>{delete next.plan[slot].glance;});
+    (get('eye').hidden?get('add'):look.disabled?who:look).focus({preventScroll:true});
+  };
+  return (current,paired,enabled,count)=>{
+    if(plan===current&&pair===paired&&ready===enabled&&frames===count)return;
+    const previous=plan?.[who.value]?.glance;
+    plan=current;pair=paired;ready=enabled;frames=count;
+    sync();
+    const currentSpan=plan[who.value].glance?.span;
+    if(currentSpan&&previous?.span!==currentSpan)span.value=String(currentSpan);
+  };
+}
+
 export function dressingDesk(panel,change,finish){
   const find=k=>panel.querySelector('[data-dress-'+k+']');
   const map=find('map'),select=find('choice'),place=find('place'),paint=find('paint');
   const zoom=find('zoom');
   const status=find('status'),add=find('add'),copy=find('copy');
   const axes=Array.from(panel.querySelectorAll('[data-dress-value]'));
-  let items=[],index=0,drag,gap=0,listKey;
+  let items=[],index=0,drag,gap=0,listKey,marks=[];
   const note=find('note'),apply=find('apply'),reading=find('reading');
   function preview(){
     const draft=stageDirection(setCues(note.value),items);
@@ -70,7 +121,11 @@ export function dressingDesk(panel,change,finish){
     status.textContent='Updated the set. Undo restores the previous arrangement.';
   };
   function refresh(plan,pair){
-    if(plan){items=plan.dressing??[];gap=pair?plan.gap:0;}
+    if(plan){
+      items=plan.dressing??[];gap=pair?plan.gap:0;
+      marks=[plan.a.glance,plan.b.glance].flatMap((cue,i)=>cue?[{x:i?gap/2:-gap/2,point:cue.point}]:[]);
+      find('transform').hidden=!items.length;
+    }
     preview();
     index=Math.max(0,Math.min(index,items.length-1));
     const full=items.length===maxDressing;
@@ -93,7 +148,7 @@ export function dressingDesk(panel,change,finish){
       node.setAttribute('aria-valuetext',label);
       find('read="'+key+'"').textContent=label;
     }
-    if(panel.open)plot(map,items,index,gap,centre());
+    if(panel.open)plot(map,items,index,gap,centre(),marks);
   }
   const centre=()=>zoom.getAttribute('aria-pressed')==='true'?drag?.focus??items[index]:null;
   zoom.onclick=()=>{

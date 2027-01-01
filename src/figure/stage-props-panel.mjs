@@ -21,6 +21,25 @@ export function dressingPanel(options){
     <div data-dress-tools hidden>
       <label>Selected object<select data-dress-choice></select></label>
       <button type="button" data-fs-frame-object>Frame object</button>
+    </div>
+    <details class="fs-eyeline" data-dress-eye hidden>
+      <summary>Direct a glance <span data-dress-cues></span></summary>
+      <div class="fs-prop-pair">
+        <label>Performer<select data-dress-who><option value="a">Actor A</option><option value="b">Actor B</option></select></label>
+        <label>Length<select data-dress-span>
+          <option value="12">½ second</option><option value="24" selected>1 second</option>
+          <option value="48">2 seconds</option><option value="96">4 seconds</option>
+        </select></label>
+      </div>
+      <p>Pause where the eyes should land. Feet turn toward distant marks from the start. Move or remove the object and the actor still looks at that spot.</p>
+      <button type="button" data-dress-look>Look at selection</button>
+      <p role="status" data-dress-glance></p>
+      <div class="fs-prop-pair" data-dress-cued hidden>
+        <button type="button" data-dress-go>Go to glance</button>
+        <button type="button" data-dress-clear>Clear</button>
+      </div>
+    </details>
+    <div data-dress-transform hidden>
       <p data-dress-instruction>Drag a dot or use the sliders. Each square is one metre. A and B mark the performers’ starting places.</p>
       <button type="button" data-dress-zoom aria-pressed="false">Zoom to selection</button>
       <canvas width="664" height="564" data-dress-map role="img" aria-label="Overhead view of the set"></canvas>

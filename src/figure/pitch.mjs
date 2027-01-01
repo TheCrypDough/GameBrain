@@ -5,7 +5,9 @@ import {isLens} from './stage-optics.mjs';
 import {coverage,readStage,sets,lights,shot} from './stage.mjs';
 import {stageStyles,stageProfile} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
-import {setCues,stageDirection} from './set-direction.mjs';
+import {setCues,stageDirection,gazeObject} from './set-direction.mjs';
+import {dressingRig,objectBounds} from './stage-furniture.mjs';
+import * as T from 'three';
 
 const finishes=[
   [/\b(?:anime|manga)\b/iu,'anime'],
@@ -154,8 +156,19 @@ export function stageSetup(brief,context){
     for(const s of plan.shots)s.frames=24*seconds/count;
   }
   plan.b.delay=pair&&count>1?plan.shots[0].frames:0;
+  const mark=gazeObject(text,room);
+  if(mark){
+    const props=dressingRig(T);
+    try{
+      props.arrange([mark]);
+      const point=objectBounds(T,props.group.children[0]).slice(0,3);
+      const at=Math.floor(plan.shots[0].frames/2);
+      plan.a.glance={point,at,span:plan.shots[0].frames<24?12:24};
+    }finally{props.close();}
+  }
   return {plan:readStage(plan,pair),a,b,
     labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
+      ...(mark?['Glance · frame '+(plan.a.glance.at+1)]:[]),
       ...(room.warning?[room.warning]:plan.dressing?[(room.layout?room.notes[0]:'Set dressing')+' · '+plan.dressing.length]:[]),
       ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])]};
 }

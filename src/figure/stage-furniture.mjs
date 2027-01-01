@@ -306,6 +306,13 @@ function build(T,item,shape){
   return part;
 }
 
+export function objectBounds(T,item){
+  if(!item)throw Error('Select a stage object.');
+  const box=new T.Box3().setFromObject(item,true);
+  return [...box.getCenter(new T.Vector3()).toArray(),...box.getSize(new T.Vector3()).toArray()]
+    .map(n=>Math.round(n*1000));
+}
+
 export function dressingRig(T){
   const group=new T.Group(),cache=new Map();
   group.name='Set dressing';

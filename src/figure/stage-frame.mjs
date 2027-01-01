@@ -1,4 +1,4 @@
-import {dressingRig} from './stage-furniture.mjs';
+import {dressingRig,objectBounds} from './stage-furniture.mjs';
 import {modelSlot} from './stage-model.mjs';
 import {decodePlate,photoSet} from './stage-photo.mjs';
 import {lensPass} from './stage-material.mjs';
@@ -135,13 +135,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     scene.updateMatrixWorld(true);
     return fn(T,dressing.group.children,index,actors.map(actor=>actor.monitor),stageCamera(T),frameCamera);
   };
-  picture.objectMark=index=>{
-    const item=dressing.group.children[index];
-    if(!item)throw Error('Select a stage object.');
-    const box=new T.Box3().setFromObject(item,true);
-    return [...box.getCenter(new T.Vector3()).toArray(),...box.getSize(new T.Vector3()).toArray()]
-      .map(n=>Math.round(n*1000));
-  };
+  picture.objectMark=index=>objectBounds(T,dressing.group.children[index]);
   picture.artwork=()=>image?.texture.image;
   picture.loadImage=async url=>{
     abortPhoto();

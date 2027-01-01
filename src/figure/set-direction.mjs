@@ -66,6 +66,34 @@ export function setCues(brief){
   return {layout:named[0]??(inferred?'meal':undefined),inferred,edits};
 }
 
+const eyeline=new RegExp(
+  '\\b(?:glanc(?:e[sd]?|ing)|look(?:s|ed|ing)?|star(?:e[sd]?|ing)|gaze[sd]?) (?:over )?(?:at|towards?|to) '+
+  '(?:(?:the|a|an|one) )?(?:(missing|absent|empty) )?(?:(left|right) )?'+
+  '(?:('+Object.keys(colors).join('|')+') )?('+Object.values(kinds).join('|')+'|seat)\\b'+
+  '(?: (?:on |to )?(?:the )?(left|right)\\b)?','u');
+
+// Give an actor one concrete mark. If dialogue just says "glance at it",
+// only infer the target when a single vacancy makes it unambiguous.
+export function gazeObject(text,room){
+  if(room.warning)return;
+  const line=positivePitch(text.toLowerCase().replace(/[–-]/gu,' ').replace(/[ \t]+/gu,' '));
+  const cue=eyeline.exec(line),removed=room.removed??[];
+  if(!cue){
+    if(removed.length===1&&/\b(?:character(?:'s|’s)? glance|glanc(?:e[sd]?|ing) (?:at|to|towards?) (?:it|the (?:gap|empty space|vacancy)))\b/u.test(line))
+      return removed[0];
+    return;
+  }
+  const [,absent,before,paint,noun,after]=cue;
+  const side=after??before;
+  const kind=noun==='seat'?'chair':nouns.find(([,rule])=>rule.test(noun))[0];
+  const match=p=>p.kind===kind&&(!paint||p.paint===colors[paint])&&
+    (!side||(side==='left'?p.x<0:p.x>0));
+  const missing=removed.find(match);
+  if(absent&&absent!=='empty')return missing;
+  if(absent&&missing)return missing;
+  return room.items.find(match);
+}
+
 function spaceFor(items,side){
   const direction=side==='left'?[-1]:side==='right'?[1]:[1,-1];
   for(const z of [-35,-180,110,-325,-470,255,400]){
@@ -85,7 +113,7 @@ export function stageDirection(cues,existing=[],context){
   const layout=requested??(inherited?context.layout:undefined);
   const prior=inherited?context.edits.filter(was=>!cues.edits.some(now=>now.kind===was.kind)):[];
   const items=layout?stageLayout(layout):[...existing];
-  const notes=layout?[layouts[layout]]:[];
+  const notes=layout?[layouts[layout]]:[],discarded=[];
   let modified=!!layout;
   for(const {add,kind,n,paint,side} of [...prior,...cues.edits]){
     const label=(paint?paints[paint]+' ':'')+props[kind];
@@ -104,11 +132,11 @@ export function stageDirection(cues,existing=[],context){
       for(let i=items.length-1;i>=0&&removed<n;i--){
         const obj=items[i];
         if(obj.kind!==kind||paint&&obj.paint!==paint||side==='left'&&obj.x>=0||side==='right'&&obj.x<=0)continue;
-        items.splice(i,1);removed++;
+        discarded.push(obj);items.splice(i,1);removed++;
       }
       if(removed){notes.push('Remove '+label+' × '+removed);modified=true;}
       else notes.push('No matching '+label);
     }
   }
-  return {layout,items,notes,modified};
+  return {layout,items,notes,modified,...(discarded.length&&{removed:discarded})};
 }

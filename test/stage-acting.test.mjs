@@ -3,11 +3,54 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {randomUUID} from 'node:crypto';
 import {defaultFigure} from '../src/figure/recipe.mjs';
-import {coverage,readStage} from '../src/figure/stage.mjs';
+import {coverage,readStage,actorSettings} from '../src/figure/stage.mjs';
 import {voiceFor,detach} from '../src/figure/stage-voice.mjs';
 import {expressions,gestures,newBeat,publicActing,directions} from '../src/figure/stage-acting.mjs';
 import {performer} from '../src/figure/stage-blocking.mjs';
 import {filmedAction} from '../src/figure/film-performance.mjs';
+
+test('the eyes find a fixed point before the head, even when the body has to start turned',()=>{
+  const actor=performer(T,new T.Scene(),{...defaultFigure,motion:'still'});
+  const {rig}=actor.animation,base=coverage(false);
+  const point=[1500,510,-2210];
+  const cue={point,at:24,span:24};
+  const aim=(glance=cue)=>({...base,a:{...base.a,glance}});
+  const plan=readStage(aim(),false);
+  assert.deepEqual(actorSettings(plan.a).glance,cue);
+  assert.notEqual(plan.a.glance.point,point);
+  const forward=()=>rig.head.getWorldDirection(new T.Vector3());
+  const alignment=()=>forward().dot(new T.Vector3(...point).multiplyScalar(.001).sub(actor.face).normalize());
+  const place=n=>actor.place(plan,n,false,1);
+  try{
+    actor.place(base,36,false,1);
+    const plain=rig.head.quaternion.clone();
+    place(6);
+    const stance=actor.monitor.rotation.y;
+    assert.ok(stance>Math.PI/2);
+    assert.equal(rig.gaze[0].position.x,0);
+    place(16);
+    assert.ok(rig.gaze[0].position.x>.02&&alignment()<.95);
+    place(24);
+    assert.ok(alignment()>.999);
+    const peak=rig.head.quaternion.clone();
+    place(36);
+    assert.ok(plain.angleTo(rig.head.quaternion)<1e-6);
+    assert.equal(actor.monitor.rotation.y,stance);
+    assert.equal(rig.gaze[0].position.y,0);
+    place(24);
+    assert.ok(peak.angleTo(rig.head.quaternion)<1e-6);
+    const clip=filmedAction(T,actor.animation,place,48,24);
+    const iris=clip.tracks.find(track=>track.name===rig.gaze[0].name+'.position');
+    assert.ok(iris.values[16*3]>.02);
+    const head=clip.tracks.find(track=>track.name===rig.head.name+'.quaternion');
+    assert.ok(peak.angleTo(new T.Quaternion().fromArray(head.values,24*4).normalize())<1e-6);
+    for(const patch of [{point:[]},{point:[100,0,20000]},{point:[1,-1,0]},{point:[1,0,2.7]},
+      {at:-1},{at:576},{span:0},{span:36},{memo:'private'}])
+      assert.throws(()=>readStage(aim({...cue,...patch}),false),/glance/u);
+    assert.throws(()=>readStage({...plan,b:plan.a},false),/glance/u);
+    assert.throws(()=>readStage({...plan,a:{...plan.a,avatar:{}}},false),/glance/u);
+  }finally{actor.dispose();}
+});
 
 test('speaker and listener follow a selected recording without leaking the pin or retiming other actions',()=>{
   const voice=voiceFor(randomUUID(),8),beat={...newBeat(),speaker:'insist',listener:'nod'};
