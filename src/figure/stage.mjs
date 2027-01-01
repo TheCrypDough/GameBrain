@@ -12,6 +12,31 @@ export {formats,lights};
 export const sets={terrace:'Rooftop',nightroof:'Midnight rooftop',arcade:'Sun court',nightcourt:'Moonlit court',
   studio:'Soundstage',key:'Green screen',photo:'Library background',location:'Project landscape'};
 export const plateModes={flat:'Framed still',sphere:'360° panorama'};
+// Image coordinates are top-down. Use the same window for drawing and
+// inspecting a mark, even for a portrait crop of a very wide plate.
+export function plateWindow(plate,aspect,picture){
+  const ratio=aspect/picture;
+  const w=Math.min(1,ratio)*100/plate.zoom,h=Math.min(1,1/ratio)*100/plate.zoom;
+  return {w,h,u:.5+plate.x*.005*(1-w),v:.5+plate.y*.005*(1-h)};
+}
+export function inspectForeground(points,plate,aspect,picture){
+  if(plate?.mode!=='flat'||!plate.front?.length)return points;
+  const {w,h,u,v}=plateWindow(plate,aspect,picture);
+  function inside(path,x,y){
+    let hit=false;
+    for(let i=0;i<path.length;i++){
+      const [a,b]=path[i],[c,d]=path[(i+1)%path.length];
+      if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)hit=!hit;
+    }
+    return hit;
+  }
+  return points.map(point=>{
+    const x=(u+(point.x-.5)*w)*10000,y=(1-v+(point.y-.5)*h)*10000;
+    const i=plate.front.findIndex(path=>inside(path,x,y));
+    return i<0?point:{...point,coveredBy:i+1};
+  });
+}
+
 export function plateFor(version){
   return {version,mode:'flat',zoom:110,x:0,y:0,heading:0,tilt:0,shadow:40};
 }

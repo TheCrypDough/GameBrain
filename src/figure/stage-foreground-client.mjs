@@ -70,14 +70,16 @@ export function foregroundDesk({el,open,preview,save}){
     status.textContent=problem||(checking?(n+Number(!empty))+' of 6 shapes':
       'Shape '+(active+1)+' · '+points.length+'/32 points'+(index>=0?' · Selected '+(index+1):''));
   }
-  el('foreground').onclick=()=>{
+  function showOutline(order){
     const input=open();
     if(!input)return;
     image=input.image;checking=false;idle();
     kept=structuredClone(input.front||[]);
-    points=kept.pop()??[];active=kept.length;
+    active=Math.min(Math.max(0,(order??kept.length)-1),kept.length);
+    points=kept.splice(active,1)[0]??[];
     dialog.showModal();show();board.focus({preventScroll:true});
-  };
+  }
+  el('foreground').onclick=()=>showOutline();
   el('discard-front').onclick=()=>dialog.close();
   dialog.onclose=()=>{if(!dialog.open){held=image=null;board.width=board.height=1;}};
   undo.onclick=()=>{points.splice(index<0?points.length-1:index,1);idle();show();};
@@ -142,4 +144,5 @@ export function foregroundDesk({el,open,preview,save}){
     const point=points[index]??cursor;
     if(point)status.textContent+=' · '+point.map(n=>+(n/100).toFixed(2)+'%').join(', ');
   };
+  return showOutline;
 }

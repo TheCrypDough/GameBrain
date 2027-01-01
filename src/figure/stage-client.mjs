@@ -1,6 +1,7 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
 import {stageAdvice} from './canvas-direction-client.mjs';
 import {trialRoom} from './stage-choice.mjs';
+import {foregroundNote} from './stage-roll.mjs';
 import {checkCut} from './stage-cut-check.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
 import {rehearseLine} from './stage-rehearsal-client.mjs';
@@ -57,7 +58,9 @@ function drawMonitor(){
   }
   canvas.setAttribute('aria-label',faces?(partner?'Actor A on the left and actor B on the right, rehearsal close-ups':'Actor A, rehearsal close-up'):
     mode==='stage'?'Rehearsal on the full stage':'Stage preview');
-  draw(frame,view,undefined,compare,lines.mix()?.mouths,undefined,faces);
+  covered=[];
+  const inspect=mode==='cut'&&view.plate?.front&&view.plate.mode==='flat'?points=>{covered=points;}:undefined;
+  draw(frame,view,undefined,compare,lines.mix()?.mouths,undefined,faces,inspect);
 }
 for(const b of all('monitor-mode'))b.onclick=()=>{
   monitor=b.dataset.fsMonitorMode;
@@ -179,7 +182,7 @@ function showImageState(){
   if(wait)stop();
   return !wait;
 }
-foregroundDesk({
+const showOutline=foregroundDesk({
   el,
   open(){
     const image=draw?.artwork();
@@ -275,7 +278,24 @@ const shotOffset=()=>frame-clock.shots[selected].start;
 const optics=opticsDesk(el,change,shotOffset);
 const reviewDirection=stageAdvice({el,all,change,shotOffset,refresh:availability,pause:()=>{stop();video.pause();availability();}});
 
+const warning=el('cover');
+let covered=[];
+function coverageCheck(){
+  const note=foregroundNote(covered);
+  warning.hidden=!note||playing||busy||canvas.hidden||!!cameras.display();
+  if(warning.hidden)return;
+  const at='Frame '+(frame+1)+' · '+note;
+  const message=el('covered');
+  if(message.textContent===at)return;
+  message.textContent=at;
+  warning.querySelector('details').open=false;
+  const cue='How would you check the foreground edge and keep the action readable without changing the timing? No picture attached.';
+  el('frame-note').textContent=cue;
+  warning.querySelector('[name=question]').value=at+' '+cue;
+}
+el('adjust-cover').onclick=()=>showOutline(covered.find(p=>p.coveredBy)?.coveredBy);
 function availability(){
+  coverageCheck();
   // A fragment can open the crew details while the 3D module is loading.
   // The first paint selects the shot and refreshes the controls.
   if(selected<0)return;
@@ -648,7 +668,7 @@ function hear(start,end){
   let tick;
   try{tick=lines.clock(start,end);}
   catch{stop();fail('Enable sound in this browser to hear the line.');return;}
-  playing=true;play.textContent='Pause';offerPlay();
+  playing=true;warning.hidden=true;play.textContent='Pause';offerPlay();
   function step(){
     if(!playing)return;
     const n=Math.floor(tick());

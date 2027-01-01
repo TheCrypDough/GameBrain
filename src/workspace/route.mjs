@@ -196,7 +196,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   }
   let coaching=null;
   if(!section&&!query.size&&request.method==='POST'){
-    const {recipient,question,purpose,reference,consult}=await formData(request,12288,['recipient','question'],['purpose','reference','consult']);
+    const {recipient,question,purpose,reference,consult,via}=await formData(request,12288,['recipient','question'],['purpose','reference','consult','via']);
+    if(via!==undefined&&(via!=='film-stage'||consult!==undefined||purpose!==undefined||!['platefit','cut','animecut','toonacting'].includes(recipient)))invalid();
     const brief=question.replace(/\r\n?/gu,'\n').trim();
     const one=recipient.startsWith('@');
     const id=one?recipient.slice(1):recipient;
@@ -206,7 +207,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(!brief||brief.length>briefLimit||/[\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(brief)||
        !brief.isWellFormed()||!(one?findSpecialist(id):workflows.has(id)))invalid();
     check();
-    coaching={brief,solo:one?id:null,job:one?null:id,work:purpose==='work'||!!need,need};
+    coaching={brief,solo:one?id:null,job:one?null:id,work:purpose==='work'||!!need,need,via};
     if(consult!==undefined){
       if(consult!=='heads'||need)invalid();
       const guide=guideMeeting(coaching,project.media);

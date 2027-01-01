@@ -1,4 +1,5 @@
 import * as T from '../cast/three.module.js';
+import {plateWindow} from './stage.mjs';
 import {discard} from './stage-set.mjs';
 
 // Decode only the selected, verified bytes. The print host provides a
@@ -106,10 +107,9 @@ export function photoSet(scene,image){
         cameraWorld.makeRotationFromQuaternion(camera.quaternion);
         uniforms.spin.value.setFromMatrix4(rotation.makeRotationFromEuler(angles).multiply(cameraWorld));
       }else{
-        const ratio=camera.aspect/image.aspect;
-        const w=Math.min(1,ratio)*100/plate.zoom,h=Math.min(1,1/ratio)*100/plate.zoom;
+        const {w,h,u,v}=plateWindow(plate,camera.aspect,image.aspect);
         uniforms.fit.value.set(w,h);
-        uniforms.bias.value.set(.5+plate.x*.005*(1-w),.5+plate.y*.005*(1-h));
+        uniforms.bias.value.set(u,v);
       }
     },
     dispose(){scene.remove(group);discard(group);}
