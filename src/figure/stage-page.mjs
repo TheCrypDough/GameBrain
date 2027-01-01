@@ -1,3 +1,4 @@
+import {canvasDirection} from './canvas-direction.mjs';
 import {front} from './inside-markup.mjs';
 import {reactions} from './inside-rules.mjs';
 import {keepWithPiece} from '../production/work-page.mjs';
@@ -103,7 +104,7 @@ function controlRoom(){
   </template>`;
 }
 
-export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,advice=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -237,6 +238,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         </div>
       </section>
       <section data-fs-direct aria-label="Direct the scene">
+        ${advice?canvasDirection(advice,e):''}
         <div class="fs-tabs" role="group" aria-label="Stage controls">
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>

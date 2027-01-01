@@ -1,4 +1,5 @@
 import {attention,focusWindow,focusMode,directFocus,needsPair,rack,focusReadout} from './stage-focus.mjs';
+import {stageAdvice} from './canvas-direction-client.mjs';
 import {trialRoom} from './stage-choice.mjs';
 import {checkCut} from './stage-cut-check.mjs';
 import {finishDesk} from './stage-finish-client.mjs';
@@ -242,6 +243,8 @@ for(const node of all('adjust')){
   node.onchange=node.onblur=()=>{drag=null;};
 }
 
+const reviewDirection=stageAdvice({el,all,pause:()=>{stop();video.pause();availability();}});
+
 function availability(){
   // A fragment can open the crew details while the 3D module is loading.
   // The first paint selects the shot and refreshes the controls.
@@ -269,6 +272,7 @@ function availability(){
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  reviewDirection?.(plan,selected,!!busy||!!cameras.display());
   castView.inert=!!busy||!!cameras.display()||canvas.hidden;
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('browse',!draw||incomplete()||!!cameras.display()||plan.set==='key');

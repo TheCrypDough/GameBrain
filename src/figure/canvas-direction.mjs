@@ -1,0 +1,31 @@
+import {stageSuggestions} from './pitch.mjs';
+import {sizes,heights,lenses,moves,focusModes,sets,lights} from './stage.mjs';
+import {stageStyles} from './stage-style.mjs';
+
+const names={size:sizes,height:heights,lens:lenses,move:moves,focus:focusModes,style:stageStyles,light:lights,set:sets};
+
+// Only fixed controls enter the preview. Never interpolate a model's words
+// into a selector, a camera value, a saved stage or a provider request.
+export function canvasDirection({lines},e){
+  const pages=lines.map((line,index)=>{
+    const choices=stageSuggestions(line);
+    function options(scene){
+      const buttons=choices.filter(([key])=>['set','light'].includes(key)===scene).map(([key,value])=>
+        `<button type="button" data-fs-try="${key}" data-option="${value}" aria-pressed="false">${e(names[key][value])}</button>`);
+      return !buttons.length?'':`<div class="fs-try-options"><small>${scene?'Whole scene':'Current shot'}</small>${buttons.join('')}</div>`;
+    }
+    return `<article data-fs-suggestion${index?' hidden':''}>
+      <p dir="auto">${e(line)}</p>
+      ${choices.length?options(false)+options(true):'<small>No setting matched. Keep this line in view as you direct.</small>'}
+    </article>`;
+  });
+  return `<details class="fs-advice" data-fs-advice open>
+    <summary>From Canvas · <span data-fs-for-shot></span></summary>
+    <div class="fs-try-nav">
+      ${lines.length>1?lines.map((_,i)=>`<button type="button" data-fs-line-index="${i}" aria-pressed="${!i}">Line ${i+1}</button>`).join(''):''}
+      <button type="button" data-fs-undo-setting>Undo edit</button>
+    </div>
+    ${pages.join('')}
+    <p role="status" data-fs-try-note>Try one change, then undo to compare. The words stay out of saves and downloads.</p>
+  </details>`;
+}

@@ -147,13 +147,13 @@ test('Canvas selections stay private and cannot mix questions, projects or scene
   const {p,other,seed,send,missions,packets}=await start(t);
   const first=await seed(),second=await seed();
   const selected=lines=>'?lines='+encodeURIComponent(JSON.stringify(lines));
-  for(const desk of ['short','moment','levels']){
+  for(const desk of ['short','moment','levels','film-stage']){
     const open=(keys,owner=p,extra='')=>send('/studio/projects/'+owner+
-      (desk==='levels'?'/levels':'/story-lab/'+desk)+selected(keys)+extra);
+      (['levels','film-stage'].includes(desk)?'/'+desk:'/story-lab/'+desk)+selected(keys)+extra);
     const one=await open({trial:first[0]});
     assert.equal(one.status,200);
     const body=await one.text();
-    assert.match(body,desk==='levels'?/data-lv-advice/:/data-canvas-lines/);
+    assert.match(body,desk==='levels'?/data-lv-advice/:desk==='film-stage'?/data-fs-advice/:/data-canvas-lines/);
     assert.doesNotMatch(body,/Unchosen|Private first direction|How do we show the exit/);
     assert.equal((await open([first[0],second[1]])).status,409);
     assert.equal((await open([first[0],first[0]])).status,409);
@@ -251,6 +251,76 @@ test('try chosen Canvas settings in all six game editors and save only the move 
   assert.deepEqual(errors,[]);
 });
 
+test('compare crew directions in Film stage and save the chosen camera without the prose',{skip:!chrome,timeout:60000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const sample=['Pull back with a high angle in the moonlit courtyard for the sailor. Other note.',
+    'Try a low angle with an 85 mm lens, shallow focus and an anime look. Private detail.',
+    'The child never answers the letter. Extra line.'];
+  const {origin,path,seed,accessKey,packets}=await start(t,undefined,sample);
+  await seed();
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  ctx.setDefaultTimeout(8000);
+  await ctx.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  const errors=[],posts=[];
+  ctx.on('weberror',event=>errors.push(event.error().message));
+  ctx.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+  const page=await ctx.newPage();
+  await page.goto(origin+path);
+  await page.locator('[data-combine]').last().tap();
+  const box=page.getByRole('dialog',{name:'Combine replies'});
+  for(const group of await box.locator('fieldset').all())await group.getByRole('checkbox').first().check();
+  await box.locator('select').selectOption('stage');
+  const [film]=await Promise.all([ctx.waitForEvent('page'),box.locator('[data-rehearse-lines]').tap()]);
+  const root=film.locator('[data-film-stage]:not([inert])'),panel=root.locator('[data-fs-advice]');
+  await panel.waitFor();
+  assert.equal(await film.evaluate(()=>window.opener),null);
+  assert.equal(await film.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.doesNotMatch(decodeURIComponent(film.url()),/sailor|angle|anime/);
+  assert.doesNotMatch(await panel.textContent(),/Private|Other note|Extra line/);
+  assert.doesNotMatch(await root.getAttribute('data-film-stage'),/sailor|letter/);
+  const line=async phrase=>{
+    const texts=await panel.locator('article p').allTextContents();
+    const at=texts.findIndex(text=>text.includes(phrase));
+    assert.ok(at>=0,phrase);
+    await panel.locator('[data-fs-line-index]').nth(at).tap();
+  };
+  const choose=async value=>{
+    const button=panel.locator('article:visible [data-option="'+value+'"]');
+    await button.tap();
+    assert.equal(await button.getAttribute('aria-pressed'),'true',value);
+  };
+  await line('sailor');
+  await choose('nightcourt');await choose('out');await choose('high');
+  await line('anime');
+  await choose('low');
+  const height=root.locator('[data-fs-shot="height"]');
+  assert.equal(await height.inputValue(),'low');
+  await panel.locator('[data-fs-undo-setting]').tap();
+  assert.equal(await height.inputValue(),'high');
+  await choose('anime');await choose('85');
+  await root.locator('[data-fs-jump="1"]').tap();
+  assert.equal(await panel.locator('[data-fs-for-shot]').textContent(),'Shot 2');
+  assert.equal(await panel.locator('[data-option="anime"]').getAttribute('aria-pressed'),'false');
+  await line('letter');
+  assert.match(await panel.innerText(),/No setting matched/);
+  assert.deepEqual(posts,[]);
+  await root.locator('[data-fs-save]').tap();
+  await film.waitForURL(/\/stage\/[a-f0-9-]{36}$/u);
+  const {plan}=JSON.parse(await root.getAttribute('data-film-stage'));
+  assert.equal(plan.set,'nightcourt');
+  assert.equal(plan.shots[0].move,'out');
+  assert.equal(plan.shots[0].height,'high');
+  assert.equal(plan.shots[0].look.source,'anime');
+  assert.equal(plan.shots[0].lens,85);
+  assert.ok(!plan.shots[1].look);
+  assert.equal(posts.length,1);
+  assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail/);
+  assert.equal(packets.length,3);
+  assert.deepEqual(errors,[]);
+});
+
 test('rehearse selected answers as a film and play both sides of a decision without sending', {skip:!chrome},async t=>{
   const {chromium}=await import('playwright-core');
   const {origin,path,seed,accessKey,packets}=await start(t);
@@ -324,6 +394,11 @@ test('rehearse selected answers as a film and play both sides of a decision with
   await page.getByText('Try it here',{exact:true}).tap();
   const trial=page.locator('.lc-try');
   await trial.locator('[name=observed]').fill('A private viewing note.');
+  const [stage]=await Promise.all([ctx.waitForEvent('page'),trial.locator('[data-try-stage]').tap()]);
+  assert.equal(await stage.locator('[data-fs-suggestion] p').innerText(),'Unchosen camera note.');
+  assert.doesNotMatch(await stage.locator('[data-fs-advice]').innerText(),/Private|viewing note|copy this question/);
+  await stage.close();
+  await page.bringToFront();
   const [level]=await Promise.all([ctx.waitForEvent('page'),trial.locator('[data-try-level]').tap()]);
   assert.equal(await level.locator('[data-lv-advice] article p').innerText(),'Unchosen camera note.');
   assert.doesNotMatch(await level.locator('[data-lv-advice]').innerText(),/Private|viewing note|copy this question/);
