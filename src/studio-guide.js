@@ -404,6 +404,12 @@
     ['Compare the timing', 'Switch on the same frame. Replay cut starts just before this shot. Watch what happens to the next shot if the duration changes.', '[data-sc-replay]'],
     ['Save a separate scene', 'Keep the choices and credits with a fresh copy. The original performance and any existing movie stay intact.', '[data-sc-save]']
   ]);
+  if (find('[data-title-studio]')) add('Design an opening', [
+    ['Name the piece', 'Start with the words a player or viewer should remember. Use a series name above and a short invitation below.', '[data-ot-form] [name=title]'],
+    ['Give the title room', 'Open Look. Pick a picture, place the title opposite your subject and adjust Shade until the words read at phone size.', '#ot-t1'],
+    ['Choose what follows', 'Open Opening. Keep a title card, start an exact saved level or play a pinned MP4 or WebM. Add the controls and credits you want viewers to read.', '#ot-t2'],
+    ['Try it offline', 'Save a version. Download the game or film with its title, then open the HTML file and test the start button. Each edit saves separately.', '[data-ot-save]'],
+  ]);
   if (find('[data-film-stage]')) add('Direct a scene', [
     ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
     ['Choose a setting', 'Open Set & light and choose a Landscape version from this project. Try the lookout and Find an open view. The stage keeps the saved terrain intact.', '[data-fs-tab="set"]'],

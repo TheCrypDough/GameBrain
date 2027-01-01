@@ -318,6 +318,15 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
 
+### Title Studio
+
+Open **Create → Title Studio** from the project home. Or choose **Design a title** after pinning a photo or a Film stage frame. Choose **Design a start screen** on a saved level to preselect that version.
+
+- **Words** sets the title, the series above it and a short line below. **Look** places these on an original landscape or a pinned PNG or JPEG. Put the words opposite your subject and check them at phone size.
+- **Opening** keeps a picture, starts an exact saved level, or opens a pinned MP4 or WebM up to 96 MiB. Add credits and, for a game, the controls. The buttons in the design take you to their settings.
+- **Save & pin title** keeps a 1280 × 720 PNG in the private Library. Each edit makes a new version. The earlier opening keeps its original pixels. To restore an opening after removing a pin, follow its links to the original Library versions and pin them again.
+- Download the PNG, or the game or film as a single HTML file. Open that file to play, check the controls and return to the title. **Menu → End run** restarts the game. A film includes the entire original video with any sound and embedded metadata. Check permissions before giving the file to anyone. This does not publish it.
+
 ### Level Studio
 
 **Take photo** keeps a moment from the active game view. Start playing a platformer, stealth level or first-person course and use the button beside Pause. For an RPG, try both the illustrated map and the 3D journey. In a household or voxel island, choose your camera first. The world in a first-person picture excludes the reticle and controls. Visible play paths or text drawn into the game picture stay in it.

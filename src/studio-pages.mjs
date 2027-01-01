@@ -174,6 +174,7 @@ import { moderationActions, reportCategories, reportLimit } from './moderation-s
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { projectEntrance } from './floor/project.mjs';
 import {artSettings} from './floor/art-page.mjs';
+import {titleContent} from './titles/page.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats, councilScoreLine, councilScorePairs } from './review-council.mjs';
@@ -1419,6 +1420,9 @@ export function lookPage(view){
   return layout('Look Studio',lookContent(view,e),'studio');
 }
 
+export function openingTitlePage(view){
+  return layout('Title Studio',titleContent(view,e),'studio');
+}
 export function homeArtPage(view){
   return layout('Project art',artSettings(view,e),'studio');
 }

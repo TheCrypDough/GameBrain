@@ -125,6 +125,7 @@ export function photoDesk(root,genre,pause,fail,photograph){
       const saved=await pinPicture(base,face,{source:'level',genre});
       el('library').href=saved.asset;
       el('art').href=saved.art;
+      el('title').href=base+'/titles?image='+saved.version;
       el('film').href=base+'/film-stage?background='+saved.version;
       status.textContent='Pinned privately. Open a copy in a new tab.';
       el('links').hidden=false;

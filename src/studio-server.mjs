@@ -152,6 +152,7 @@ import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
 import {artPath,serveHomeArt} from './floor/art-route.mjs';
+import {titlePath,serveTitles} from './titles/route.mjs';
 import { serveFrameNotes } from './frame-notes/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
@@ -213,7 +214,7 @@ import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage,coverTrialsPage,coverFeedbackPage,homeArtPage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage,coverTrialsPage,coverFeedbackPage,homeArtPage,openingTitlePage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -401,6 +402,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/project.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/artwork.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./titles/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/meeting.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/correction.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/brief-check.css',import.meta.url),'utf8') + '\n' +
@@ -572,6 +574,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/light-channel.mjs','still-channel.mjs','look/reference-lines.mjs','look/light-meters.mjs','look/light-repair.mjs','look/light-review.mjs','look/still-direction.mjs','look/clip-player.mjs','look/clip-export.mjs','look/clip-writer.mjs','look/sample-colors.mjs','look/frame-colors.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
+  'titles/client.mjs','titles/model.mjs','titles/paint.mjs',
   'floor/art-client.mjs','floor/capture-client.mjs','covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
@@ -2497,6 +2500,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+harborMatch[1]+'/harbor';
           return await serveHarbor(harborMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             render:harborPage,webBuilds,session:session.id,helms,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const openingTitle=path.match(titlePath);
+        if(openingTitle){
+          back='/studio/projects/'+openingTitle[1];
+          return await serveTitles(openingTitle,{store,libraryFiles,request,response,query:url.searchParams,page,
+            render:openingTitlePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

@@ -65,7 +65,7 @@ export function projectEntrance(data,e){
   const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
   const opener=(r,target,verb)=>r?link('/revisions/'+encodeURIComponent(r.id)+'/'+target,verb+' · '+r.label):'';
   const groups={
-    Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],['/cels','Cel Studio'],['/multiplane','Multiplane Studio'],
+    Create:[['/film-stage','Film stage'],['/levels','Level Studio'],['/content','Content Studio'],...(data.homeArt?.connected?[['/titles','Title Studio']]:[]),['/cels','Cel Studio'],['/multiplane','Multiplane Studio'],
       ['/actors','Performance Studio'],['/encounters','Encounter Studio'],['/systems','Systems lab']],
     Writing:[['/manuscript','Manuscript'],['/manuscript/outlines','Outlines'],['/manuscript/screenplays','Screenplays'],
       ['/manuscript/continuity','Continuity'],['/manuscript/find','Find in this story'],['/story-lab','Story lab']],
