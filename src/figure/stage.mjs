@@ -128,7 +128,7 @@ export function actorSettings({delay,finish,avatar}){
 
 export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
 export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
-export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
+export const views={stage:'Full stage',a:'Follow A',b:'Follow B',detail:'Object mark'};
 export const sizes={full:'Full body',medium:'Waist up',close:'Close-up',room:'Room to move'};
 export const focusModes={deep:'Deep focus',soft:'Soft background',shallow:'Shallow focus'};
 export const moves={fixed:'Locked',in:'Push in',out:'Pull back',left:'Arc left',right:'Arc right'};
@@ -190,6 +190,14 @@ export function coverage(pair=false,light='amber'){
   return {format:'wide',set:'terrace',light,marks:'inward',gap:165,
     a:{delay:0,finish:'loop'},b:{delay:36,finish:'loop'},shots};
 }
+// World centre and full extents, in millimetres. Keep the shot
+// independent of object ordering or the continued presence of a prop.
+export function readTarget(t){
+  if(!Array.isArray(t)||t.length!==6||!Array.from(t).every((n,i)=>
+    integer(n,i<3?(i===1?0:-16000):1,i<3?16000:20000)))
+    throw Error('Frame an object on this set first.');
+  return [...t];
+}
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
   const named=plan&&Object.hasOwn(plan,'title');
@@ -209,16 +217,17 @@ export function readStage(plan,pair){
   }
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{
-    const tracked=s&&Object.hasOwn(s,'track'),aimed=s&&Object.hasOwn(s,'pull'),colored=s&&Object.hasOwn(s,'look');
+    const part=s&&Object.hasOwn(s,'section'),detail=s?.view==='detail',tracked=s&&Object.hasOwn(s,'track'),aimed=s&&Object.hasOwn(s,'pull'),colored=s&&Object.hasOwn(s,'look');
     const optics=readOptics(s);
-    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...Object.keys(optics),...(tracked?['track']:[]),...(aimed?['pull']:[]),...(colored?['look']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
+    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw',...Object.keys(optics),...(detail?['target']:[]),...(part?['section']:[]),...(tracked?['track']:[]),...(aimed?['pull']:[]),...(colored?['look']:[])])||!valid(views,s.view)||!valid(focusModes,s.focus)||
       !valid(sizes,s.size)||!valid(moves,s.move)||!valid(heights,s.height)||!integer(s.frames,3,240)||
       !integer(s.yaw,-32,32)||!isLens(s.lens)){
       throw new Error('Use a camera setting from this stage and 3 to 240 frames per shot.');
     }
+    if(part&&!integer(s.section,1,maxShots))throw Error('Check the playable shot group.');
     if(s.view==='b'&&!pair)throw new Error('Add a second take or change the camera to A.');
     const {view,frames,focus,size,move,height,lens,yaw}=s;
-    return {view,frames,focus,size,move,height,lens,yaw,...optics,...(tracked&&{track:readCameraTrack(s.track,frames)}),
+    return {view,frames,focus,size,move,height,lens,yaw,...optics,...(part&&{section:s.section}),...(detail&&{target:readTarget(s.target)}),...(tracked&&{track:readCameraTrack(s.track,frames)}),
       ...(aimed&&{pull:readPull(s.pull,frames,pair)}),...(colored&&{look:readFinish(s.look)})};
   });
   const {format,set,light,gap}=plan;

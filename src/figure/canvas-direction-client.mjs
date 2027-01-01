@@ -4,7 +4,7 @@ import {setCues,stageDirection} from './set-direction.mjs';
 
 // Use the editor's own select controls and single undo stack. The reading
 // copy and button state never become part of a scene.
-export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
+export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject}){
   const panel=el('advice');
   if(!panel)return;
   const hint=el('try-note'),original=hint.textContent,undo=el('undo-setting');
@@ -16,7 +16,9 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
     const card=button.closest('article'),label=card.querySelector('[data-fs-set-preview]');
     const cues=setCues(card.querySelector('p').textContent);
     const key=JSON.stringify([cues.layout,cues.edits]);
-    let next;
+    let next,chosen;
+    const see=card.querySelector('[data-fs-see-prop]');
+    see.onclick=()=>frameObject(chosen);
     button.onclick=()=>{
       pause();
       if(button.disabled||!next)return;
@@ -27,10 +29,13 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
       });
       hint.textContent='Set changed for the whole scene. Undo edit to compare.';
     };
-    return (plan,blocked)=>{
+    return (plan,blocked,cannotFrame)=>{
       const items=plan.dressing??[];
       const current=JSON.stringify(items);
       const active=results.get(key)===current;
+      see.hidden=!active||!items.length;
+      see.disabled=cannotFrame;
+      if(active)chosen=items.length-1;
       const draft=stageDirection(cues,items);
       next=draft.items;
       button.disabled=blocked||active||!draft.modified||JSON.stringify(next)===current;
@@ -77,7 +82,7 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
         (motion?' across the move. Play to compare.':'. Play to compare.'):
       'Check this setting in the controls below.';
   };
-  return (plan,index,blocked)=>{
+  return (plan,index,blocked,cannotFrame)=>{
     const shot=plan.shots[index];
     const title='Shot '+(index+1);
     if(el('for-shot').textContent!==title){
@@ -85,7 +90,7 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
       hint.textContent=original;
     }
     undo.disabled=blocked||el('undo').disabled;
-    for(const update of trials)update(plan,blocked);
+    for(const update of trials)update(plan,blocked,cannotFrame);
     for(const node of all('lens-trial'))node.disabled=blocked||!!shot.track;
     for(const button of choices){
       const key=button.dataset.fsTry;

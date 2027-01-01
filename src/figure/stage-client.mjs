@@ -12,7 +12,9 @@ import {soundDesk} from './stage-cue-client.mjs';
 import {tableDesk} from './stage-reading-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
 import {opticsDesk} from './stage-optics-client.mjs';
-import {opticsAt,cutOptics} from './stage-optics.mjs';
+import {opticsAt} from './stage-optics.mjs';
+import {divideShot} from './stage-insert.mjs';
+import {cutawayDesk} from './stage-insert-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {foregroundDesk} from './stage-foreground-client.mjs';
 import {stageModels} from './stage-model-client.mjs';
@@ -279,7 +281,27 @@ for(const node of all('adjust')){
 const shotOffset=()=>frame-clock.shots[selected].start;
 const optics=opticsDesk(el,change,shotOffset);
 const dress=dressingDesk(el('dressing'),change,()=>{drag=null;});
-const reviewDirection=stageAdvice({el,all,change,shotOffset,refresh:availability,pause:()=>{stop();video.pause();availability();}});
+el('frame-object').onclick=()=>frameObject(el('dressing').querySelector('[data-dress-choice]').selectedIndex);
+function frameObject(select){
+  if(busy||!draw||!plan.dressing?.length||incomplete()||cameras.display())return;
+  stop();video.pause();availability();
+  const mouths=lines.mix()?.mouths;
+  canvas.style.visibility='hidden';
+  cutawayDesk(el('insert'),{plan,frame,index:selected,start:clock.shots[selected].start,select,
+    measure:i=>draw.objectMark(i),
+    angles:(i,fn)=>draw.angles(i,fn),
+    render:trial=>draw(frame,trial,.7,false,mouths),
+    restore(){canvas.style.visibility='';paint(true);},
+    apply(shots){
+      monitor='cut';compare=false;
+      change(n=>{n.plan.shots=shots;});
+      tab('camera');
+      el('shot="size"').focus({preventScroll:true});
+      el('view').scrollIntoView({block:'nearest'});
+    }
+  });
+}
+const reviewDirection=stageAdvice({el,all,change,shotOffset,frameObject,refresh:availability,pause:()=>{stop();video.pause();availability();}});
 
 const warning=el('cover');
 let covered=[];
@@ -330,7 +352,8 @@ function availability(){
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
-  reviewDirection?.(plan,selected,!!busy||!!cameras.display());
+  button('frame-object',!draw||incomplete()||!plan.dressing?.length||!!cameras.display());
+  reviewDirection?.(plan,selected,!!busy||!!cameras.display(),el('frame-object').disabled);
   el('dressing').inert=!!busy||!!cameras.display();
   castView.inert=!!busy||!!cameras.display()||canvas.hidden;
   button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
@@ -484,7 +507,14 @@ function controls(){
   el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;
   for(const node of all('shot')){
     const key=node.dataset.fsShot;
-    if(key==='view')node.querySelector('[value="b"]').disabled=!partner;
+    if(key==='view'){
+      node.querySelector('[value="b"]').disabled=!partner;
+      const detail=node.querySelector('[value="detail"]');
+      detail.hidden=detail.disabled=!s.target;
+    }
+    if(key==='size')for(const choice of node.options){
+      choice.textContent=(s.target?{room:'Wide',full:'Whole object',medium:'Closer',close:'Detail'}:sizes)[choice.value];
+    }
     if(key==='frames')node.max=Math.min(240,maxDuration-clock.frames+s.frames);
     node.value=s[key];
   }
@@ -523,6 +553,7 @@ function controls(){
   el('hint').textContent=plan.shots.length>=maxShots?'This scene has 12 shots. Remove a shot to add another.':
     clock.frames>=maxDuration?'The scene is 24 seconds long. Shorten a shot to make room.':
     s.track?'Cut here to split this move. Each side keeps its own camera frames.':
+    s.target?'Object mark holds a fixed spot on the set. Choose a performer to release the mark.':
     s.view==='stage'&&partner?'Full stage keeps both actors in view. Choose Follow A or B to see a reaction.':
     'Move inside a shot to cut here. Keep at least 3 frames on both sides of the cut.';
   const host=el('strip');
@@ -542,7 +573,7 @@ function strip(){
   plan.shots.forEach((s,i)=>{
     const b=document.createElement('button');
     b.dataset.fsJump=i;b.style.flexGrow=s.frames;
-    b.textContent=(i+1)+' · '+(s.track?'Blender':s.view==='stage'?'Stage':s.view.toUpperCase());
+    b.textContent=(i+1)+' · '+(s.track?'Blender':s.target?'Object':s.view==='stage'?'Stage':s.view.toUpperCase());
     const detail=document.createElement('span');
     detail.textContent=(s.track?'Camera':sizes[s.size])+' · '+s.frames+'f';
     b.append(detail);
@@ -806,6 +837,7 @@ for(const node of [...all('plan'),...all('shot')]){
       if(value==='location')n.plan.site??={...setup.sites[0]};
       else delete n.plan.site;
     }
+    if(k==='view'&&value!=='detail')delete s.target;
     if(k==='frames')length(n,s,value);
     else (node.dataset.fsPlan?n.plan:s)[k]=value;
   },node.type==='range'?node:null);
@@ -879,20 +911,8 @@ for(const node of all('finish'))node.onchange=()=>change(n=>{n.plan[node.dataset
 function cut(reverse){
   change((n,s)=>{
     const split=frame-clock.shots[selected].start;
-    const tail={...s,frames:s.frames-split};
-    cutOptics(s,tail,split,reverse);
-    if(reverse)Object.assign(tail,{view:'b',size:'close',lens:65,focus:'shallow',yaw:0,move:'fixed'});
-    if(s.track){
-      if(reverse)delete tail.track;
-      else tail.track=s.track.slice(split);
-      s.track=s.track.slice(0,split);
-    }
-    if(s.pull){
-      if(reverse)delete tail.pull;
-      else tail.pull=s.pull.slice(split);
-      s.pull=s.pull.slice(0,split);
-    }
-    s.frames=split;
+    const tail=divideShot(s,split,reverse);
+    delete tail.section;
     n.plan.shots.splice(selected+1,0,tail);
   });
   tab('camera');
@@ -902,6 +922,7 @@ el('reverse').onclick=()=>cut(true);
 function insert(duplicate){
   change((n,s)=>{
     const extra=duplicate?{...s}:shot(s.view==='a'&&partner?'b':'a',Math.min(48,maxDuration-clock.frames));
+    delete extra.section;
     n.plan.shots.splice(selected+1,0,extra);
     n.frame=clock.shots[selected].end;
   });

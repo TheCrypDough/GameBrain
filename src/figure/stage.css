@@ -1,3 +1,25 @@
+.film-stage .fs-cutaway {margin:auto;box-sizing:border-box;width:min(95vw,960px);max-width:none;max-height:94dvh;padding:clamp(12px,2vw,24px);color:inherit;background:#151c1c;border:1px solid #4a5651;border-radius:14px;overflow:auto;overscroll-behavior:contain}
+.fs-cutaway::backdrop {background:#020605dc}
+.film-stage .fs-cutaway header {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.film-stage .fs-cutaway h2 {font-size:clamp(1.12rem,3vw,1.56rem);line-height:1.15;margin:0}
+.fs-in-grid {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(278px,1fr);align-items:start;gap:22px}
+.film-stage .fs-cutaway canvas {display:block;max-height:61dvh;max-width:100%;width:auto;height:auto;border-radius:7px;margin:auto;object-fit:contain;background:#0e1313}
+.fs-in-tools {display:grid;gap:11px;min-width:0}
+.fs-in-tools label {min-width:0;display:block}
+.fs-in-tools :is(select,button,input) {display:block;width:100%;max-width:100%;min-height:44px}
+.fs-in-tools output {color:var(--mint);font-variant-numeric:tabular-nums}
+.fs-in-pair {display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.film-stage .fs-cutaway p {font-size:.92rem;line-height:1.4;margin:0;color:var(--quiet)}
+.film-stage .fs-cutaway [data-in-read] {color:inherit;font-variant-numeric:tabular-nums;margin-top:8px}
+@media(max-width:720px){
+  .fs-in-grid {grid-template-columns:minmax(0,1fr);gap:12px}
+  .film-stage .fs-cutaway canvas {max-height:26dvh}
+  .fs-in-tools {gap:7px}
+}
+@media(max-width:390px){
+  .film-stage .fs-in-pair select {font-size:.9rem;padding-inline:5px}
+  .film-stage .fs-cutaway p {font-size:.87rem}
+}
 .film-stage .fs-trace {margin:auto;box-sizing:border-box;width:min(94vw,860px);max-width:none;max-height:94dvh;padding:clamp(12px,2vw,22px);color:inherit;background:#151c1c;border:1px solid #4a5651;border-radius:14px}
 .fs-trace::backdrop {background:#020605e0}
 .fs-trace header,.fs-trace footer,.fs-trace .fs-edit-shape {display:flex;align-items:center;flex-wrap:wrap;gap:8px}

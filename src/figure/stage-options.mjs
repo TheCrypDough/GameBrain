@@ -49,6 +49,7 @@ export function limitReason({plan,cast},index,{control,value}){
     return plan.set==='key'?'Green screen uses deep focus.':'';
   }
   if(plan.shots[index].track&&control!=='frames'&&control!=='light')return 'Choose Use Studio camera on this shot before changing its camera presets.';
+  if(control==='view'&&value==='detail'&&!plan.shots[index].target)return 'Frame an object first.';
   if(control==='view'&&value==='b'&&cast.length<2)return 'Requires a B performance.';
   if(control==='frames'&&value>limitFor(plan,index))return 'Longer than the remaining scene time.';
   if(control==='focus'&&plan.set==='key'&&value!=='deep')return 'Green screen uses deep focus.';
@@ -72,6 +73,7 @@ export function proposal(record,index,chosen){
   if(focus&&focusMode(shot)!==focus)directFocus(shot,focus);
   directScene(plan,scene,index);
   addEffect(plan,index,effects);
+  if(shot.view!=='detail')delete shot.target;
   return readStage(plan,record.cast.length===2);
 }
 

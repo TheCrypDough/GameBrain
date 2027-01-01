@@ -1,4 +1,4 @@
-import {dressingPanel} from './stage-props-panel.mjs';
+import {dressingPanel,cutawayPanel} from './stage-props-panel.mjs';
 import {canvasDirection} from './canvas-direction.mjs';
 import {front} from './inside-markup.mjs';
 import {reactions} from './inside-rules.mjs';
@@ -468,6 +468,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         </details>
       </section>
     </div>
+    ${cutawayPanel(options)}
     <dialog class="fs-trace" data-fs-trace aria-labelledby="fs-trace-title">
       <header><h2 id="fs-trace-title">Bring part of the picture forward</h2>
         <button type="button" data-fs-discard-front>Cancel</button></header>

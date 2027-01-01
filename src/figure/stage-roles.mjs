@@ -8,7 +8,7 @@ export const cameraShapes={
 };
 
 const choices={
-  view:views,size:sizes,height:heights,
+  view:{stage:views.stage,a:views.a,b:views.b},size:sizes,height:heights,
   yaw:{'-24':'-24','-12':'-12',0:'0',12:'12',24:'24'},
   lens:lensOptions,move:moves,light:lights,focus:{...focusModes,...attention},
   frames:Object.fromEntries([3,6,12,18,24,30,36,42,48,60,72,96,120,144,192,240].map(n=>[n,String(n)]))

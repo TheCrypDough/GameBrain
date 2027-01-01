@@ -230,7 +230,8 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
   await t.test('a moonlit court reopens with two editable hanging lanterns and a keyed dolly zoom',{skip:!executable},async()=>{
     const night=s.filmStage.save(p,take,{id:randomUUID(),partner:null,
       plan:{...coverage(false,'frost'),set:'nightcourt',dressing:[...stageLayout('grove'),prop('chair',152,-146,'red')],
-        shots:[{...shot('stage',13),lens:35,endLens:90}]}});
+        shots:[{...shot('stage',13),lens:35,endLens:90},
+          {...shot('detail',6),size:'full',lens:32,target:[1520,486,-1460,524,972,528]}]}});
     const response=await post(entry.replace(id,night)+'?export=blender',{...field,format:'blend'});
     assert.equal(response.status,200,response.ok?'':await response.text());
     const file=join(tmp,'Moonlit.blend');
@@ -251,6 +252,9 @@ for frame, expected in [(1, 35), (7, 62.5), (13, 90)]:
     assert abs(scene.camera.data.lens - expected) < 0.001
     samples.append(scene.camera.location.y)
 assert abs(samples[-1] - samples[0]) > 1
+scene.frame_set(14)
+assert abs(scene.camera.data.lens - 32) < 0.001
+assert abs(scene.camera.location.x - 1.52) < 0.001
 print("Both lanterns present")`;
     const {stdout}=await execute(executable,[...fresh,'--python-expr',proof,'--',file],options);
     assert.match(stdout,/Both lanterns present/u);

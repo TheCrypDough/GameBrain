@@ -75,6 +75,30 @@ export function stageCamera(T){
   return new T.PerspectiveCamera(30,1,.04,2600);
 }
 
+// Fit a fixed mark measured from a prop's world-space bounds. The lens
+// can move or zoom independently. Removing scenery leaves the empty mark.
+function objectCamera(T,camera,shot,local,w,h){
+  const [x,y,z,width,height,depth]=shot.target.map(n=>n/1000);
+  const {t,mm,arm:lens}=opticsAt(shot,local),aspect=w/h;
+  const arc=shot.move==='left'?-1:shot.move==='right'?1:0;
+  const yaw=(shot.yaw+arc*(t-.5)*24)*Math.PI/180;
+  let pitch=shot.height==='high' ? .39:shot.height==='low'?-.105:.025;
+  const framing={room:1.55,full:1.11,medium:.78,close:.5}[shot.size];
+  const radius=Math.hypot(width,depth);
+  const projected=Math.abs(Math.sin(pitch))*radius+Math.cos(pitch)*height;
+  const span=Math.max(.22,radius/aspect,projected);
+  const push=shot.move==='in'?1-t:shot.move==='out'?t:0;
+  const arm=(span*framing*lens/20.25+.5*Math.hypot(radius,height))*(1+.24*push);
+  if(y+arm*Math.sin(pitch)<.125)pitch=Math.asin(Math.min(1,(.125-y)/arm));
+  camera.aspect=aspect;
+  camera.fov=2*Math.atan(10.125/mm)*180/Math.PI;
+  camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  const centre=new T.Vector3(x,y,z);
+  camera.position.multiplyScalar(arm).add(centre);
+  camera.lookAt(centre);camera.updateProjectionMatrix();
+  return {distance:arm,strength:{deep:0,soft:3,shallow:10}[shot.focus]};
+}
+
 export function frameCamera(T,camera,actors,plan,n,w,h){
   const {shot,local}=frameAt(plan,n);
   if(shot.track){
@@ -84,6 +108,10 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
     camera.quaternion.set(qx,qy,qz,qw).normalize();
     camera.updateProjectionMatrix();
     return shot.pull?actorFocus(T,camera,actors,shot.pull[local]):{distance,strength};
+  }
+  if(shot.view==='detail'){
+    const focus=objectCamera(T,camera,shot,local,w,h);
+    return shot.pull?actorFocus(T,camera,actors,shot.pull[local]):focus;
   }
   const {t,mm,arm:distanceLens}=opticsAt(shot,local);
   const stage=shot.view==='stage',pair=actors.length===2;

@@ -10,12 +10,23 @@ export const radius=.49;
 const angle=d=>Math.atan2(Math.sin(d),Math.cos(d));
 const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
 
+export function playSections(plan,clock=stageTime(plan)){
+  const groups=[];
+  for(const {index,start,end} of clock.shots){
+    const section=plan.shots[index].section;
+    const prior=groups.at(-1);
+    if(section&&prior?.section===section){prior.last=index;prior.end=end;}
+    else groups.push({section,first:index,last:index,start,end});
+  }
+  return groups;
+}
+
 export function firstPlay(plan){
-  const {shots}=stageTime(plan);
-  const lane=(label,gesture,reply,next)=>({label,gesture,reply,first:next,last:next});
-  return {name:'Two ways forward',question:'What will you do?',slot:'a',at:shots[0].end-1,
-    left:lane('Signal a friend','greet','A familiar face turns toward you.',shots.length>1?1:-1),
-    right:lane('Stand your ground','guard','You hold the line.',shots.length>2?2:-1)};
+  const [opening,left,right]=playSections(plan);
+  const lane=(label,gesture,reply,next)=>({label,gesture,reply,first:next?.first??-1,last:next?.last??-1});
+  return {name:'Two ways forward',question:'What will you do?',slot:'a',at:opening.end-1,
+    left:lane('Signal a friend','greet','A familiar face turns toward you.',left),
+    right:lane('Stand your ground','guard','You hold the line.',right)};
 }
 
 export function readPlay(value,plan,pair){

@@ -20,6 +20,7 @@ export function dressingPanel(options){
     </div>
     <div data-dress-tools hidden>
       <label>Selected object<select data-dress-choice></select></label>
+      <button type="button" data-fs-frame-object>Frame object</button>
       <p data-dress-instruction>Drag a dot or use the sliders. Each square is one metre. A and B mark the performers’ starting places.</p>
       <button type="button" data-dress-zoom aria-pressed="false">Zoom to selection</button>
       <canvas width="664" height="564" data-dress-map role="img" aria-label="Overhead view of the set"></canvas>
@@ -32,4 +33,30 @@ export function dressingPanel(options){
     </div>
     <p role="status" data-dress-status></p>
   </details>`;
+}
+export function cutawayPanel(options){
+  return `<dialog class="fs-cutaway" data-fs-insert aria-labelledby="fs-cutaway-title">
+    <header><h2 id="fs-cutaway-title">Frame an object</h2>
+      <button type="button" data-in-cancel>Cancel</button></header>
+    <div class="fs-in-grid">
+      <div>
+        <canvas data-in-view aria-label="Preview of the cutaway"></canvas>
+        <p data-in-read role="status"></p>
+      </div>
+      <div class="fs-in-tools">
+        <label>Subject<select data-in-object></select></label>
+        <div class="fs-in-pair">
+          <label>Framing<select data-in-size>${options({full:'Whole object',medium:'Closer',close:'Detail',room:'Wide'})}</select></label>
+          <label>Angle<select data-in-height>${options({high:'From above',eye:'Level',low:'From below'})}</select></label>
+        </div>
+        <label>Move around <output data-in-value></output>
+          <input type="range" data-in-yaw min="-32" max="32" step="1"></label>
+        <button type="button" data-in-find>Find a clearer angle</button>
+        <p data-in-result role="status" hidden></p>
+        <label>Duration<select data-in-time></select></label>
+        <p>The camera holds this spot even if you move the object later. The scene keeps its timing and sound.</p>
+        <button type="button" class="ac-main" data-in-apply>Insert cutaway</button>
+      </div>
+    </div>
+  </dialog>`;
 }
