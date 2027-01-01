@@ -7928,6 +7928,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
+      <a class="quiet" href="${link}/production/audience">First audience</a>
       <a class="quiet" href="${link}/content/launch-clips">Launch clips</a>
       <a class="quiet" href="${path}/announcement">Project announcement</a>
       <a class="quiet" href="${path}/launch">Launch plan</a>
@@ -7972,7 +7973,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       ${brief && revisions.length ? canConsultSpecialists(scope) ? launchForm(path, brief, scope,
         `<label>Launch revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>`)
         : `<p><a href="${link}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to convene the launch team.</p>`
-        : '<p>Save a campaign brief and a revision to convene the launch team.</p>'}
+        : `<p>Save a campaign brief and a revision for release copy. You can <a href="${link}/production/audience">test your audience idea</a> with the team now.</p>`}
     </section>
     <section id="prelaunch-kits" class="panel feedback"><h2>Prelaunch press kits</h2>
       ${prelaunchRevisions.length ? `<form method="get" action="${path}/prelaunch/export">

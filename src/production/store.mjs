@@ -173,29 +173,30 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
     return {...item(row(owner,key)),notes};
   }
   function save(owner,data){
+    return write(()=>insertPlan(owner,data));
+  }
+  function insertPlan(owner,data){
     const {id:plan,parent,vision,outputs}=normalize(data);
-    return write(()=>{
-      project(owner);
-      const prior=db.prepare('SELECT * FROM production_plan WHERE id=?').get(plan);
-      if(prior){
-        const rows=db.prepare('SELECT spec FROM production_output WHERE plan_id=? ORDER BY position').all(plan);
-        if(prior.project_id!==owner||prior.parent!==parent||prior.vision!==vision||rows.length!==outputs.length||
-           rows.some((r,i)=>r.spec!==JSON.stringify(outputs[i])))outdated();
-        return open(owner,plan);
-      }
-      if(latestId(owner)!==parent)outdated();
-      const version=parent?db.prepare('SELECT version FROM production_plan WHERE id=?').get(parent).version+1:1;
-      db.prepare('INSERT INTO production_plan VALUES (?,?,?,?,?,?)').run(plan,owner,version,parent,vision,now());
-      outputs.forEach((spec,i)=>{
-        const previous=spec.source&&db.prepare(selectOutput+' WHERE o.plan_id=? AND o.id=?').get(parent,spec.source);
-        if(spec.source&&!previous)outdated();
-        if(previous?.project&&mediaFor(spec.kind)!==project(previous.project).media)
-          throw new StudioError('Add a new piece to change the type of a linked project.',409);
-        const key=randomUUID();
-        db.prepare('INSERT INTO production_output VALUES (?,?,?,?,?)').run(key,plan,i,previous?.lineage||key,JSON.stringify(spec));
-      });
+    project(owner);
+    const prior=db.prepare('SELECT * FROM production_plan WHERE id=?').get(plan);
+    if(prior){
+      const rows=db.prepare('SELECT spec FROM production_output WHERE plan_id=? ORDER BY position').all(plan);
+      if(prior.project_id!==owner||prior.parent!==parent||prior.vision!==vision||rows.length!==outputs.length||
+         rows.some((r,i)=>r.spec!==JSON.stringify(outputs[i])))outdated();
       return open(owner,plan);
+    }
+    if(latestId(owner)!==parent)outdated();
+    const version=parent?db.prepare('SELECT version FROM production_plan WHERE id=?').get(parent).version+1:1;
+    db.prepare('INSERT INTO production_plan VALUES (?,?,?,?,?,?)').run(plan,owner,version,parent,vision,now());
+    outputs.forEach((spec,i)=>{
+      const previous=spec.source&&db.prepare(selectOutput+' WHERE o.plan_id=? AND o.id=?').get(parent,spec.source);
+      if(spec.source&&!previous)outdated();
+      if(previous?.project&&mediaFor(spec.kind)!==project(previous.project).media)
+        throw new StudioError('Add a new piece to change the type of a linked project.',409);
+      const key=randomUUID();
+      db.prepare('INSERT INTO production_output VALUES (?,?,?,?,?)').run(key,plan,i,previous?.lineage||key,JSON.stringify(spec));
     });
+    return open(owner,plan);
   }
   function origin(child){
     return db.prepare(`SELECT p.project_id AS owner,c.output_id AS output,p.id AS plan,p.version
@@ -248,7 +249,7 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   }
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
     work,cast:productionCasting(db,write,{project,latest,actors,id,work,origin}),
-    audience:audiences(db,write,{row,latestId,id,shape,field}),
+    audience:audiences(db,write,{row,latestId,id,shape,field,start,insertPlan}),
     choiceReview:(owner,subject)=>reviewChoice(db,owner,subject),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));

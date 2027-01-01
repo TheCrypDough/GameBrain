@@ -46,18 +46,22 @@ function transfer({link,row,target,project,audience:desk},e){
   </section>`;
 }
 
-function composer({row,here,next,audience:{draft,head,current}},e){
+function composer({row,here,next,firstAudience:first,audience:{draft,head,current}},e){
   if(!current)return '';
   const options=startingAngles(row.kind);
   return `<section id="audience-draft">
     <div class="pp-between"><h2>${draft?'Try a different angle':'Start a private draft'}</h2>
       <span class="pp-tag">Draft ${(head?.version??0)+1}</span></div>
     <form action="${here}" method="post" data-au-editor>
-      <input type="hidden" name="id" value="${next}"><input type="hidden" name="prior" value="${head?.id??''}">
-      <input type="hidden" name="source" value="${draft?.id??''}">
+      <input type="hidden" name="id" value="${next}">
+      ${first?`<input type="hidden" name="plan" value="${first.id}">
+        <input type="hidden" name="piece" value="${first.position}">
+        <input type="hidden" name="stamp" value="${first.stamp}">`:
+        `<input type="hidden" name="prior" value="${head?.id??''}">
+        <input type="hidden" name="source" value="${draft?.id??''}">`}
       <p>${draft?'Starting with Draft '+draft.version+'. Saving keeps both versions.':'Write your own or try a starting angle. Change any part.'}</p>
-      <div class="au-angles" data-au-tools hidden>
-        ${options.map((item,i)=>`<button type="button" data-au-angle="${e(JSON.stringify(item))}"><span>${i?'B':'A'}</span>${e(item.name)}</button>`).join('')}
+      <div class="au-angles${first?' au-options':''}" data-au-tools hidden>
+        ${options.map((item,i)=>`<button type="button" data-au-angle="${e(JSON.stringify(item))}"><span>${i?'B':'A'}</span>${e(item.name)}${first?`<small>${e(item.audience)}</small>`:''}</button>`).join('')}
         <button type="button" data-au-angle="{}">Blank</button>
         <button type="button" data-au-undo disabled>Undo</button>
       </div>
@@ -66,8 +70,9 @@ function composer({row,here,next,audience:{draft,head,current}},e){
         <textarea name="${key}" rows="${i===1?4:3}" required maxlength="${campaignLimits[key]}" placeholder="${e(examples[key])}">${e(draft?.[key]??'')}</textarea>
         <small class="au-status" data-au-credit="${key}"></small>
       </label>`).join('')}
-      <div class="pp-row"><button class="action" type="submit">Save private draft</button>
-        <a href="#campaign">Campaign brief ↓</a></div>
+      ${first?`<p>Your first private plan will include ${first.plan.outputs.length===1?'this piece':'all '+first.plan.outputs.length+' pieces above'}. Only this piece gets a draft. You can invite the team next. Nothing is sent or published.</p>`:''}
+      <div class="pp-row"><button class="action" type="submit">${first?'Save private plan and draft':'Save private draft'}</button>
+        ${first?'':'<a href="#campaign">Campaign brief ↓</a>'}</div>
     </form>
   </section>`;
 }
@@ -88,7 +93,43 @@ function side({row,audience:{drafts,draft,current},here,link},e){
   </aside>`;
 }
 
+function pieces({saved,base,row,firstAudience:first,here},e){
+  const rows=(saved??first.plan).outputs;
+  if(rows.length<2)return '';
+  return `<nav class="au-pieces" aria-label="Choose an audience by piece">
+    ${rows.map((piece,i)=>{
+      const href=saved?base+'/'+saved.id+'/'+piece.id+'/audience':here+'?piece='+i;
+      const count=rows.filter(r=>r.kind===piece.kind&&r.name===piece.name).length;
+      const label=formats[piece.kind];
+      return `<a href="${href}"${piece===row?' aria-current="page"':''}>${count>1?(i+1)+' · ':''}${e(label)}${piece.name!==label?' · '+e(piece.name):''}</a>`;
+    }).join('')}
+  </nav>`;
+}
+
+function opening(view,e){
+  const {base,project,row,firstAudience:{plan}}=view;
+  const root='/studio/projects/'+project.id;
+  return `<div class="pp au" data-audience-desk>
+    <nav class="pp-links" aria-label="Audience navigation">
+      <a href="${root}">← Project</a>
+      <a href="${base}">Adjust production plan</a>
+      <a href="${root}/marketing">Marketing</a>
+    </nav>
+    <header>
+      <div class="pp-tag">First audience · ${e(formats[row.kind])}</div>
+      <h1>Who would want more?</h1>
+      <p>Pick one moment and one question to ask. A rough sketch or a short description is enough to start.</p>
+      ${pieces(view,e)}
+    </header>
+    <div class="au-layout">
+      <aside><h2>Your idea</h2><p class="au-words" dir="auto">${e(plan.vision)}</p></aside>
+      <div class="au-work">${composer(view,e)}</div>
+    </div>
+  </div><script type="module" src="/production/audience.js"></script>`;
+}
+
 export function audiencePage(view,e){
+  if(view.firstAudience)return opening(view,e);
   const {base,project,link,row,audience:{current},saved}=view;
   return `<div class="pp au" data-audience-desk>
     <nav class="pp-links" aria-label="Audience navigation">
@@ -101,6 +142,7 @@ export function audiencePage(view,e){
     <header><div class="pp-tag">${e(formats[row.kind])} · <bdi>${e(row.name)}</bdi></div>
       <h1>First audience</h1>
       <p>Who will care about this piece, and what would make them want more?</p>
+      ${pieces(view,e)}
     </header>
     <div class="au-layout">
       ${side(view,e)}<div class="au-work">

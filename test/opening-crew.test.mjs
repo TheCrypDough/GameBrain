@@ -88,6 +88,11 @@ test('a creative starting point keeps technical and release crews in reach',()=>
 
 test('the first choice matches the medium and keeps a private start for the other pieces',()=>{
   const options=body=>openingStarts(body,'content').map(o=>o.key);
+  assert.deepEqual(options('A book, an anime film and a game. Market it from day one.'),
+    ['adaptation','fiction','cel','design','takeover','launch']);
+  assert.deepEqual(options('Marketing for my game'),['launch','design']);
+  assert.ok(!options('A platformer in a fish market.').includes('launch'));
+  assert.ok(!options('A film. No marketing.').includes('launch'));
   const body='A game and an animated film about a city. Make it an anime adventure with a playable opening. Launch a teaser.';
   assert.deepEqual(options(body),['takeover','design','cel','trailer']);
   assert.deepEqual(options('A standalone film and a separate platformer.'),['board','scroll']);

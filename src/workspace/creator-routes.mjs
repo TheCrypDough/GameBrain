@@ -53,6 +53,7 @@ const entryPoints={
 // These tasks go straight to a tool and a single editable workflow. No
 // choice contains part of the search text, an account or an asset path.
 const tasks={
+  audience:['production/audience','launch','growth-strategist','Choose one audience and one moment. Ask what they expect to happen next before making a campaign.'],
   voice:['content/record-voice','dubbing','voice-specialist','Record one line and listen for a clean start and finish before keeping a take.'],
   scan:['splats','city','geospatial-mapping-specialist','Start with The Orrery or an approved scan. Use Walk from here to try a turn.'],
   model:['content/models','model','blender-build-specialist','Check one model’s scale and origin in the scene before placing the rest.'],
@@ -118,6 +119,7 @@ export function makeGoalFinder(routes,positivePitch){
     const film=has(/\b(?:movies?|films?|cinema|screenplay|videos?|cinematic|shorts?)\b/u);
     const game=has(/\b(?:games?|gameplay|playable|player|interactive)\b/u);
     const book=has(/\b(?:novels?|books?|prose|chapters?|manuscript|passage|short story)\b/u);
+    if(has(/\b(?:first audience|day (?:one|1) marketing|marketing from day (?:one|1)|find (?:my |our |an? )?(?:first )?(?:players|readers|viewers|audience)|who (?:will|would|might) (?:care|read|watch|play)|grow an audience)\b/u))return 'audience';
     if(has(/\b(?:combine|compare|merge|pick|choose|mix)\b/u)&&has(/\b(?:replies|answers|responses|opinions)\b/u))return 'replies';
     if(has(/\b(?:chat ?gpt|codex|claude|antigravity|gemini|ollama|providers?|subscriptions?)\b/u)||
       has(/\b(?:switch|choose|change|assign|select)\b/u)&&has(/\bmodels?\b/u)&&!has(/\b(?:3d|mesh|blender|tripo)\b/u))return 'models';
@@ -152,7 +154,7 @@ export function makeGoalFinder(routes,positivePitch){
     if(has(/\b(?:remembers?|memory|recall|recognise|recognize)\b/u)&&has(/\b(?:npcs?|character|companion|enemy|conversation|player)\b/u))return 'return';
     if(has(/\b(?:hire|assemble|pick|choose|find|staff|build|select)\b/u)&&has(/\b(?:crew|team|people|specialists?|agents?)\b/u))return 'studio';
     if(has(/\b(?:meet|talk|chat|ask|discuss|message)\b/u)&&has(/\b(?:leads?|agents?|team|crew|departments?|director|producer|specialists?)\b/u))return 'crew';
-    if(has(/\b(?:market|promote|publicize|find players|grow an audience|reach people|first players|find an audience)\b/u))return 'launch';
+    if(has(/\b(?:market|promote|publicize|reach people|first players)\b/u))return 'launch';
     if(has(/\b(?:footage|trim|rough cut|timeline|edit clips?|video editing|edit (?:a |my |the )?(?:movie|video|film))\b/u))return 'edit';
     if(has(/\b(?:make|generate|create|write|compose)\b/u)&&has(/\bmusic\b/u))return 'music';
     if(has(/\b(?:compose|score|soundtrack)\b/u)&&!has(/\b(?:player|gameplay|high score|leaderboard|review)\b/u))return 'score';
