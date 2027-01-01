@@ -49,9 +49,11 @@ export function fitPanel(project,base,e){
       ${Object.entries(stageStyles).map(([key,label])=>`<option value="${key}">${e(label)}</option>`).join('')}
     </select></label>
     <div class="ac-links">
+      <button type="button" data-ac-all-styles aria-haspopup="dialog">See all looks</button>
       <button type="button" data-ac-compare-fit aria-pressed="false">Compare on actor</button>
       <span data-ac-fit-side hidden>Trial on left</span>
     </div>
+    <label class="ac-toggle"><input type="checkbox" checked data-ac-treatment>Preview film finish</label>
     <div class="ac-samples">${Object.entries(optionsForFit).map(([key,label])=>
       `<label class="ac-toggle"><input type="checkbox" data-ac-part="${key}" checked>
         <span><b>${label}</b><span data-ac-how="${key}"></span></span>
@@ -67,7 +69,7 @@ export function fitPanel(project,base,e){
       <p class="ac-hint" data-ac-screen-note></p>
     </div>
     <p class="ac-note" data-ac-watch></p>
-    <p class="ac-hint">Keeps the face, action, timing and pose keys. Build and gesture can change stride. Film stage adds the surface treatment. The rig stays stylized.</p>
+    <p class="ac-hint">Keeps the face, action, timing and pose keys. Build and gesture can change stride. Film finish previews the treatment and pose rate. It stays out of the GLB. The rig stays stylized.</p>
     <div class="ac-links"><a href="${base}/look" target="_blank" rel="noopener">Design a look ↗</a>
       <a href="${base}/workspace?job=wardrobe">Wardrobe team →</a></div>
   </div>`;

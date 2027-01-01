@@ -187,8 +187,31 @@ export function actorContent({project,view},e){
           <p class="ac-hint">The face is stylized in all four builds. Start with a saved portrait from <a href="${base}/characters">Live characters</a> to carry over its features.</p>
         </div>
         ${fitPanel(view.fitLook,base,e)}
+        <dialog class="ac-room" data-ac-room aria-labelledby="ac-room-title" aria-describedby="ac-room-guide">
+          <header>
+            <div><h2 id="ac-room-title" data-ac-room-title></h2>
+              <p id="ac-room-guide" data-ac-room-brief></p></div>
+            <button type="button" data-ac-leave-room aria-label="Close fitting room" autofocus>×</button>
+          </header>
+          <div class="ac-turns">
+            <div class="ac-links" role="group" aria-label="View all fittings">
+              <button type="button" data-ac-turn="20">Front</button>
+              <button type="button" data-ac-turn="90">Side</button>
+              <button type="button" data-ac-turn="160">Back</button>
+              <button type="button" data-ac-turn="0">Silhouette</button>
+            </div>
+            <span class="ac-hint" data-ac-room-note role="status"></span>
+          </div>
+          <div data-ac-rack></div>
+          <div class="ac-turns">
+            <strong data-ac-room-choice></strong>
+            <button type="button" class="ac-main" data-ac-pick></button>
+          </div>
+        </dialog>
         <div id="ac-wardrobe" data-ac-panel hidden>
-          <h2>Clothing</h2>
+          <div class="ac-turns"><h2>Clothing</h2>
+            <button type="button" data-ac-all-clothes aria-haspopup="dialog">See all outfits</button>
+          </div>
           ${select('suit','Outfit',suits)}
           <div class="ac-colors">${[['fabric','Fabric'],['trim','Accent'],['pants','Trousers']].map(([id,label])=>
             `<label>${label}<input type="color" data-actor="${id}" value="${d[id]}"></label>`).join('')}</div>
