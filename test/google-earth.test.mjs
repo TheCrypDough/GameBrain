@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { localPoint, localSight, sighting, bestFrame, earthRadius } from '../src/earth-tracking.mjs';
+import { stageHost } from './fixtures/stage-host.mjs';
 import { createEarthIntake, earthTracking } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -25,6 +27,114 @@ const sample = {
   trackPoints: [{ name: 'Equator marker', position: { x: 6_371_010, y: 10.25, z: 0 } }]
 };
 const bytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+
+// Two equivalent camera movements over a point 11 metres above the
+// equator. At this longitude ENU east is ECEF Y and up is ECEF X.
+function landmark(translated=false){
+  const position=(east,up)=>translated?{x:up,y:east,z:0}:{x:east,y:0,z:up};
+  const attributes=[['longitude',-180,180,.5],['latitude',-90,90,.5],['altitude',1,101,.1]]
+    .map(([type,minValueRange,maxValueRange,relative])=>({type,value:{minValueRange,maxValueRange,relative}}));
+  return {...sample,numFrames:3,
+    cameraFrames:[-18,0,18,85].map(east=>({
+      position:position(east,80),fovVertical:45,
+      rotation:translated?{x:0,y:-90,z:90}:{x:180,y:0,z:0},
+      coordinate:{latitude:0,longitude:Math.atan2(east,earthRadius+91)*180/Math.PI,
+        altitude:Math.hypot(earthRadius+91,east)-earthRadius}
+    })),
+    trackPoints:[{name:'Clock tower',position:position(0,0),coordinate:{isOrigin:true,position:{attributes}}},
+      {name:'East arch',position:position(85,0)}]};
+}
+
+test('a supplied geographic landmark distinguishes local axes and places the camera, aim and terrain together',()=>{
+  for(const shifted of [true,false]){
+    const track=earthTracking(bytes(landmark(shifted)));
+    assert.equal(track.system,shifted?'translated':'enu');
+    assert.deepEqual(track.anchor,{latitude:0,longitude:0,radius:earthRadius});
+    assert.deepEqual(localPoint(track,track.frames[0].position),[-18,0,91]);
+    assert.deepEqual(localPoint(track,track.markers[0].position),[0,0,11]);
+    const ray=localSight(track,track.frames[0].rotation);
+    assert.ok(Math.hypot(ray[0],ray[1],ray[2]+1)<1e-9);
+    const hit=sighting(track,track.frames[0],track.markers[0]);
+    assert.ok(Math.abs(hit.u-(.5+18*9/(2*80*Math.tan(Math.PI/8)*16)))<1e-9);
+    assert.ok(Math.abs(hit.v-.5)<1e-9);
+    assert.deepEqual(bestFrame(track,track.markers[0]),{best:1,count:3});
+    assert.deepEqual(bestFrame(track,track.markers[1]),{best:-1,count:0});
+  }
+  const direct=landmark();
+  direct.trackPoints[0].coordinate={latitude:0,longitude:0,altitude:11};
+  assert.equal(earthTracking(bytes(direct)).system,'enu');
+  const mixed=landmark();
+  mixed.cameraFrames[2]=landmark(true).cameraFrames[2];
+  assert.throws(()=>earthTracking(bytes(mixed)),/disagree/);
+  const unknown=landmark();
+  delete unknown.trackPoints[0].coordinate;
+  assert.throws(()=>earthTracking(bytes(unknown)),/origin/);
+  const close=landmark();
+  close.cameraFrames.forEach(frame=>{frame.coordinate={latitude:0,longitude:0,altitude:11};frame.position={x:0,y:0,z:0};});
+  assert.throws(()=>earthTracking(bytes(close)),/ambiguous/);
+  const duplicate=landmark();
+  duplicate.trackPoints.push(duplicate.trackPoints[0]);
+  assert.throws(()=>earthTracking(bytes(duplicate)),/origin/);
+});
+
+test('inspect and reframe a camera on a phone without Blender, uploading or contacting a map service',
+  {skip:!chromiumPath,timeout:30000},async t=>{
+  const {launch,base,cookie}=await stageHost(t);
+  const app=await launch();
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const origin=new URL(base).origin,[name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],requests=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.setDefaultTimeout(10000);
+  await page.goto(base+'/content/earth-camera');
+  page.on('request',r=>requests.push(r.url()));
+  const el=key=>page.locator('[data-earth-'+key+']');
+  const load=data=>el('file').setInputFiles({name:'Path.json',mimeType:'application/json',buffer:bytes(data)});
+  await load(landmark());
+  await el('monitor').waitFor();
+  assert.match(await el('type').innerText(),/east, north, up/);
+  assert.match(await el('anchor').innerText(),/Clock tower/);
+  await el('best').tap();
+  assert.equal(await el('frame').inputValue(),'2');
+  assert.match(await el('distance').innerText(),/80 m ·|80 m from camera/);
+  await el('point').selectOption('1');
+  assert.ok(await el('best').isDisabled());
+  assert.match(await el('count').innerText(),/never enters/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await load({...landmark(),trackPoints:[]});
+  await el('monitor').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('[data-earth-file]').validationMessage.includes('origin'));
+  await load(sample);
+  await el('monitor').waitFor();
+  assert.match(await el('type').innerText(),/Global/);
+  assert.ok(await el('file').evaluate(node=>node.validity.valid));
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(requests,[]);
+});
+
+test('wraps longitudes past the date line and checks implicit angular ranges against independent positions',()=>{
+  for(const sign of [-1,1]){
+    const camera=structuredClone(sample);
+    for(const frame of camera.cameraFrames){
+      frame.coordinate.longitude=sign*187;
+      const angle=-sign*173*Math.PI/180;
+      const radius=earthRadius+frame.coordinate.altitude;
+      frame.position={x:Math.cos(angle)*radius,y:Math.sin(angle)*radius,z:0};
+    }
+    const path=earthTracking(bytes(camera));
+    assert.equal(path.anchor.longitude,-sign*173);
+    assert.equal(path.system,'global');
+    camera.cameraFrames[1].coordinate.longitude=sign*188;
+    assert.throws(()=>earthTracking(bytes(camera)),/Global coordinates/);
+  }
+  const local=landmark(true);
+  const ranges=local.trackPoints[0].coordinate.position.attributes;
+  for(const field of ranges.slice(0,2))field.value={relative:.5};
+  assert.equal(earthTracking(bytes(local)).system,'translated');
+  delete ranges[2].value.maxValueRange;
+  assert.throws(()=>earthTracking(bytes(local)),/Tracking Data/);
+});
 
 test('validates Global coordinates and preserves the endpoint sample when exported', () => {
   const parsed = earthTracking(bytes(sample));
@@ -100,6 +210,7 @@ test('imports an Earth Studio camera through Content Studio and opens the pinned
       await context.addCookies([{ name, value, url: origin }]);
       const page = await context.newPage();
       await page.goto(origin + path.replace('/earth-camera', ''));
+      await page.locator('[data-cs-group] summary').filter({hasText:'Build a world'}).click();
       await page.getByRole('link', { name: 'Google Earth cameras' }).click();
       await page.getByLabel('Scene title').fill('Island approach');
       await page.getByLabel('3D tracking JSON').setInputFiles({ name: 'Island tracking.json', mimeType: 'application/json', buffer: fixture });
@@ -181,6 +292,41 @@ assert not bpy.data.images and not bpy.data.movieclips
     assert.deepEqual(await readFile(join(recovered, 'library', camera.id)), await readFile(sceneFile));
   }
   finally { reopened.close(); }
+  // Open both normalizations with native Blender and compare the projection
+  // with the device preview, including a rolled, translated input.
+  for(const shifted of [true,false]){
+    const source=bytes(landmark(shifted));
+    const saved=await send(path,upload(source));
+    assert.equal(saved.status,303,saved.status===303?'':await saved.text());
+    const [version]=store.library.earthCameras(project);
+    const asset=await send(download(version.asset_id,version.id));
+    assert.equal(asset.status,200);
+    await writeFile(sceneFile,Buffer.from(await asset.arrayBuffer()));
+    const tracking=earthTracking(source);
+    const hit=sighting(tracking,tracking.frames[0],tracking.markers[0]);
+    await writeFile(probe,`import bpy
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
+s=bpy.context.scene
+assert s['Earth Studio axes']=='${tracking.system}'
+assert s['Earth Studio origin marker']=='Clock tower'
+marker=bpy.data.objects['Clock tower'].location
+assert (marker-Vector((0,0,11))).length < 0.001
+assert (bpy.data.objects['East arch'].location-Vector((85,0,11))).length < 0.001
+for n,east in [(1,-18),(2,0),(3,18),(4,85)]:
+    s.frame_set(n)
+    assert (s.camera.location-Vector((east,0,91))).length < 0.001
+    projected=world_to_camera_view(s,s.camera,marker)
+    assert projected.z>0 and abs(projected.y-0.5)<0.001
+    if n==1:
+        assert abs(projected.x-${hit.u})<0.001
+    if n==2:
+        assert abs(projected.x-0.5)<0.001
+assert s.frame_end==3
+`);
+    await run(executable,['--background','--factory-startup','--disable-autoexec',sceneFile,
+      '--python-exit-code','1','--python',probe],{timeout:20000});
+  }
 });
 
 test('the Earth camera page links to independent elevation and city sources with or without Blender',async()=>{

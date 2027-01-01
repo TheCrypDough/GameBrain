@@ -1,0 +1,12 @@
+.earth-desk,.earth-desk form,.earth-monitor,.earth-monitor label,.earth-monitor select{min-width:0;max-width:100%}
+.earth-desk [hidden]{display:none}
+.earth-desk [data-earth-status]{margin:.25rem 0;color:#e2d7a5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.earth-desk [data-earth-status]:empty{display:none}
+.earth-monitor{padding:12px;background:#101d1e;border:1px solid #3f615e;border-radius:10px;overflow-wrap:anywhere}
+.earth-monitor h3,.earth-monitor label{color:#b7ebe2;font-size:1rem;margin:0}
+.earth-monitor p{font-size:.92rem;line-height:1.5;color:#c4d6d3;margin:.3rem 0;font-variant-numeric:tabular-nums}
+.earth-monitor canvas{width:100%;height:auto;display:block;margin:.7rem 0;border:1px solid #3c5652;border-radius:5px}
+.earth-monitor [data-earth-frame]{width:100%;margin:0;min-height:40px;padding:0;accent-color:#95e6d4}
+.earth-monitor [data-earth-target]{border-top:1px solid #3f615e;margin-top:12px;padding-top:12px}
+.earth-monitor [data-earth-distance]{color:#ffda9f}
+.earth-monitor [data-earth-best]{margin:.4rem 0;min-height:44px}

@@ -6249,15 +6249,32 @@ export function earthCamerasPage(project, ready, cameras) {
       <a href="${base}/content/city">your own building footprints or an original district</a>. Check the rights for each layer.</p>
     <div class="row"><a class="quiet" href="https://earth.google.com/studio/docs/advanced-features/3d-camera-export/" rel="noreferrer" target="_blank">Earth Studio export guide ↗</a>
     <a class="quiet" href="https://about.google/brand-resource-center/products-and-services/geo-guidelines/" rel="noreferrer" target="_blank">Google’s usage guidelines ↗</a></div></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>Import a camera</h2>
-      ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
-        ${input('title', 'Scene title', 100)}
-        <label>3D tracking JSON<input type="file" name="tracking" accept=".json" required></label>
-        <p class="muted">In Earth Studio, export 3D Tracking Data as JSON and choose Global coordinates. Include the 3D camera and any track points. Upload up to 12 MiB.</p>
+    <div class="detail-grid studio-grid"><section class="panel earth-desk" data-earth-preview>
+      <h2>Check the shot</h2>
+      <p class="muted">Export 3D Tracking Data as JSON in Earth Studio. Include the camera and your track points. Choose Global coordinates or use a Local origin with its geographic position.</p>
+      ${ready?`<form method="post" enctype="multipart/form-data" action="${path}">`:''}
+        <label>3D tracking JSON<input type="file" data-earth-file${ready?' name="tracking" required':''} accept=".json"></label>
+        <p class="muted">Up to 12 MiB. The preview stays on this device.${ready?' The file goes to Studio when you create the Blender scene.':''}</p>
+        <p role="status" data-earth-status></p>
+        <section class="earth-monitor" data-earth-monitor hidden aria-label="Shot preview">
+          <h3 data-earth-type></h3><p data-earth-anchor></p>
+          <canvas width="640" height="354" data-earth-map role="img" aria-label="Overhead camera path in teal, facing north up. The selected track point is gold."></canvas>
+          <label><span data-earth-clock></span><input type="range" min="1" max="1" data-earth-frame aria-label="Camera frame"></label>
+          <p data-earth-height></p><p data-earth-detail></p>
+          <div data-earth-target hidden>
+            <label>Track point<select data-earth-point></select></label>
+            <canvas width="640" height="360" role="img" aria-label="Selected point projected onto the film frame" data-earth-view></canvas>
+            <p data-earth-distance></p><p data-earth-count></p>
+            <button type="button" class="quiet" data-earth-best>Best framing</button>
+            <p>Find the frame closest to center. Buildings and terrain can still hide this point.</p>
+          </div>
+        </section>
+        ${ready?`${input('title', 'Scene title', 100)}
         <label>Credit (optional)<input name="credit" maxlength="200"></label>
         <label>Usage rights (optional)<input name="rights" maxlength="400"></label>
         <button class="action">Create Blender scene and pin</button>
-      </form>` : '<p>Configure native Blender on the Studio host to import Earth Studio cameras.</p>'}
+      </form>`:'<p>Configure native Blender on the Studio host to import Earth Studio cameras.</p>'}
+      <script type="module" src="/earth-preview.mjs"></script>
     </section><section><h2>Camera scenes</h2>
       ${cameras.length ? `<ul class="index">${cameras.map(camera => `<li class="project-row" id="earth-${e(camera.id)}">
         <div><h3><a href="${assetPath(camera.asset_id)}#version-${e(camera.id)}">${e(camera.title)}</a></h3>
