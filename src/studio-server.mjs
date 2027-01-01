@@ -3799,6 +3799,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            if(fields.firstLook!==undefined&&(fields.askTeam!=='yes'||!fields.firstLook||
+                Object.keys(fields).some(key=>!key.startsWith('role-')&&!key.startsWith('model-')&&
+                  !['id','brief','scopeId','askTeam','firstLook','watchPlay','filmCue','playCue','teamPlan','suggestCrew','handoffLead'].includes(key))))
+              throw new StudioError('Ask about one rehearsal in a separate question.');
             if (fields.selectedLines !== undefined && (fields.askTeam !== 'yes' ||
                 Object.keys(fields).some(key=>!key.startsWith('role-')&&!key.startsWith('model-')&&
                   !['id','brief','scopeId','askTeam','selectedLines'].includes(key)))) {
@@ -3889,7 +3893,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 throw new StudioError('Choose a team question or a new brief.');
               }
               const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet, recordingEdit, studioWork, reviewDraft,
-                selectedLines: fields.selectedLines,
+                selectedLines: fields.selectedLines,firstLook:fields.firstLook,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {

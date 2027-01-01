@@ -9,14 +9,15 @@ const names={scroll:'Platformer',stealth:'Stealth',shooter:'First person',
 // Read each suggestion on its own. Advice about one setting can disagree
 // across replies. Neither speaker order nor the last match wins the vote.
 export function playSuggestions(missions,p,raw,requested){
-  const {keys,lines}=missions.canvasLines(p,raw);
+  const {keys,lines,take}=missions.canvasLines(p,raw);
+  const starter=take?.type==='game'?take:null;
   const detected=lines.map(preferredLevel).find(key=>Object.hasOwn(names,key));
-  const genre=requested??detected??'scroll';
+  const genre=requested??starter?.genre??detected??'scroll';
   if(!Object.hasOwn(names,genre))throw new StudioError('Choose a game in Level Studio.');
   const kind=levelKind(genre);
   const rows=lines.map(line=>({line,options:Object.entries(levelSuggestions(genre,line)).map(([key,value])=>
     ({key,value,label:kind.options[key][0]}))}));
-  return {genre,keys,rows,tryIt:kind.tryIt};
+  return {genre,keys,rows,tryIt:kind.tryIt,...(starter?.genre===genre&&{starter})};
 }
 
 export function canvasSettings(source,path,e){
@@ -24,7 +25,7 @@ export function canvasSettings(source,path,e){
   const {genre,keys,rows,tryIt}=source;
   const query=encodeURIComponent(JSON.stringify(keys));
   return `<details class="lv-advice" data-lv-advice open>
-    <summary>From Canvas · ${names[genre]}</summary>
+    <summary>${source.starter?'Your rehearsal':'From Canvas'} · ${names[genre]}</summary>
     <p>Try a setting, play, then undo it to compare. The lines stay out of saves and downloads.</p>
     <div class="lv-advice-lines">${rows.map(({line,options})=>`<article>
       <p dir="auto">${e(line)}</p>

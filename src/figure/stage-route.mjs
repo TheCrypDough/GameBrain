@@ -180,6 +180,13 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       plan=blockingFor(story);
     }else if(!id&&!take&&query.size===1&&query.has('lines')){
       advice=store.missions.canvasLines(p,query.get('lines'));
+      if(advice.take?.type==='film'){
+        const {plan:initial,a,b,frame}=advice.take;
+        plan=initial;
+        lead=shots.standIn('a',a);
+        if(b)standby=shots.standIn('b',b);
+        advice.frame=frame;
+      }
     }else if(!id&&!take&&query.size===1&&query.has('rehearsal')){
       const {plan:initial,a,b,labels}=stageSetup(canvasBrief(store,p,query.get('rehearsal')));
       plan=initial;start={labels,canvas:true};

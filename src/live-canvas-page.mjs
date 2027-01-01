@@ -991,7 +991,11 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
         <input type="range" aria-label="Frame of the rehearsal" min="1" value="1">
         <output></output>
       </div>
-      <p class="lc-first-tip"></p>
+      <div class="lc-first-help">
+        <button type="button" class="quiet" data-consult hidden aria-haspopup="dialog">Ask about this test</button>
+        <button type="button" class="quiet" data-return-brief>← Brief</button>
+        <p class="lc-first-tip"></p>
+      </div>
     </section>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"
@@ -1107,6 +1111,7 @@ export function liveCanvasPage(project, settings) {
               <small>Posts stay linked to frame ${settings.cameraFrame.frame} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${selected ? `<input type="hidden" name="revisionId" value="${id}"><input type="hidden" name="source" value="${e(source)}">
               ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
+            <small hidden data-test-context>Rehearsal · Your question, project type and team discussion only. Clear both text and recipients to leave.</small>
             <div class="lc-recipient">
               <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
               ${prepare?'<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>':''}

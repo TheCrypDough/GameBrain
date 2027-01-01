@@ -1,5 +1,6 @@
 import { crewReview } from './crew-review/store.mjs';
 import { canvasCatchUp } from './canvas-catch-up.mjs';
+import {openingTake,replyTake} from './canvas-take.mjs';
 import { selectedReplies, selectionKeys, verifySelectedReplies } from './selected-replies.mjs';
 import { twoLeads } from './responsibilities/leads.mjs';
 import { responsibilities } from './responsibilities/store.mjs';
@@ -3809,7 +3810,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasLines(projectId,raw) {
       if(typeof raw!=='string'||raw.length>800)throw new StudioError('Reopen your selection on Canvas.',409);
       const {selection}=selectedReplies(db,projectId,selectionKeys(raw));
-      return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line)};
+      const take=replyTake(db,projectId,selection.missionId);
+      return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line),...(take&&{take})};
     },
     canvasTeamSource,
     canvasOption,
@@ -3837,10 +3839,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, selectedLines, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork, reviewDraft }, validateTask, lineupTransaction) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, selectedLines, firstLook, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork, reviewDraft }, validateTask, lineupTransaction) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const selections = selectedLines === undefined ? null : selectionKeys(selectedLines);
+      if(firstLook!==undefined&&(kind!=='direct'||postId||view||selections||camera||recordingEdit||referenceSet||
+          studioWork||reviewDraft||checkAdvice||delegate||typeof firstLook!=='string'||!firstLook))
+        throw new StudioError('Ask about one rehearsal at a time.');
       if (selections && (kind !== 'direct' || postId || view || teamPlan || suggestCrew || handoffLead ||
           delegate || camera || recordingEdit || referenceSet || studioWork || reviewDraft || checkAdvice)) {
         throw new StudioError('Choose only the selected lines for a direct follow-up.');
@@ -4007,6 +4012,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if ((camera || referenceSet || recordingEdit || studioWork) && (!direct || binding || [camera, referenceSet, recordingEdit, studioWork].filter(Boolean).length > 1)) throw new StudioError('Choose one source for your question.');
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(selections ? ['quoted-replies',selections] : []),
+          ...(firstLook ? ['rehearsal',firstLook] : []),
           ...(camera ? ['camera', camera.move, camera.frame] : []),
           ...(referenceSet ? ['references', referenceSet] : []),
           ...(recordingEdit ? ['recording', recordingEdit] : []),
@@ -4177,7 +4183,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
         }
-        const reviewOnly = Boolean(selections || studioWork || recordingEdit || referenceSet || camera ||
+        const take=firstLook?openingTake(db,projectId,firstLook):null;
+        const reviewOnly = Boolean(take || selections || studioWork || recordingEdit || referenceSet || camera ||
           isReviewPost(db, projectId, kind, postId));
         // A project pitch could give away a title or bias a first impression.
         const source = selections ? selectedReplies(db,projectId,selections) :
@@ -4196,6 +4203,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           : moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
           canvasReference: planningReference(projectId, null, binding) }
           : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId, reviewOnly));
+        // A reply inherits the original test only while this discussion
+        // still concerns it. A newly attached revision or review owns its own context.
+        const parentId=source.selection?.missionId??source.missionId;
+        const opening=take??(reviewOnly&&parentId&&!binding&&!studioWork&&!recordingEdit&&!camera&&!referenceSet?
+          replyTake(db,projectId,parentId):null);
         const peerLeads = direct && source.crewProposal && !delegate && !teamPlan && !checkAdvice && roles.length > 1 &&
           roles.every(recipient => handoffLeads.includes(recipient));
         if (watchPlay && !handoffLead && !peerLeads) {
@@ -4241,10 +4253,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (watchPlay) input.specialistWork.leadCues = watchPlay;
           }
           if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), ...(clarification && { clarification }), next: roles[index+1]?.id ?? null };
-          input.canvasQuestion = { scopeId, ...(continuity && { storySource: storyChecks.signature(scopeId,continuity) }), ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
+          input.canvasQuestion = { scopeId, ...(!index&&opening&&{openingTake:opening}), ...(continuity && { storySource: storyChecks.signature(scopeId,continuity) }), ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(peerLeads && watchPlay && { watchPlay }),
             ...(teamPlan && { teamPlan: true, planningFocus }) }) };
-          if (reviewOnly && !selections && direct && !postId && !delegate && !handoffLead && !suggestCrew)
+          if (reviewOnly && !take && !selections && direct && !postId && !delegate && !handoffLead && !suggestCrew)
             input.canvasQuestion.part = reviewPart(reviewDraft, goal, role.id);
           // Use the creator's assignment only on an unchanged saved request.
           // More specialized exercises, extra recipients and edited messages
@@ -4326,6 +4338,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :
               reviewOnly ? 'Respond to the creator from your own craft. Treat new ideas as suggestions. You have no access to the reviewed media or project background.' :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
+          if(take)task.instructions+=' You have only the creator’s question. Treat the stated settings as facts and proposed changes as suggestions. Preserve the described action. Do not invent a different action or claim to have seen the rehearsal.';
           if (ideaMeeting && !delegate && idea.guest_id===role.id) task.instructions=guestTask(role);
           else if (storyMeeting) task.instructions = storyDuties[role.id];
           validateTask(task, input);

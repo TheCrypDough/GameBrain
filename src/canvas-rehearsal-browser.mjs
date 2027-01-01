@@ -1,12 +1,13 @@
 // A rehearsal stays next to chat. Load the 3D renderer only on request
 // and tear it down if the creator switches briefs during an import.
-export function firstRehearsal(root,base){
+export function firstRehearsal(root,base,prepare){
   const desk=root.querySelector('[data-first-desk]');
   if(!desk)return;
   const prompt=root.querySelector('[data-empty]'),wait=prompt.parentElement;
   const source=()=>prompt.querySelector('[data-first-source]')?.dataset.firstSource;
   const el=selector=>desk.querySelector(selector);
   const back=el('[data-brief-back]'),editor=el('[data-open-editor]'),status=el('[role=status]');
+  const ask=el('[data-consult]');
   const view=el('[data-first-view]'),genre=el('[data-pick-level]'),tip=el('.lc-first-tip');
   const controls=el('[data-first-play]'),play=controls.querySelector('button');
   const seek=controls.querySelector('input'),time=controls.querySelector('output');
@@ -48,7 +49,8 @@ export function firstRehearsal(root,base){
     picture=null;
     seek.oninput=play.onclick=null;
     view.replaceChildren();
-    controls.hidden=editor.hidden=true;
+    controls.hidden=editor.hidden=ask.hidden=true;
+    ask.onclick=null;
     editor.removeAttribute('href');
     tip.textContent='';
     passage.hidden=true;
@@ -61,6 +63,24 @@ export function firstRehearsal(root,base){
     wait.hidden=false;
     if(focus)(prompt.querySelector('[data-rehearse="'+projected?.type+'"]')||prompt).focus();
     projected=null;
+  }
+  function offer(info,title,describe){
+    const draft=prepare?.();
+    if(!draft)return;
+    const rehearsal=projected,active=session;
+    const kind=rehearsal.type;
+    ask.textContent=title;
+    ask.hidden=false;
+    const caption=tip.textContent;
+    ask.onclick=()=>{
+      pause();
+      const settings=describe();
+      const valid=()=>active===session&&source()===rehearsal.id&&settings===describe();
+      const sourceText=settings+'\nYou have settings only, with no footage or play log. Explain why and how I can compare the change.';
+      const key=rehearsal.token+'/'+kind+'/'+(kind==='film'?Number(seek.value)-1:info.genre);
+      const shown=draft({key,source:sourceText,teams:info.teams,title,valid});
+      tip.textContent=shown===false?'Finish the current chat draft or check team permissions first. Your test is still here.':caption;
+    };
   }
   function showGame(info,path){
     genre.replaceChildren(...Object.entries(info.games).map(([key,name])=>new Option(name,key)));
@@ -84,9 +104,10 @@ export function firstRehearsal(root,base){
     editor.href=base+'/levels?rehearsal='+encodeURIComponent(projected.token)+'&genre='+info.genre;
     editor.textContent='Edit level ↗';
     editor.hidden=false;
+    offer(info,'Ask about this level',()=>info.games[info.genre]+' rehearsal · '+(labels.join(' / ')||'Default settings')+'. '+info.tryIt);
   }
   async function showFilm(info,current){
-    const [{setup},{stageTime}]=await Promise.all([import('./figure/stage-frame.mjs'),import('./figure/stage.mjs')]);
+    const [{setup},{stageTime,views,sizes,moves,heights,focusModes}]=await Promise.all([import('./figure/stage-frame.mjs'),import('./figure/stage.mjs')]);
     if(current!==session)return;
     const {frames,fps,shots}=stageTime(info.plan),canvas=document.createElement('canvas');
     canvas.setAttribute('aria-label','Silent staging test with stand-ins');
@@ -108,7 +129,7 @@ export function firstRehearsal(root,base){
     }
     function failed(){
       pause();
-      controls.hidden=true;
+      controls.hidden=ask.hidden=true;
       status.textContent='This device could not draw the camera test. Open Film stage on a WebGL 2 device.';
     }
     canvas.addEventListener('webglcontextlost',failed,{signal:current.signal});
@@ -130,6 +151,15 @@ export function firstRehearsal(root,base){
     };
     controls.hidden=false;
     draw(0);
+    offer(info,'Ask about this frame',()=>{
+      const {index,start}=shots.find(s=>frame<s.end),shot=info.plan.shots[index];
+      return [
+        'Camera rehearsal. Frame '+(frame+1)+' of '+frames+' at '+fps+' fps. Shot '+(index+1)+' starts on frame '+(start+1)+'.',
+        'Zero-based offsets · scene '+frame+', shot '+(frame-start)+'.',
+        info.labels.join(' · '),
+        [views[shot.view],sizes[shot.size],moves[shot.move],heights[shot.height],shot.lens+' mm',focusModes[shot.focus]].join(' · ')
+      ].join('\n');
+    });
   }
   async function open(type,choice,token){
     release();
@@ -168,7 +198,7 @@ export function firstRehearsal(root,base){
     if(button)open(button.dataset.rehearse);
   });
   genre.onchange=()=>open('game',genre.value,projected?.token);
-  back.onclick=()=>close(true);
+  el('[data-return-brief]').onclick=back.onclick=()=>close(true);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
   window.addEventListener('pagehide',()=>close(false));
   return revision=>{

@@ -105,12 +105,12 @@ export async function serveLevel([,p,id,action,before],tools){
     await levelArt(store,p,saved,tools.libraryFiles),await gameSounds(store,p,saved,tools.libraryFiles,check),saved.playHints,saved.color),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
-    const start=rehearsal?levelSetup(genre,canvasBrief(store,p,query.get('rehearsal'))):planned?fromPiece(store,p,query.get('piece'),'levels',genre):
-      pitch?levelStart(store.studioIdea(p),project.media):null;
     const canvas=fromCanvas?playSuggestions(store.missions,p,query.get('lines'),genre):null;
+    const start=canvas?.starter??(rehearsal?levelSetup(genre,canvasBrief(store,p,query.get('rehearsal'))):planned?fromPiece(store,p,query.get('piece'),'levels',genre):
+      pitch?levelStart(store.studioIdea(p),project.media):null);
     const view=book.view(p,id,workflow,decision===null?(canvas?.genre??start?.genre??genre??'scroll'):'quest');
     if(canvas)view.canvas=canvas;
-    if(rehearsal)view.rehearsalSource=true;
+    if(rehearsal||canvas?.starter)view.rehearsalSource=true;
     if(decision!==null)view.proposed=book.stories.preview(p,decision);
     if(view.saved?.scenePin)view.origin=book.stories.context(p,view.saved.scenePin);
     if(start){view.data=start.data;view.hints=start.labels;view.back=start.back;}
@@ -128,7 +128,7 @@ export async function serveLevel([,p,id,action,before],tools){
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'"+(view.saved?.genre==='quest'&&tools.libraryFiles?"; media-src 'self'":""));
-    view.projectColor=levelColor(store.looks.current(p));
+    if(!view.rehearsalSource)view.projectColor=levelColor(store.looks.current(p));
     const saved=view.saved?.id;
     if(saved)view.direction=levelBrief(view.saved);
     if(saved&&view.saved.genre==='quest')view.replyDirection=levelBrief(view.saved,true);
