@@ -1,3 +1,4 @@
+import { openingCheck, openingScript } from '../opening-check.mjs';
 import {formats,titles,typefaces,timing,limits,timeline} from './board.mjs';
 
 const options=(pairs,current)=>Object.entries(pairs)
@@ -140,6 +141,7 @@ function print(view,e){
       return `<article id="out-${f.format}-${f.sound}" data-mg-output>
         <h3>${titles[f.format]} · ${f.sound==='mix'?'With sound':'Silent'}</h3>
         ${video(f)}
+        ${openingCheck(f.format, f.sound === 'mix')}
         <div class="mg-row"><a href="${file(f)}/download">Download MP4</a>
           <a href="/studio/library/assets/${f.assetId}#version-${f.id}">Library and credits</a>
           ${f.pinned?`<a href="/studio/projects/${view.project.id}/content/recordings?source=${f.id}">Edit recording</a>`:'<small>Pin this output again to edit.</small>'}
@@ -187,5 +189,6 @@ export function motionPage(view,e){
       ${items.map(item=>`<a class="mg-saved" href="${base}/${item.id}"><strong>${e(item.title)}</strong>
         <small>v${item.version} · ${item.approved?'Approved':'Draft'}</small></a>`).join('')}</section>`:''}
     <footer>Type · <a href="/motion/editorial-license.txt">Fraunces</a> · <a href="/motion/poster-license.txt">Barlow Condensed</a></footer>
-  </div><script type="module" src="/motion/client.mjs"></script>`;
+  </div>${t?.films.length && !edit ? openingScript() : ''}
+    <script type="module" src="/motion/client.mjs"></script>`;
 }

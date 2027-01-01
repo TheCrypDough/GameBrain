@@ -1,3 +1,4 @@
+import { openingCheck, openingScript } from './opening-check.mjs';
 import { randomUUID } from 'node:crypto';
 import { promoFormats } from './promo.mjs';
 import { captionTrack, e, layout, projectPath } from './studio-pages.mjs';
@@ -84,6 +85,7 @@ export function promoPage({ project, cards, cutId, render, scope, ready, produce
           <p class="muted">${width} × ${height} · ${durationSeconds.toFixed(2)} s · ${e(promo.palette)}</p>
           <video class="review-video" aria-label="${e(promo.title)} ${format}" src="${media(id)}/preview" playsinline controls preload="metadata">
             ${captionTrack(captions, media(id) + '/captions')}</video>
+          ${openingCheck(format)}
           <p><strong>${e(promo.cards.hook)}</strong></p><p>${e(promo.title)} · ${e(promo.cards.action)}</p>
           <div class="row"><a class="quiet" href="${media(id)}/preview" download="GameBrain-${format}.mp4">Download MP4</a>
             ${captions ? `<a href="${media(id)}/captions" download="GameBrain-${format}.vtt">Save captions</a>` : ''}
@@ -97,5 +99,6 @@ export function promoPage({ project, cards, cutId, render, scope, ready, produce
             <input type="hidden" name="renderId" value="${id}"><input type="hidden" name="sha256" value="${e(preview.sha256)}">
             <button class="action">Pin and preview in Marketing</button></form>` : ''}
         </article>`).join('')}</div></section>` : ''}
+    ${exports.length ? openingScript() : ''}
     ${ready ? '<script type="module" src="/promo-preview.js"></script>' : ''}`, 'studio');
 }

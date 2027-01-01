@@ -1148,6 +1148,11 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.ok(color.every((channel, index) => Math.abs(channel - sourceColor[index]) <= 5));
 
     assert.equal((await send(base + '/revisions/' + revision.id + '/teaser/' + render.id + '/press', {})).status, 404);
+    await page.locator('[data-opening-check]').click();
+    const check = page.locator('dialog.opening-check');
+    await check.getByText('What do you expect next?').waitFor({timeout:10000});
+    assert.match(await check.getByRole('status').innerText(), /Muted · 0\.[67]/);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Draft press asset from teaser' }).click();
     await page.waitForURL('**/marketing?revision=*#media-*');
     const mediaId = new URL(page.url()).hash.slice('#media-'.length);

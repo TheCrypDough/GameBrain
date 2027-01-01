@@ -1,0 +1,52 @@
+button[data-opening-check][hidden] { display: none; }
+[data-opening-check]:not([hidden]) { margin-block: .55rem; min-height: 44px; white-space: normal; }
+.opening-check {
+  width: min(46rem, calc(100vw - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(.8rem, 2vw, 1.4rem);
+  border: 1px solid #51524a;
+  border-radius: 1rem;
+  color: var(--ink);
+  background: var(--panel);
+}
+.opening-check::backdrop { background: #080907ea; }
+.opening-check [hidden] { display: none; }
+.opening-check .oc-bar, .opening-check .oc-actions { display: flex; gap: .65rem; align-items: center; justify-content: space-between; }
+.opening-check h2 { margin: 0; font-size: clamp(1.15rem, 2.8vw, 1.45rem); letter-spacing: -.03em; }
+.opening-check h2 span { margin-left: .3em; font: .9rem var(--mono); color: var(--accent); }
+.opening-check .oc-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: min(46dvh, 25rem);
+  background: #060706;
+  border-radius: .6rem;
+  overflow: hidden;
+  margin: .9rem 0;
+}
+.opening-check video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.opening-check progress { position: absolute; bottom: 0; left: 0; width: 100%; height: .3rem; accent-color: var(--accent); }
+.opening-check .oc-read { z-index: 1; color: var(--muted); text-align: center; padding: .8rem; }
+.opening-check .oc-read strong { display: block; color: var(--ink); font-size: clamp(1.3rem, 4vw, 1.85rem); line-height: 1.16; margin-bottom: .5rem; letter-spacing: -.03em; }
+.opening-check .oc-actions { justify-content: flex-start; flex-wrap: wrap; }
+.opening-check .oc-actions label { display: flex; align-items: center; gap: .5rem; margin: 0 0 0 auto; }
+.opening-check small, .opening-check p { color: var(--muted); }
+.opening-check button, .opening-check select { padding: .55rem .85rem; min-height: 44px; line-height: 1.3; }
+.opening-check button:disabled, .opening-check select:disabled { color: #aaa99e; cursor: default; border-color: var(--rule); }
+.opening-check details { margin-top: 1rem; border-top: 1px solid var(--rule); }
+.opening-check summary { padding: .9rem 0 .45rem; color: var(--accent); font-weight: 600; }
+.opening-check form { display: grid; gap: .65rem; }
+.opening-check form label { display: grid; gap: .5rem; }
+.opening-check form p { margin: 0; font-size: .95rem; }
+.opening-check textarea { min-width: 0; width: 100%; min-height: 7rem; font-size: 1rem; }
+@media (max-width: 540px) {
+  .opening-check .oc-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .opening-check .oc-actions label { margin: 0; grid-column: 1 / -1; }
+  .opening-check .oc-actions button { width: 100%; height: 100%; padding: .5rem .35rem; white-space: normal; }
+  .opening-check .oc-actions select { min-width: 5rem; }
+  .opening-check .oc-stage { height: min(40dvh, 22rem); }
+}

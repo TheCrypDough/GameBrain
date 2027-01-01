@@ -166,6 +166,7 @@ import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScr
 import { canRenderCut, editClock, cutFrameRates } from './film-runner.mjs';
 import { defaultEditRate } from './joins/timing.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
+import { openingCheck, openingScript } from './opening-check.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
@@ -5880,7 +5881,7 @@ export function filmRehearsalPage(projectId, film, plan) {
     ${filmPlayerBody(film, '/playable-film-player.js')}`, 'studio');
 }
 
-export function playableTeaserPage(project, revisionId, label, source, renders, scope, configured, canPin) {
+export function playableTeaserPage(project, revisionId, label, source, renders, scope, configured, canPin, openingHash) {
   const projectUrl = projectPath(project.id);
   const revisionUrl = `${projectUrl}/revisions/${revisionId}`;
   const path = revisionUrl + '/teaser';
@@ -5909,10 +5910,11 @@ export function playableTeaserPage(project, revisionId, label, source, renders, 
         <h3>${e(render.title)}</h3>
         <p>${e(render.width)} × ${e(render.height)} · ${e(render.durationSeconds.toFixed(2))} seconds</p>
         <video class="review-video" controls playsinline preload="metadata" src="${projectUrl}/content/renders/${e(render.id)}/preview"></video>
+        ${openingCheck(render.format)}
         <div class="row"><a href="${projectUrl}/missions/${e(render.mission_id)}">Render evidence</a>
           ${canPin ? `<form method="post" action="${path}/${e(render.id)}/press">
             <button class="action">Draft press asset from teaser</button></form>` : ''}</div>
-      </article>`).join('')}</section>` : ''}`, 'studio');
+      </article>`).join('')}</section>${openingScript(openingHash)}` : ''}`, 'studio');
 }
 
 function voiceLabels(voices) {

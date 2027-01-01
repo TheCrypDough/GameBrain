@@ -368,6 +368,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./street/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./playtest-trailers/trailer.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./opening-check.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -569,7 +570,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'edits/listen.mjs','edits/listen-samples.mjs','edits/channels.mjs','edits/channel-review.mjs',
   'shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs','workspace/role-paths-client.mjs','crew-review/filter.js','idea-specialist.js','review-rounds/player.js', 'playtest-trailers/client.js',
+  'floor/client.mjs','workspace/role-paths-client.mjs','crew-review/filter.js','idea-specialist.js','review-rounds/player.js', 'playtest-trailers/client.js', 'opening-check.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
@@ -921,6 +922,7 @@ const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
 const directoryHash='sha256-'+digest(stageScripts.get('/workspace/entrance.js')).toString('base64');
 const filmCueHash='sha256-'+digest(stageScripts.get('/workspace/film-cues.mjs')).toString('base64');
 const setEditorHash='sha256-'+digest(stageScripts.get('/film-pack/editor.js')).toString('base64');
+const openingHash = 'sha256-' + digest(stageScripts.get('/opening-check.js')).toString('base64');
 const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
@@ -4992,10 +4994,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const source = await playableTeaserSource(build, webBuilds);
           const scope = store.missions.scope(projectId);
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + `; media-src 'self'; script-src '${guideHash}' '${openingHash}'`);
             return page(response, playableTeaserPage(store.project(projectId), revisionId, label, source,
               store.content.playableTeasers(projectId, revisionId).filter(r => !r.playableTeaser.source.moment),
-              scope, runner.playableTeaserConfigured, Boolean(libraryFiles)));
+              scope, runner.playableTeaserConfigured, Boolean(libraryFiles), openingHash));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (!runner.playableTeaserConfigured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);

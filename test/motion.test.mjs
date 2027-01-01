@@ -392,6 +392,14 @@ test('phone launch desk loads real fonts and art, plays sound on demand, checks 
   const playable=by('[data-mg-output] video').first();
   await playable.evaluate(v=>{v.muted=true;return v.play()});
   await page.waitForFunction(()=>document.querySelector('[data-mg-output] video').currentTime>.10);
+  const check=by('[data-mg-output] [data-opening-check]').first();
+  await check.tap();
+  assert.equal(await playable.evaluate(v=>v.paused),true);
+  const live=by('.opening-check video');
+  await live.waitFor();
+  assert.equal(await live.evaluate(v=>v.muted),true);
+  await by('.opening-check [data-close]').tap();
+  assert.equal(await by('.opening-check').count(),0);
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
   assert.equal(await by('[data-mg-output] a[href*="/content/recordings?source="]').count(),1);
   await by('[data-mg-edit]').tap();

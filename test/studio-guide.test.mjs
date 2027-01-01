@@ -535,8 +535,10 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
     await page.locator('body > .gb-coach[data-dock=off]').waitFor({state:'attached'});
     assert.equal(await headerHeight(), originalHeight);
     assert.equal(await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1')), preference);
+    const heightWithFooter = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.locator('#full-player').evaluate(node => node.remove());
     await page.locator('.gb-coach[data-dock=' + dock + ']').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), heightWithFooter);
     assert.equal(await headerHeight(), originalHeight);
     assert.deepEqual(failures, []);
   });
