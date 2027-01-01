@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spzFixture } from './fixtures/spz.mjs';
+import { decodeSpz } from '../src/splats/spz.mjs';
 import { decode,drawLimit } from '../src/splats/input.mjs';
 
 function binary() {
@@ -212,38 +214,48 @@ async function host(t) {
   return {store,dir,p,base,origin,send,accessKey,cookie};
 }
 
-test('only a verified private pin opens, writes or exports. Missing rights, changed bytes and cross-project reuse fail closed',async t=>{
+for(const [extension,fixture] of [['ply',ply],['spz',spzFixture]])
+test(extension+' · only a verified private pin opens, writes or exports. Missing rights, changed bytes and cross-project reuse fail closed',async t=>{
+  const bytes=fixture(),name='original-private-name.'+extension.toUpperCase();
   const {dir,p,base,send,cookie,store}=await host(t);
   const form=new FormData();
   form.set('title','Private title');
   form.set('credit','Example studio');
   form.set('rights','Local tests only');
   const path=base+'/import';
-  form.set('file',new File([ply()],'original-private-name.PLY'));
+  form.set('file',new File([bytes],name));
   assert.equal((await send(path,form)).status,401);
   assert.equal((await send(path,form,cookie,'https://elsewhere.invalid')).status,403);
   assert.equal((await send(path,form,cookie)).status,400);
   form.set('clear','yes');
-  form.set('file',new File([Buffer.alloc(20)],'no.splat'));
+  form.set('file',new File([Buffer.alloc(20)],name));
   assert.equal((await send(path,form,cookie)).status,422);
-  form.set('file',new File([ply()],'original-private-name.PLY'));
+  form.set('file',new File([bytes],name));
   const saved=await send(path,form,cookie);
   assert.equal(saved.status,303);
   assert.equal((await send(path,form,cookie)).headers.get('location'),saved.headers.get('location'));
   const key=saved.headers.get('location').split('?source=')[1];
   const {stamp,pin}=store.captures.source(p,key);
-  assert.equal(pin.filename,'capture.ply');
+  assert.equal(pin.filename,'capture.'+extension);
   const folder=join(dir,'library');
   assert.deepEqual(await readdir(folder),[key]);
   const file=join(folder,key);
-  assert.deepEqual(await readFile(file),ply());
+  assert.deepEqual(await readFile(file),bytes);
   const points=base+'/points?source='+key+'&stamp='+stamp;
   assert.equal((await send(points)).headers.get('location'),'/studio/sign-in');
   const decoded=await send(points,undefined,cookie);
   assert.equal(decoded.status,200);
   assert.equal(decoded.headers.get('cache-control'),'no-store');
   assert.equal(decoded.headers.get('x-directional'),'yes');
-  assert.deepEqual(new Float32Array(await decoded.arrayBuffer()),decode(ply(),'test.ply').points);
+  const model=extension==='spz'?await decodeSpz(bytes):decode(bytes,'test.ply');
+  assert.deepEqual(new Float32Array(await decoded.arrayBuffer()),model.points);
+  if(model.degree){
+    const sh=await send(points+'&color=sh',undefined,cookie);
+    assert.equal(sh.headers.get('x-harmonics'),String(model.degree));
+    const viewed=new Float32Array(await sh.arrayBuffer());
+    assert.deepEqual(viewed.subarray(0,model.points.length),model.points);
+    assert.deepEqual(viewed.subarray(model.points.length),model.color);
+  }
   const q=project(store,'game');
   assert.equal((await send(points.replace(p,q),undefined,cookie)).status,409);
   assert.equal((await send(points+'x',undefined,cookie)).status,409);
@@ -253,7 +265,8 @@ test('only a verified private pin opens, writes or exports. Missing rights, chan
   fields.permissions='yes';
   assert.equal((await send(base,fields,cookie)).status,303);
   const walk=base+'/'+fields.id;
-  const digest=store.captures.open(p,fields.id).digest;
+  const {digest,renderer}=store.captures.open(p,fields.id);
+  assert.equal(renderer,model.degree?3:2);
   const check={id:randomUUID(),digest,previous:'',frame:16,note:'A private note',decision:'hold'};
   assert.equal((await send(walk+'/review',check,cookie)).status,303);
   const out=await send(walk+'/path.json',undefined,cookie);
@@ -267,7 +280,7 @@ test('only a verified private pin opens, writes or exports. Missing rights, chan
   store.library.unpin(p,key);
   assert.equal((await send(walk,undefined,cookie)).status,409);
   store.library.pin(p,pin.asset_id,key);
-  await writeFile(file,ply().fill(12,ply().length-8));
+  await writeFile(file,bytes.fill(12,bytes.length-8));
   const approve={...check,previous:check.id,id:randomUUID(),decision:'approve',checked:'yes'};
   for(const [path,form] of [[points],[walk+'/path.json'],[walk+'/review',approve]])
     assert.equal((await send(path,form,cookie)).status,409);
@@ -275,14 +288,15 @@ test('only a verified private pin opens, writes or exports. Missing rights, chan
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-test('touch and keyboard editing, exact notes through scrubbing, pin upload and a scoped crew brief', {skip:!chrome,timeout:76000},async t=>{
-  const {origin,accessKey,base,p,store}=await host(t);
+async function cameraDisplay(t,viewport) {
+  const setup=await host(t);
+  const {origin,accessKey}=setup;
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const page=await browser.newPage({viewport,isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(12000);
   const errors=[];
-  page.setDefaultTimeout(10500);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>{
     if(new URL(r.request().url()).origin===origin)return r.continue();
@@ -290,6 +304,11 @@ test('touch and keyboard editing, exact notes through scrubbing, pin upload and 
   });
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
   const by=k=>page.locator('[data-splats] [data-'+k+']');
+  return {...setup,page,errors,by};
+}
+
+test('touch and keyboard editing, exact notes through scrubbing, pin upload and a scoped crew brief', {skip:!chrome,timeout:76000},async t=>{
+  const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
   const ready=()=>page.waitForFunction(()=>document.querySelector('[data-splats] [data-metrics]')?.textContent.includes('foot cues'));
   await page.goto(origin+base);
   await ready();
@@ -367,6 +386,32 @@ test('touch and keyboard editing, exact notes through scrubbing, pin upload and 
   await by('submit').tap();
   await page.getByText('v3 · New camera path',{exact:true}).first().waitFor();
   await ready();
+  assert.deepEqual(errors,[]);
+});
+
+test('a private SPZ opens from the phone form with directional color after a reload', {skip:!chrome,timeout:45000},async t=>{
+  const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:320,height:690});
+  const ready=()=>page.waitForFunction(()=>document.querySelector('[data-splats] [data-count]')?.textContent.includes('degree 3'));
+  await page.goto(origin+base);
+  await by('source').locator('summary').first().tap();
+  await by('import').locator('summary').tap();
+  const form=by('import');
+  const input=form.getByLabel('Capture file');
+  assert.match(await input.getAttribute('accept'),/[.]spz/);
+  await input.setInputFiles({name:'vault.SPZ',mimeType:'application/octet-stream',buffer:spzFixture({degree:4})});
+  for(const [name,value] of Object.entries({title:'Lanterns',credit:'Original',rights:'Private study'}))
+    await form.getByLabel(name).fill(value);
+  await form.locator('[name=clear]').check();
+  await form.getByRole('button',{name:'Pin and open'}).tap();
+  await page.waitForURL('**/splats?source=*');
+  await ready();
+  await by('save').locator('[name=permissions]').check();
+  await by('submit').tap();
+  await page.getByText('v1 · New camera path',{exact:true}).first().waitFor();
+  await page.reload();await ready();
+  assert.equal(await by('play').isEnabled(),true);
+  assert.equal(store.captures.choices(p)[0].filename,'capture.spz');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   assert.deepEqual(errors,[]);
 });
 

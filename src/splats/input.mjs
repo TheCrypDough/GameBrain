@@ -3,7 +3,7 @@
 // is evaluated or used to resolve a file or URL.
 export const fileLimit=64*1024*1024;
 export const drawLimit=120000;
-const maxCount=1_500_000;
+export const maxCount=1_500_000;
 const widths={float:4,float32:4,uchar:1,uint8:1,char:1,short:2,ushort:2,int:4,uint:4,double:8};
 const names=['x','y','z','scale_0','scale_1','scale_2','rot_1','rot_2','rot_3','rot_0','f_dc_0','f_dc_1','f_dc_2','opacity'];
 const invalid=()=>new Error('Choose a standard .splat or a binary little-endian 3D Gaussian PLY with float position, scale, rotation, DC color and opacity.');

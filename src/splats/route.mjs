@@ -4,6 +4,7 @@ import { StudioError } from '../studio-fields.mjs';
 import { produce } from './produce.mjs';
 import { orrery } from './example.mjs';
 import { decode,fileLimit } from './input.mjs';
+import { decodeSpz } from './spz.mjs';
 import { buildPhoto } from './photo-route.mjs';
 import { preview } from './plan.mjs';
 
@@ -13,8 +14,8 @@ const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
 
-function parse(bytes,filename){
-  try{return decode(bytes,filename);}
+async function parse(bytes,filename){
+  try{return /\.spz$/iu.test(filename)?await decodeSpz(bytes):decode(bytes,filename);}
   catch(e){throw new StudioError(e.message,422);}
 }
 async function upload(p,{request,store,libraryFiles,check}){
@@ -23,17 +24,18 @@ async function upload(p,{request,store,libraryFiles,check}){
     unreadable:'Try one file and a short source credit again.',tooLarge:'Choose a capture up to 64 MiB.'});
   if(form.get('clear')!=='yes')throw new StudioError('Confirm private capture rights before adding a file.');
   const file=form.get('file');
-  if(!file?.size||file.size>fileLimit||form.getAll('file').length!==1||!/\.(?:ply|splat)$/iu.test(file.name))
-    throw new StudioError('Choose one Gaussian .splat or binary .ply file up to 64 MiB.');
+  if(!file?.size||file.size>fileLimit||form.getAll('file').length!==1||!/\.(?:ply|splat|spz)$/iu.test(file.name))
+    throw new StudioError('Choose one Gaussian .spz, .splat or binary .ply file up to 64 MiB.');
   const info={};
   for(const key of ['title','credit','rights']){
     if(typeof form.get(key)!=='string'||!form.get(key).trim())throw new StudioError('Include a title, author credit and rights for this source.');
     info[key]=form.get(key).trim();
   }
   check();
-  const filename=/[.]ply$/iu.test(file.name)?'capture.ply':'capture.splat';
+  const filename='capture.'+file.name.split('.').at(-1).toLowerCase();
   const bytes=Buffer.from(await file.arrayBuffer());
-  parse(bytes,filename);
+  await parse(bytes,filename);
+  check();
   const [saved]=await libraryFiles.retainGeneratedSet([{bytes,filename}],([snapshot])=>{
     check();
     return [store.library.keepCapture(p,info,snapshot)];

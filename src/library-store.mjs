@@ -491,7 +491,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     places:placeBook(db,write,project,saveVersion,pinVersion),
     photos:photoLibrary(db,write,project,saveVersion,pinVersion),
     keepCapture(projectId,info,file){
-      if(file.kind!=='model'||!/^capture[.](?:splat|ply)$/u.test(file.filename))throw new StudioError('Choose a Gaussian capture.');
+      if(file.kind!=='model'||!/^capture[.](?:splat|ply|spz)$/u.test(file.filename))throw new StudioError('Choose a Gaussian capture.');
       return write(()=>{
         project(projectId);
         const known=db.prepare(`SELECT v.* FROM project_library_version p JOIN library_version v ON v.id=p.version_id
