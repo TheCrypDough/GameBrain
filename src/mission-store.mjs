@@ -62,7 +62,7 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
   portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, requestedPlanner, projectLeadId, readReviewFocus, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, focusedDepartment, leadReviewTeam, leadScopeMessage, nominatedAssignments, requestedPlanner, projectLeadId, readReviewFocus, reviewTeam, studioLead } from './lead-review.mjs';
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
@@ -546,6 +546,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.interactionId') AS google_image_receipt,
         json_extract(j.result, '$.toolSearchPlan') AS tool_search_plan,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
+        CASE WHEN j.answer=r.answer AND r.state='completed' AND json_extract(t.input,'$.leadReview.focusedDepartment')
+          THEN json_extract(j.result, '$.departmentAdvice') END AS focused_advice,
         json_extract(j.result, '$.retestQuestion') AS retest_question, json_extract(j.result, '$.retestPlayback') AS retest_playback,
         json_extract(j.result, '$.impressionEdit') AS impression_edit,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
@@ -6919,6 +6921,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         for (const [index, role] of reviewTeam(roundtable).entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
+          const focusMethod = reviewFocus && role.nominate && focusedDepartment(role.roleId);
           const productionLead = role.id === studioLead.id && recipes;
           const checkedBuild = productionLead && (playtest || startupMarker || androidCheck);
           const instructions = productionLead && matrix
@@ -6930,7 +6933,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             ? 'Use the brief and department reports to propose two ways to review the build. Include only one Build task for each assignment in an option. Studio runs the saved check after each build. Explain what the creator should review.'
             : productionLead
             ? 'Use the brief and department reports to propose two different milestones using only the listed build and test assignments. The recommended option will start using the saved pipeline commands.'
-            : role.instructions;
+            : focusMethod?.instructions ?? role.instructions;
           insertTask(draft, index + 1, { specialist: role.name, agentId: role.id, action: 'plan', instructions },
             { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
               ...(productionLead && { roundtableRecipes: recipes, roundtableRequestId: requestId, roundtablePlaytest: playtest, roundtableRepair,
@@ -6943,7 +6946,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(matrix && { releaseCandidate: { engine: matrix.plans[0].portable.engine, version: matrix.plans[0].portable.version,
                 targets: matrixTargets, checksDesktopStartup: Boolean(matrix.startupMarker) } }),
               ...(role.roleId && { roleId: role.roleId }),
-              ...(role.nominate && { nominate: true }),
+              ...(role.nominate && { nominate: true }), ...(focusMethod && { focusedDepartment:true }),
               ...(role.id === studioLead.id ? { assignments } : {}),
               ...(checkedBuild && { maxTasks: Math.min(recipes.length, 3), distinctAssignments: true }),
               ...(productionLead && matrix && { maxTasks: 1 }),
