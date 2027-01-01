@@ -2825,7 +2825,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         AND j.provider = 'ollama' AND j.status = 'completed' AND j.answer = r.answer
       WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ? AND json_type(t.input, '$.canvasQuestion') = 'object'
       ORDER BY t.position`).all(projectId, missionId, specialistConsultant.id);
-    const recovered = rows.length && JSON.parse(rows[0].input).canvasQuestion?.catchUp;
+    // A resumed comparison contains only the planner. Its complete
+    // specialist roster and answer IDs live in the preceding rounds.
+    const recovered = !rows.length || JSON.parse(rows[0].input).canvasQuestion?.catchUp;
     if (recovered) rows = catchUp.replies(projectId, missionId);
     if (rows.length < 2 || (postId && !rows.some(row => row.id === postId)) ||
         rows.some(row => row.state !== 'completed' || !row.answer?.trim())) return null;
@@ -7443,8 +7445,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         deskScene: !!firstInput?.deskScene,
         deskFilm: firstInput?.deskScene?.version===2,
         storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
-        canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
-          advice: firstInput.specialistWork.checkAdvice },
+        canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion,
+          source: firstInput.specialistWork?.canvasSource ?? catchUp.source(projectId,missionId),
+          advice: firstInput.specialistWork?.checkAdvice },
         canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference
           ?? firstInput?.canvasReplyPlan?.source.canvasReference,
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),

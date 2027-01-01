@@ -9,7 +9,7 @@ import {canvasTextSource} from './subscriptions/registry.mjs';
 
 const retryable=new Set(['failed','interrupted']);
 const orderedTitles=new Set(['Crew handoff','Guided team discussion']);
-const supported=new Set(['Canvas specialist question','Canvas team plan','Missing Canvas replies',...orderedTitles]);
+const supported=new Set(['Canvas specialist question','Canvas team plan','Missing Canvas replies','Compare saved Canvas replies',...orderedTitles]);
 const stale=()=>new StudioError('Reopen the original question. The team, permissions, replies or model choices changed.',409);
 const only=(data,fields)=>data&&Object.keys(data).every(key=>fields.includes(key));
 const originalKeys=['scopeId','direct','requestId','recipients','signature','planningFocus','teamPlan','catchUp'];
@@ -105,7 +105,7 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
     const {q,all,root,head,first,source,round,people,kept}=turn;
     const missing=all.filter(t=>retryable.has(t.state));
     const current=scope(p);
-    if(head.phase!=='ready'||!kept.length||kept.length===people.length||
+    if(head.phase!=='ready'||!kept.length||!missing.length||
        !all.every(t=>t.state==='completed'||retryable.has(t.state)))return;
     if(current?.id!==q.scopeId||!canConsultSpecialists(current))
       return {reason:'The planning permissions changed. Open a fresh question under the current scope.'};
@@ -131,7 +131,7 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
     const turn=collect(p,id);
     if(!turn)return;
     const {people,root,round,kept,q}=turn;
-    if(round===1&&(!kept.length||kept.length===people.length))return;
+    if(round===1&&!kept.length)return;
     const next=successor(p,id);
     let offer;
     if(!next){
@@ -146,7 +146,8 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
       member,name:t.specialist,model,online,planner:t.agent_id===studioLead.id,
       changed:!isDeepStrictEqual(model,t.input.specialistModel),prior:t.input.specialistModel
     }));
-    return {root,round,ordered:turn.ordered,next:next?.id,choices,reason:offer?.reason,key:offer?.key,mode:offer?.current?.mode,
+    const planner=turn.all.find(t=>t.agent_id===studioLead.id);
+    return {root,round,ordered:turn.ordered,plannerState:planner?.state,next:next?.id,choices,reason:offer?.reason,key:offer?.key,mode:offer?.current?.mode,
       planning:q.teamPlan,answered:kept.length,total:people.length,
       people:people.map(t=>({name:t.specialist,mission:t.mission_id,id:t.id,state:t.state,
         answer:t.state==='completed'?t.answer:undefined}))};
@@ -164,7 +165,9 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
       if(!offer?.key||offer.key!==key)throw stale();
       const {current,choices}=offer,{root,first,q}=turn;
       if(needsRoleModel&&choices.some(c=>!c.model))throw new StudioError('Choose a model for every missing role first.',409);
-      const id=create(p,{title:'Missing Canvas replies',goal:first.goal,briefId:first.brief_id});
+      const compare=choices.length===1&&choices[0].t.agent_id===studioLead.id;
+      const title=compare?'Compare saved Canvas replies':'Missing Canvas replies';
+      const id=create(p,{title,goal:first.goal,briefId:first.brief_id});
       const sequence=turn.kept.map(t=>t.id);
       const recipients=choices.filter(c=>c.t.agent_id===specialistConsultant.id).map(c=>c.t.specialist);
       for(const [i,{t,model,online}] of choices.entries()){
@@ -178,8 +181,8 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
           ...(turn.ordered&&t.agent_id===specialistConsultant.id&&{continued:true,leadTask:first.id,
             ...(sequence.length>1&&{previousTask:sequence.at(-1)})}),
           ...(!i&&{
-          recipients,requestId:randomUUID(),signature:key,catchUp:{parent,root,key},
-          ...(q.direct&&{direct:true}),...(q.teamPlan&&{teamPlan:true,planningFocus:q.planningFocus})
+          recipients:compare?[studioLead.name]:recipients,requestId:randomUUID(),signature:key,catchUp:{parent,root,key},
+          ...(q.direct&&!compare&&{direct:true}),...(q.teamPlan&&{teamPlan:true,planningFocus:q.planningFocus})
         })};
         validateTask(task,input);
         sequence.push(insertTask(id,i+1,task,input));
@@ -209,5 +212,12 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
     if(index<1||turn.kept.length!==index)return;
     return {lead:turn.first,previous:index>1?turn.people[index-1]:null,index};
   }
-  return {view,draft,verify,replies,handoff};
+  // A comparison-only round has no new specialist task from which to
+  // read the source. Resolve it from the same validated question chain.
+  function source(p,id){
+    const turn=collect(p,id);
+    if(!turn||turn.round<2||turn.people.length!==turn.kept.length)throw stale();
+    return turn.source;
+  }
+  return {view,draft,verify,replies,handoff,source};
 }
