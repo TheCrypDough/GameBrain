@@ -58,7 +58,8 @@ export function playtest(root,data,leave){
   }
   function resume(){
     if(!run||running||ended()||screening())return;
-    driver.focus();running=true;last=null;display();frame=requestAnimationFrame(advance);
+    if(window.parent===window||document.hasFocus())driver.focus();
+    running=true;last=null;display();frame=requestAnimationFrame(advance);
   }
   function trial(list){
     demo=list;

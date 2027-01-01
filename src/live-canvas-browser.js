@@ -1,3 +1,4 @@
+import { firstRehearsal } from './canvas-rehearsal-browser.mjs';
 import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
@@ -20,6 +21,7 @@ const player = find('iframe.web-player');
 const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
+const firstRehearsalChanged=firstRehearsal(root,base);
 const replay = find('[data-replay-reply]');
 const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
@@ -269,6 +271,7 @@ async function refresh(own = false) {
         const brief = empty.querySelector('[data-current-brief][open]');
         const scroll = brief?.querySelector('.lc-excerpt').scrollTop;
         empty.innerHTML = feed.firstSteps;
+        firstRehearsalChanged?.();
         const next = empty.querySelector('[data-current-brief]');
         if (brief && next?.dataset.currentBrief === brief.dataset.currentBrief) {
           next.open = true;
@@ -308,7 +311,8 @@ async function refresh(own = false) {
         latest.textContent = 'Open latest · ' + feed.latest.label;
         const first = find('[data-first]');
         if (first) {
-          const transferFocus = empty.contains(document.activeElement);
+          const transferFocus = empty.contains(document.activeElement)||find('[data-first-desk]')?.contains(document.activeElement);
+          firstRehearsalChanged?.(true);
           find('[data-empty]').hidden = true;
           first.hidden = false;
           first.href = latest.href;

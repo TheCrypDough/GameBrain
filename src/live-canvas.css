@@ -156,6 +156,38 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-screen .web-player, .lc-screen video { height: clamp(365px, 53dvh, 740px); max-height: none; border: 0; }
 .lc-screen :fullscreen { height: 100%; }
 .lc-wait { padding: clamp(20px, 4vw, 64px); min-height: 280px; }
+.lc-first-buttons,.lc-rehearse header,.lc-rehearse [data-first-play]:not([hidden]){
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.lc-first-buttons{border-bottom:1px solid var(--rule);padding-bottom:16px;margin-bottom:18px}
+.lc-first-buttons button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.91rem}
+.lc-first-buttons svg{width:20px;height:20px;stroke:var(--mint);fill:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.lc-wait:has(.lc-first-buttons){padding-top:clamp(16px,2.2vw,30px)}
+.lc-first-buttons span{font-size:.88rem;color:var(--muted);margin-right:6px}
+.lc-first-buttons button,.lc-rehearse :is(button,select,.action){min-height:44px;max-width:100%}
+.lc-rehearse{padding:12px;min-width:0;overflow-wrap:anywhere;scroll-margin-top:68px}
+.lc-rehearse header .action{margin-left:auto}
+.lc-rehearse header select{width:auto;flex:1;max-width:16rem}
+.lc-rehearse details{margin:0 0 10px;border:0}
+.lc-rehearse summary{cursor:pointer;color:var(--mint);padding:.5rem 0}
+.lc-rehearse blockquote{margin:0 0 1rem;padding-left:.75rem;border-left:2px solid var(--mint);max-height:7rem;overflow:auto}
+.lc-rehearse textarea{width:100%;user-select:text;min-height:44px;margin:.35rem 0 .5rem}
+.lc-rehearse details>div{display:flex;gap:8px;flex-wrap:wrap}
+.lc-rehearse [role=status],.lc-rehearse .lc-first-tip{font-size:.9rem;line-height:1.4;margin:10px 0;color:var(--mint)}
+.lc-rehearse .lc-first-tip{color:var(--muted)}
+.lc-rehearse canvas{display:block;max-width:100%;max-height:46dvh;margin:auto}
+.lc-rehearse iframe{display:block;border:none;width:100%;height:clamp(420px,54dvh,680px);background:#111411}
+.lc-rehearse [data-first-play]{padding-top:10px}
+.lc-rehearse [data-first-play] input{min-height:44px;flex:1 1 100px;min-width:64px;accent-color:var(--accent);padding:0}
+.lc-rehearse output{font-variant-numeric:tabular-nums;font-size:.86rem}
+@media(max-width:600px){
+  .lc-rehearse{padding:10px}
+  .lc-first-buttons span{width:100%}
+  .lc-first-buttons button{flex:auto;padding:8px 5px;font-size:.88rem}
+  .lc-first-buttons svg{width:17px}
+  .lc-rehearse iframe{height:clamp(440px,63dvh,640px)}
+  .lc-rehearse select{order:3;flex-basis:100%}
+}
 .lc-wait h2 { font-size: 1.5rem; margin-bottom: 15px; }
 .lc-wait a { margin: 18px 6px 0 0; }
 .lc-wait .lc-guide-label { margin: 0 0 8px; font-size: .84rem; color: var(--mint); }

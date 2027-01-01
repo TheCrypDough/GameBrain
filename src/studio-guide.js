@@ -1283,6 +1283,7 @@
     ['Try another lens', 'A longer lens crops closer from the same spot. Try 48 mm, then Compare. Can you still see enough of the ring to understand the action?', '[data-key=lens]'],
     ['Reuse the move', 'Save your version. In Move library, give this path a reusable name. Other projects get its camera and subject movement. They choose their own stand-in.', '#shelf summary']]);
   else if (canvas && !canvas.dataset.revision && find('[data-pitch-draft]')) add('Bring your idea to a crew', [
+    ...(find('[data-rehearse]')?[['Try it privately', 'Play a level or stage a shot from the brief. Check which words the rehearsal used. Open the editor to make your first change.', '[data-rehearse]']]:[]),
     ['Choose a starting point', 'Choose Draft for a crew. When a pitch spans formats, switch between them to see which lead would start and what each specialist could contribute.', '[data-pitch-draft]'],
     ['Edit your request', 'Keep just the details you want the team to see. Ask for one thing you can try. Each option keeps its own edit while this page is open.', '[data-pitch-draft]'],
     permissions], 'Which team should go first? Suggest a change I can see or hear and a way to compare it with my original idea.');
