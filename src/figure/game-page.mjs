@@ -19,7 +19,7 @@ export function actorGameContent(view,e){
   </div>`;
   const direction=visitor?'':`<div class="ag-gesture">
     <small data-game-rate></small>
-    ${portable?'':`<small>The web kit keeps the finish. Godot uses the colors and timing. The GLB keeps six ungraded clips.</small>
+    ${portable?'':`<small>Web and Godot carry the look and pose timing. Contours and glow can differ. The GLB keeps six ungraded clips.</small>
       ${practice||gesture?'':`<a href="${back}/stage" data-game-stage>Film this look →</a>`}`}
   </div>`;
   const suffix=selected?'?performance='+e(selected.version_id):'';

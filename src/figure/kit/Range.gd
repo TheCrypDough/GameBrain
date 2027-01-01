@@ -30,16 +30,28 @@ func _ready() -> void:
     course = actor.profile.course
     if actor.profile.has("levelColors"):
         add_child(load("res://LevelColors.gd").new(actor.profile.levelColors))
+        $HUD/Help.text += "      G   Look"
+    if actor.clips.greet.has("captured"):
+        $HUD/Help.text = $HUD/Help.text.replace("Wave", "Gesture")
     run = bool(actor.profile.startRunning)
+    var lights: Dictionary = actor.profile.lights
+    # Scale the preview rig for Godot's compatibility renderer.
+    var rim := DirectionalLight3D.new()
+    add_child(rim)
+    rim.rotation_degrees = Vector3(-26, 146, 0)
+    rim.light_color = Color(lights.rim)
+    rim.light_energy = lights.edge * 0.064
     var sun := DirectionalLight3D.new()
     add_child(sun)
     sun.rotation_degrees = Vector3(-53, -43, 0)
     sun.shadow_enabled = true
-    sun.light_energy = 1.3
+    sun.light_energy = lights.power * 0.245
+    sun.light_color = Color(lights.sun)
+    sun.directional_shadow_max_distance = 24.0
     var sky := Environment.new()
     sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    sky.ambient_light_color = Color("ffe5c0")
-    sky.ambient_light_energy = 0.6
+    sky.ambient_light_color = Color(lights.sky).lerp(Color(lights.earth), 0.38)
+    sky.ambient_light_energy = lights.ambient * 0.28
     camera.environment = sky
     box(self, Vector3(0, -0.24, 0), Vector3(16, 0.48, 11), "bd8d70")
     for i in range(-7, 8):
