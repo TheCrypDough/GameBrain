@@ -167,12 +167,16 @@ export function islandScene(canvas,world){
       glints.setMatrixAt(count++,mat);
     }
     glints.count=count;glints.instanceMatrix.needsUpdate=true;
+    present();
+    return {pending,drawn};
+  }
+  function present(){
     renderer.render(scene,camera);
     renderer.autoClear=false;
-    renderer.clearDepth();
-    renderer.render(cast,camera);
-    renderer.autoClear=true;
-    return {pending,drawn};
+    try{
+      renderer.clearDepth();
+      renderer.render(cast,camera);
+    }finally{renderer.autoClear=true;}
   }
   function hit(e){
     const r=canvas.getBoundingClientRect();
@@ -182,5 +186,5 @@ export function islandScene(canvas,world){
     const p=point.point.addScaledVector(point.face.normal,-.002).floor();
     return previous.inside(p.x,p.y,p.z)?previous.index(p.x,p.y,p.z):null;
   }
-  return {render,hit};
+  return {render,hit,photograph:take=>take(renderer,present)};
 }

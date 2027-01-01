@@ -180,8 +180,8 @@ test('only bounded private device pixels become a PNG and repeated taps reuse th
   assert.equal((await post(url,body,{origin:'https://example.org'})).status,403);
   assert.equal((await post(url+'&note=x')).status,400);
   assert.equal((await post(url,body.subarray(0,8))).status,400);
-  assert.equal((await post(url.replace('720','8192'))).status,400);
-  assert.equal((await post(url.replace('43','0'))).status,400);
+  assert.equal((await post(url.replace('w=720','w=8192'))).status,400);
+  assert.equal((await post(url.replace('frame=43','frame=0'))).status,400);
   assert.equal(s.motion.images(p).length,0);
   const kept=await post();
   assert.equal(kept.status,201);

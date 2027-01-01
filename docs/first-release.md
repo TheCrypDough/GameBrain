@@ -320,6 +320,10 @@ Once the team replies, open **Performance Studio → Team directions** from the 
 
 ### Level Studio
 
+**Take photo** keeps a moment from the active game view. Start playing a platformer, stealth level or first-person course and use the button beside Pause. For an RPG, try both the illustrated map and the 3D journey. In a household or voxel island, choose your camera first. The world in a first-person picture excludes the reticle and controls. Visible play paths or text drawn into the game picture stay in it.
+
+Choose the full picture or a wide, square, vertical or 4:5 crop. Zoom and drag to frame the action. With a keyboard, focus the image and use the arrow keys. **PNG** downloads a copy. **Pin photo** saves it in this project's private Library. From there, choose **Stage a shot here** to place an actor against the still or **Try as project art** to preview it on the private home. Both open a separate tab. The picture is limited to 1,048,576 pixels. Check the result before sharing, particularly the colors and details in small crops. The playtest stays separate from the shot and no game revision is published.
+
 **Cut from a game into a film.** Save a level, then choose **Build for review → Add a film scene**. Choose a pinned MP4 or WebM, or make a cut in Content Studio. Select the game event, give the combination a new label and save. The original build stays playable. Try the same event after letting the clip finish and after skipping. The action happens before the cut. Check the item, consequence or next move after both exits.
 
 All six new browser players announce events. Use a star or checkpoint in a side-scroller, a key or alert in stealth, a pulse or beacon in first person, a light in the voxel world, a meeting in a household, or a choice and reward in an RPG. Use the saved cinematic revision for distribution. For editable desktop playback, use [the Godot film download](#build-a-branching-rpg-quest) on the saved cut. The plain level download and starter kit contain the game alone. Earlier builds made before these events existed keep their original controls. Save a new level version to use the event list.

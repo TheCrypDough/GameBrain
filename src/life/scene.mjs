@@ -143,5 +143,5 @@ export function stage(canvas){
     for(const actor of actors)actor.mixer.stopAllAction();
     release(scene);sun.shadow.dispose();renderer.dispose();
   }
-  return {show,dispose};
+  return {show,dispose,photograph:take=>take(renderer,()=>renderer.render(scene,camera))};
 }

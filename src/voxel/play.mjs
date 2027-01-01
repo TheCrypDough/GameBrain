@@ -241,7 +241,7 @@ export function island(root,data,edit=null){
     const help=guided&&guided!==state.steps?', '+guided+' automatic':'';
     return [label,progress()+help+', '+Math.min(3,state.next-1)+'/3 lights'+(point()?'':', gate reached')];
   }
-  return {pause:cancel,readout,volume:()=>world.volume,sync(){
+  return {pause:cancel,readout,photograph:take=>valid()?scene.photograph(take):null,volume:()=>world.volume,sync(){
     world=layout({...data,title:'Island'});issue=route(world).issue;
     if(mode)reset(false);
     else select(selected);

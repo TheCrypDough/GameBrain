@@ -348,6 +348,11 @@
     ['Tune a jump', 'In Movement try a different speed or peak and turn on the jump guide. The dotted arc assumes a full jump with no obstacles. Test the real landing.', '[data-lv-tab="motion"], [data-lv-screen]'],
     ['Work with a team', 'Use Platformer team to ask for a route, physics and controls. Keep the proposals that play well. Save the level for an offline game or a private revision.', '[data-ac-team] summary, [data-lv-save], [data-lv-fork]']
   ]);
+  if (find('[data-level-photo]')) add('Frame a game photo', [
+    ['Pick the moment', 'For a platformer, first-person course or stealth level, play first. Choose Take photo near Pause. In a household, island or RPG, frame the view beside the game. A separate 3D view keeps the camera image without the buttons.', '[data-photo-open], [data-lv-start], [data-ac-canvas]'],
+    ['Make the shot readable', 'Try a tall frame. Zoom in a little and drag the picture until the action is easy to read. On a keyboard, focus the picture and use the arrow keys.', '[data-photo-open], [data-lv-start], [data-ac-canvas]'],
+    ['Move between game and film', 'Pin photo keeps a private PNG. Stage a shot here puts a performer against that still. For the private project home, choose Try as project art.', '[data-photo-open], [data-lv-start], [data-ac-canvas]']
+  ]);
   if (find('[data-lv-color-panel]')) add('Check colors in play', [
     ['Borrow a look', 'Choose a project version. Keep an eye on the next step, target or character as you play.', '[data-lv-color]'],
     ['Check the original', 'Switch Show colors off and on to compare. Reduce Strength if a detail disappears. Choose Original art to remove the look before saving.', '[data-lv-tones]']
@@ -408,6 +413,10 @@
     ['Rehearse a story', 'In Try a choice, play through a clue or skip the opening. Confirm an action and wait for the payoff. Save from the choice to keep the film and the link to this decision.', '[data-fs-story]'],
     ['Try a choice', 'Pause before the decision. Use Try a choice to pick the actor and handover frame, then direct both paths. Compare watching the opening with taking control right away. Back to edit returns to the same frame.', '[data-fs-choice]'],
     ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
+  ]);
+  if (find('[data-fs-capture]')) add('Keep a still', [
+    ['Check the camera', 'Pause the scene. Compare both sides of a cut, then return to the finished camera view. Look for a foreground outline hiding a face or the prop.', '[data-fs-time]'],
+    ['Try a private cover', 'Pin frame keeps a full-size PNG without saving the draft. Try as project art lets you crop that still for your private project. A public cover needs its own decision.', '[data-fs-capture], [data-fs-still]']
   ]);
   if (find('[data-film-stage]')) add('Record dialogue and time the mouth', [
     ['Place a line', 'Open Voices, select A or B and seek to the entrance. Choose a pinned voice or record against the silent picture. The microphone waits for you to start.', '[data-fs-tab="voices"]'],

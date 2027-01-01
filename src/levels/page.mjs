@@ -168,6 +168,7 @@ function delivery(view,path,base,e){
 }
 
 import {canvasSettings} from './canvas-settings.mjs';
+import {photoPage} from './photo-page.mjs';
 
 export function levelContent({project,view,portable=false},e){
   if(view.trial&&!portable){
@@ -182,7 +183,7 @@ export function levelContent({project,view,portable=false},e){
   const current=!saved||saved.latest===saved.id;
   const config=portable?pack(data):{data,travelers:view.travelers,casting:view.casting,fromDrawing:view.fromDrawing,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
-  return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}"${portable&&view.art?' data-lv-art="'+e(JSON.stringify(view.art))+'"':''}>
+  return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}"${!portable&&view.canPin?' data-level-photo':''}${portable&&view.art?' data-lv-art="'+e(JSON.stringify(view.art))+'"':''}>
     ${portable?(view.rehearsal?'':rpg?'<h1>Branching quest</h1>':island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
@@ -265,5 +266,5 @@ export function levelContent({project,view,portable=false},e){
       <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='quest'?'RPG quest':item.genre==='voxel'?'Voxel island':item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
       ${history.before?`<button data-lv-more="${history.before}">Older levels</button>`:''}
     </details>`}
-  </section>${portable?'':rpg?'<script type="module" src="/quest/client.mjs"></script>':island?'<script type="module" src="/voxel/client.mjs"></script>':home?'<script type="module" src="/life/client.mjs"></script>':'<script type="module" src="/levels/client.mjs"></script>'}`;
+  </section>${!portable&&view.canPin?photoPage():''}${portable?'':rpg?'<script type="module" src="/quest/client.mjs"></script>':island?'<script type="module" src="/voxel/client.mjs"></script>':home?'<script type="module" src="/life/client.mjs"></script>':'<script type="module" src="/levels/client.mjs"></script>'}`;
 }

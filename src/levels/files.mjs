@@ -1,4 +1,5 @@
 import {colorControls} from './color-client.mjs';
+import {photoDesk} from './photo-client.mjs';
 import {directLevel} from './direction-client.mjs';
 import {editHints} from './hint-editor.mjs';
 import {editSounds} from './cue-editor.mjs';
@@ -62,8 +63,9 @@ function tryAdvice(root,data){
   return ()=>{undo.clear();refresh()};
 }
 
-export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,imported,carry,casting,story,travelers,soundChange=sync}){
+export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,before,pause,photograph,imported,carry,casting,story,travelers,soundChange=sync}){
   const path=root.dataset.project+'/levels';
+  if(root.hasAttribute('data-level-photo'))photoDesk(root,data.genre??'platformer',pause,fail,photograph);
   const importedAdvice=tryAdvice(root,data);
   const sounds=editSounds(root,soundChange,data,pause);
   const hints=editHints(root,soundChange);
