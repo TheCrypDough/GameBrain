@@ -11,16 +11,24 @@
 .mc :focus-visible{outline:3px solid var(--accent);outline-offset:4px}
 .mc details,.mc article,.mc-note{scroll-margin-top:18px}
 .mc .mc-warn{color:#ffd490}
-.mc-links,.mc-tally,.mc-strip,.mc-bar,.mc-boards li{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
+.mc-links,.mc-tally,.mc-strip,.mc-bar{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
 .mc-links a,.mc .action,.mc-boards a{display:inline-flex;align-items:center;min-height:44px}
 .mc-tally{padding:15px 0 18px;border-block:1px solid var(--ln);margin-top:20px;gap:14px 30px}
 .mc-tally span{font-size:.94rem}
 .mc-tally b{color:var(--accent);font:bold 1.28rem ui-monospace,monospace}
 .mc-picks,.mc-boards{padding:0;list-style:none;margin:0 0 10px}
 .mc-picks>li{display:grid;align-items:center;grid-template-columns:minmax(0,.83fr) minmax(0,1fr) minmax(156px,.58fr);gap:6px 18px}
-.mc-picks>li,.mc-boards li{border-top:1px solid var(--ln);padding:14px 0}
+.mc-picks>li{border-top:1px solid var(--ln);padding:14px 0}
 .mc-picks ul{grid-column:1/-1}
-.mc-boards li{justify-content:space-between}
+.mc-boards>li{padding:14px 0;border-top:1px solid var(--ln)}
+.mc-boards .mc-bar{gap:4px 16px;margin:0}
+.mc-boards [data-board-name]{font-size:1.1rem;font-weight:660}
+.mc-boards ol{list-style:none;margin:0;padding:0}
+.mc-boards [data-status] a{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,30%);gap:12px;border-top:1px solid #34423e;padding:8px}
+.mc-boards [data-status=keeper] a{background:#2b271f;color:#ffd490}
+.mc-boards [data-status=pin] a{color:#ffb69a}
+.mc-search:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(148px,.58fr) auto;align-items:end;gap:10px;margin-top:18px}
+.mc-search input{width:100%;min-width:0;font:400 1rem/1.4 system-ui;min-height:44px}
 .mc label{display:grid;gap:6px;color:var(--sea);font-weight:600}
 .mc button,.mc select,.mc textarea{max-width:100%;min-width:0;min-height:44px;font:400 1rem/1.4 system-ui}
 .mc button{font-weight:620}
@@ -61,7 +69,7 @@
  .mc-progress li{grid-template-columns:minmax(0,.96fr) minmax(0,1fr);gap:0 10px;padding:7px 8px;align-items:start}
  .mc-flags{grid-column:1/-1}
  .mc-progress .mc-bar{gap:0}
- .mc-invite{grid-template-columns:minmax(0,1fr)}
+ .mc-invite,.mc-search:not([hidden]){grid-template-columns:minmax(0,1fr)}
 }
 .mc-tally[hidden]{display:none}
 @media(max-width:740px){

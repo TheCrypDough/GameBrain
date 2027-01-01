@@ -1,6 +1,44 @@
 import {decisions,stages} from './takes.mjs';
 
 const duration=ms=>String(ms/1000)+' s';
+const status={gap:'Needs footage',keeper:'Review keeper',pin:'Pin missing',clip:'On board'};
+
+export function overview({boards,counts,base,root},e){
+  const lines=boards.map(b=>{
+    const path=base+'/'+b.id+'/'+b.version;
+    const n=b.rows.filter(r=>r.state==='clip').length;
+    return `<li data-sequence>
+      <div class="mc-bar">
+        <a href="${path}" dir="auto" data-board-name>${e(b.title)} · v${b.version}</a>
+        ${b.rows.length?`<span>${n}/${b.rows.length} with footage</span>`:
+          `<a href="${root}/content/storyboards/${b.id}">Add the first shot →</a>`}
+      </div>
+      ${b.rows.length?`<details><summary>Shots · ${b.rows.length}</summary>
+        <ol>${b.rows.map(r=>`<li data-status="${r.state}">
+          <a href="${path}#shoot-${r.number}">
+            <span><small>Shot ${r.number}${r.code?' · '+(r.slate||r.code):''}</small><bdi>${e(r.title)}</bdi></span>
+            <span>${status[r.state]}<small>${r.logged} take${r.logged===1?'':'s'}${r.ms?' · '+duration(r.ms):''}</small></span>
+          </a></li>`).join('')}</ol></details>`:''}
+    </li>`;
+  }).join('');
+  return `<h1>Match shots</h1><section id="production" data-mc-production aria-label="Shoot progress">
+    <h2>Shoot progress</h2>
+    ${boards.length?`<p>Latest version of each storyboard. Open a sequence to check continuity or jump to a single shot.</p>
+      <div class="mc-tally"><span><b>${counts.clips}/${counts.shots}</b> with pinned footage</span>
+        <span><b>${duration(counts.ms)}</b> in trims</span><span><b>${counts.logged}</b> logged takes</span></div>
+      <div class="mc-search" hidden>
+        <label>Find a shot<input type="search" maxlength="120" autocomplete="off" placeholder="Board, shot name or code"></label>
+        <label>Show<select><option value="">All shots</option>${Object.entries(status).map(([id,name])=>
+          `<option value="${id}">${name}</option>`).join('')}</select></label>
+        <button type="button" class="quiet">Clear</button>
+      </div>
+      <p role="status" data-mc-count></p>
+      <ul class="mc-boards">${lines}</ul>`:
+      `<p>Make a storyboard. When you add shots, you can track your performances and find changes in a character, costume or place.</p>
+      <a class="action" href="${root}/content/storyboards">Start a storyboard</a>`}
+  </section>`;
+}
+
 const numbered=(n,label)=>`<span class="mc-sr">Shot ${n} · </span>${label}`;
 
 function next(view,s,board){
