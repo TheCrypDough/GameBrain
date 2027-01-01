@@ -887,7 +887,7 @@ function cityCompanionVersions(city, selected) {
   return source;
 }
 
-async function formData(request, limit = 64 * 1024, expected, optional = []) {
+async function formFields(request, limit = 64 * 1024) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new StudioError('Form submissions must be URL-encoded.', 415);
   }
@@ -899,7 +899,11 @@ async function formData(request, limit = 64 * 1024, expected, optional = []) {
     if (size > limit) throw new StudioError('Form is too large.', 413);
     chunks.push(chunk);
   }
-  const fields = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function formData(request, limit, expected, optional = []) {
+  const fields=await formFields(request,limit);
   const extra = optional.filter(key => fields.has(key)).length;
   if (expected && (fields.size !== expected.length + extra || !expected.every(key => fields.has(key)))) {
     throw new StudioError('Review the selected fields again.', 400);
@@ -9457,16 +9461,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${index}/${id}`);
           }
           if (method === 'POST' && resource === 'lead-review') {
-            const fields = await formData(request);
+            const entries = await formFields(request);
+            if (entries.size !== new Set(entries.keys()).size) throw new StudioError('Send each review field once.');
+            const fields = Object.fromEntries(entries);
             const { briefId, group, expectedScopeId, requestId, godotPreset, plan, profile, repairFile, attempts, minutes, startupLog,
               godotDesktopPreset, androidLog, godotAndroidPreset, filmCutId } = fields;
-            if (group !== undefined && !['roundtable', 'production-roundtable', 'release-candidate-roundtable'].includes(group)) {
+            if (group !== undefined && !['roundtable', 'invited', 'production-roundtable', 'release-candidate-roundtable'].includes(group)) {
               throw new StudioError('Choose a studio review group.');
             }
             const roundtable = group !== undefined;
             const automatic = group === 'production-roundtable';
-            const focus = ['reviewGoal','reviewGuard','reviewHistory'].some(key => Object.hasOwn(fields,key))
-              ? { goal: fields.reviewGoal, guard: fields.reviewGuard, history: fields.reviewHistory } : undefined;
+            if ((group === 'invited') !== Object.hasOwn(fields,'reviewHeads')) {
+              throw new StudioError('Use the department picker to invite a smaller review team.');
+            }
+            const focus = ['reviewGoal','reviewGuard','reviewHistory','reviewHeads'].some(key => Object.hasOwn(fields,key))
+              ? { goal: fields.reviewGoal, guard: fields.reviewGuard, history: fields.reviewHistory,
+                departments: fields.reviewHeads?.split(',') } : undefined;
             if (focus && (!expectedScopeId || automatic || group === 'release-candidate-roundtable')) {
               throw new StudioError('Open the current Canvas and focus a planning review on a posted brief.');
             }
