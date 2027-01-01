@@ -5,10 +5,11 @@ import {pictureRoute} from './picture.mjs';
 import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
+import { pieceChoices } from './starters.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast|passage))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -115,6 +116,17 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
       const result=plans.save(owner,data);
       const url=base+'/'+result.id+'/'+result.outputs[Number(fields.focus)].id;
       return response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({url}));
+    }
+    if(action==='passage'){
+      const {part}=await formData(request,64,['part']);
+      check();
+      const current=plans.latest(owner);
+      if(current?.id!==plan)throw new StudioError('Reopen the current plan before trying a passage.',409);
+      const row=current.outputs.find(o=>o.id===piece);
+      if(!row||!part)throw new StudioError('Choose a piece and a passage from this plan.');
+      const home='/studio/projects/'+(row.project??owner);
+      const choices=pieceChoices(current,row,part).map(({label,summary,path})=>({label,summary,url:home+path}));
+      return response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({choices}));
     }
     if(action==='project'){
       const fields=await formData(request,64,['create']);

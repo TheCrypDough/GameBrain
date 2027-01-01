@@ -197,6 +197,97 @@ offerSuggestions();
 
 // Keep the unsent question, title and any in-progress conversation in place.
 // The server rebuilds the proposed pieces and checks the exact original brief.
+function passagePreview(section){
+  const panel=section.querySelector('[data-passage]');
+  if(!panel)return ()=>{};
+  const el=selector=>panel.querySelector(selector);
+  const sentences=el('[data-sentence]'),words=el('[data-vision]');
+  const list=el('[data-try-editor]'),message=el('[role=status]'),result=el('[data-try-pass]');
+  const text=words.value;
+  let active,choices=[],pending,selection;
+  function show(){
+    const choice=choices[list.selectedIndex];
+    if(!choice)return;
+    el('[data-try-result]').textContent=choice.summary;
+    const go=el('[data-try-go]');
+    go.href=choice.url;
+    go.textContent='Open '+choice.label+' ↗';
+    message.textContent='';
+    result.hidden=false;
+  }
+  function clear(){
+    pending?.abort();
+    pending=null;
+    result.hidden=true;
+    list.replaceChildren();
+    el('[data-try-go]').removeAttribute('href');
+    message.textContent='';
+    choices=[];
+  }
+  async function preview(range){
+    clear();
+    selection=range;
+    if(!range)return;
+    const [start,end]=range.split('.').map(Number);
+    const selected=text.slice(start,end);
+    if(!selected.trim()){
+      selection=null;
+      message.textContent='Highlight the words you want to try.';
+      words.focus();
+      return;
+    }
+    const current=pending=new AbortController();
+    message.textContent='Looking for settings in this passage…';
+    try{
+      const path=panel.dataset.passage+'/'+active+'/passage';
+      const res=await fetch(path,{method:'POST',signal:current.signal,body:new URLSearchParams({part:range})});
+      if(!res.ok||res.redirected)throw Error();
+      const data=await res.json();
+      if(pending!==current)return;
+      choices=data.choices;
+      el('[data-excerpt]').textContent=selected;
+      list.replaceChildren(...choices.map(c=>new Option(c.label)));
+      show();
+    }catch{
+      if(pending===current)message.textContent='Could not preview that passage. Check your connection and reopen the saved plan.';
+    }
+  }
+  if(typeof Intl.Segmenter==='function'){
+    for(const {index,segment} of new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(text)){
+      const line=segment.trim();
+      if(!line)continue;
+      const start=index+segment.indexOf(line);
+      const short=Array.from(line);
+      sentences.add(new Option(short.length>84?short.slice(0,81).join('')+'…':line,start+'.'+(start+line.length)));
+    }
+  }
+  if(sentences.length<2){
+    sentences.parentElement.hidden=true;
+    el('[data-selection]').open=true;
+  }
+  sentences.onchange=()=>{
+    const range=sentences.value;
+    if(range)words.setSelectionRange(...range.split('.').map(Number));
+    preview(range);
+  };
+  list.onchange=show;
+  el('[data-preview]').onclick=()=>{
+    sentences.value='';
+    preview(words.selectionStart+'.'+words.selectionEnd);
+  };
+  panel.hidden=false;
+  panel.ontoggle=()=>{
+    if(panel.open&&selection&&!pending)preview(selection);
+  };
+  return tab=>{
+    const id=tab.id.slice('choose-'.length);
+    if(active===id)return;
+    active=id;
+    if(panel.open)preview(selection);
+    else clear();
+  };
+}
+
 // Each link still jumps to its own editor panel without script. Enhance
 // just this control so a different piece never resets a pitch or rule.
 function choosePiece(section){
@@ -205,7 +296,9 @@ function choosePiece(section){
   const tabs=[...picker.querySelectorAll('[data-choose-piece]')];
   const panels=[...section.querySelectorAll('[data-piece-view]')];
   if(!tabs.length||tabs.length!==panels.length||tabs.some((tab,i)=>tab.hash!=='#'+panels[i].id))return;
+  const selectPassage=passagePreview(section);
   function activate(current){
+    selectPassage(current);
     tabs.forEach((tab,i)=>{
       const selected=tab===current;
       tab.tabIndex=selected?0:-1;

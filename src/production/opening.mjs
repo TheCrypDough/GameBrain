@@ -131,6 +131,25 @@ function startPiece(row,base,saved,latest,e){
   </section>`;
 }
 
+function passagePicker(saved,base,e){
+  return `<details class="is-pass" data-passage="${base}/production/${saved.id}" hidden>
+    <summary>Try a passage from your pitch</summary>
+    <label>Start from one sentence<select data-sentence><option value="">Choose a sentence</option></select></label>
+    <details data-selection><summary>Highlight your own passage</summary>
+      <label>Saved pitch<textarea data-vision readonly rows="5">${e(saved.vision)}</textarea></label>
+      <button class="quiet" type="button" data-preview>Try highlighted words</button>
+    </details>
+    <div data-try-pass hidden>
+      <blockquote data-excerpt dir="auto"></blockquote>
+      <label>Try it in<select data-try-editor></select></label>
+      <p data-try-result></p>
+      <a class="action" data-try-go target="_blank" rel="noopener">Open editor ↗</a>
+      <small>Try these settings in a new draft. Your words and saved versions stay here.</small>
+    </div>
+    <p role="status"></p>
+  </details>`;
+}
+
 export function sharedPanel(base,plan,e,discussion,recent=new Map()){
   const {outputs,saved}=plan;
   const book=containsBook(outputs);
@@ -151,6 +170,7 @@ export function sharedPanel(base,plan,e,discussion,recent=new Map()){
     ${saved?
       `<div class="is-direct">
           ${outputs.map(row=>startPiece(row,base,saved,recent.get(row.id),e)).join('')}
+          ${passagePicker(saved,base,e)}
           <div class="is-more">
             ${outputs.length>1?`<a href="${base}/story-lab/moment">Rehearse one scene</a>`:''}
             <a href="#idea-discussion">${discussion}</a>

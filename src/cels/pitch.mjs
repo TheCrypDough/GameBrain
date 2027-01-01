@@ -15,7 +15,7 @@ export function drawnSetup(brief){
   const theme=/\b(?:neon|cyberpunk|futuris\w*|violet)\b/iu.test(text)?'plum':
     /\b(?:black and white|ink|pencil|monochrome|sketch\w*)\b/iu.test(text)?'ink':
     /\b(?:forest\w*|garden\w*|trees|green|jungle\w*)\b/iu.test(text)?'moss':
-    /\b(?:night\w*|twilight|blue hour|anime|dusk)\b/iu.test(text)?'night':'sun';
+    /\b(?:night\w*|twilight|midnight|moonlit|moonlight|after dark|starlit|blue hour|anime|dusk)\b/iu.test(text)?'night':'sun';
   const size=/\bsprite\w*\b/iu.test(text)?'sprite':/\b(?:vertical|portrait|9:16)\b/iu.test(text)?'portrait':
     /\b(?:square|1:1)\b/iu.test(text)?'square':/\b(?:cinemascope|ultrawide)\b/iu.test(text)?'scope':'wide';
   const scenery=size!=='sprite'&&!/\btransparent\b/iu.test(text)&&!/\b(?:no|without)(?: a)? (?:backdrop|background|scenery)\b/iu.test(brief);
