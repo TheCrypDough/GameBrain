@@ -141,6 +141,14 @@ Pick another moment in this session, then choose [**Compare covers**](#compare-c
 
 Use a video up to one hour, 16 megapixels and 8,192 pixels per edge. Studio preserves orientation, fits the longer edge within 1,280 pixels and limits the picture to 921,600 pixels. Smaller pictures stay at source size. If the host cannot confirm the picture size, timing or original file, check the source or render a shorter clip first.
 
+### Asset register
+
+In any private project open **Content Studio → Asset register**. Search for a distinctive detail before planning a new asset. Try a wet and a dry coat. Choose Wardrobe, describe the cuff and add a dry coat, even if the file does not exist yet. Choose **Add variant** for the wet coat. Pin the matching Library versions to the project and choose each one in the register. A version describes a correction. A variant describes another state the production needs to keep.
+
+Open a storyboard shot’s **Shot references** and choose a code under **From asset register**. **Add to shot** copies the cue and selects that exact file. Edit the cue for this use. Changing the file or role detaches the entry. A saved set preserves the chosen code and revision even if someone updates the register. Use the entry’s history to see where that exact version was used. Pinning does not approve the media for external use. The reviewed shot package contains the visible direction and selected media, and leaves out the project register.
+
+Schema 266 adds the private register. Keep a backup from before the upgrade to return to an older Studio.
+
 ### Shot references
 
 Open **Content Studio → Shot references** in a film, video or game. Starting on a saved storyboard shot keeps its exact placement, including when the shot later moves. Starting from **Camera moves** also picks up that version’s pinned guide and Blender scene. Choosing a path in the editor sets the frame shape and timing.

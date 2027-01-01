@@ -379,9 +379,157 @@ test('a full crew draft keeps every role and frame range for all 24 slots',()=>{
   }
 });
 
+function assetDraft(patch={}){
+  return {request:randomUUID(),mode:'add',role:'outfit',prior:'',name:'Private jacket',state:'Dry',file:'',
+    cue:'Three amber buttons.',...patch};
+}
+function fromRegister(row){
+  return {role:row.role,version:row.file,entry:row.id,revision:row.revision,code:row.code,cue:row.cue};
+}
+
+test('the register separates variants from corrections and reuses an exact file on the original shot',t=>{
+  const {store,refs,film,game,anchor,pin}=setup(t);
+  const reg=store.assetRegister,a=pin('Dry'),b=pin('Rain'),other=pin('Unrelated','image',game);
+  const planned=reg.save(film,assetDraft());
+  const attach=assetDraft({mode:'update',prior:planned.id,file:a});
+  const dry=reg.save(film,attach);
+  const rain=reg.save(film,assetDraft({mode:'variant',prior:dry.id,file:b,state:'Wet'}));
+  assert.deepEqual([planned.code,dry.code,dry.revision,rain.code],['WD01','WD01',2,'WD01-2']);
+  assert.equal(reg.save(film,attach).id,dry.id);
+  assert.throws(()=>reg.save(film,{...attach,file:b}),e=>e.status===409);
+  assert.throws(()=>reg.save(film,assetDraft({state:' DRY '})),e=>e.status===409);
+  assert.throws(()=>reg.save(film,assetDraft({state:'late',file:other})),e=>e.status===409);
+  assert.throws(()=>reg.save(film,assetDraft({role:'voice',file:a})),/matching reference/);
+  assert.throws(()=>reg.get(game,rain.id),e=>e.status===404);
+  assert.throws(()=>reg.save(game,assetDraft({mode:'variant',prior:dry.id})),e=>e.status===404);
+  const link=fromRegister(dry);
+  const set=refs.save(film,draft({anchor,rows:[link]}));
+  for(const change of [{entry:rain.id},{code:rain.code},{revision:1},{version:b},{role:'prop'},{version:''}]){
+    assert.throws(()=>refs.save(film,draft({anchor,rows:[{...link,...change}]})),e=>e.status===409);
+  }
+  const corrected=reg.save(film,assetDraft({mode:'update',prior:dry.id,cue:'Different direction',file:b}));
+  assert.throws(()=>reg.save(film,assetDraft({mode:'update',prior:dry.id,file:b})),e=>e.status===409);
+  assert.deepEqual(reg.history(film,planned.id).map(v=>v.id),[corrected.id,dry.id,planned.id]);
+  assert.equal(reg.list(film).length,2);
+  assert.equal(reg.list(game).length,0);
+  assert.match(set.script,/@Image 1 · WD01 v2 · Wardrobe — Three amber buttons/u);
+  assert.doesNotMatch(set.script,/Private jacket|Dry|Unsent|Different direction/);
+  assert.equal(refs.open(film,set.id).rows[0].version,a);
+  assert.deepEqual(reg.uses(film).map(v=>[v.entry,v.shot,v.board_version]),[[dry.id,anchor.shot,2]]);
+  assert.deepEqual(reg.uses(game),[]);
+  store.library.unpin(film,a);
+  assert.match(refs.open(film,set.id).issues.join(' '),/Pin the original/);
+  assert.throws(()=>refs.save(film,draft({anchor,rows:[link]})),e=>e.status===409);
+});
+
+test('on a phone, find a code by a detail and put its exact pin in a shot without sharing private labels',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {store,film,refs,origin,cookie,anchor,base,home,a,send,game}=await studio(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const tab=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+  tab.setDefaultTimeout(8500);
+  const [name,value]=cookie.split('=');
+  await tab.context().addCookies([{name,value,url:origin}]);
+  const errors=[];
+  tab.on('pageerror',e=>errors.push(e.message));
+  const el=s=>tab.locator(s),field=k=>el('[data-ar-edit] [name='+k+']');
+  const root=base+'/content/register';
+  await tab.goto(origin+root);
+  await field('role').selectOption('outfit');
+  await field('name').fill('Private <jacket>');
+  await field('state').fill('Dry');
+  await field('cue').fill('Keep the brass buttons.');
+  await field('file').selectOption(a);
+  await el('[data-ar-edit] button').tap();
+  await el('.ar-focus').waitFor();
+  const [one]=store.assetRegister.list(film);
+  assert.equal(one.code,'WD01');
+  await tab.getByText('Add variant',{exact:true}).tap();
+  assert.equal(await field('file').inputValue(),'');
+  await field('state').fill('Rain');
+  await field('cue').fill('Wet sleeve.');
+  await el('[data-ar-edit] button').tap();
+  await el('.ar-focus h2').filter({hasText:'Rain'}).waitFor();
+  await el('[data-ar-search]').fill('brass');
+  assert.equal(await el('[data-ar-row]:visible').count(),1);
+  assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-ar-row]:visible').first().tap();
+  await el('.ar-focus a[href*="#asset-"]').tap();
+  await el('[data-reg-picker]').waitFor();
+  assert.equal(await el('[data-reg-picker]').inputValue(),one.id);
+  await tab.goto(origin+base+'/content/storyboards/'+anchor.board+'/2');
+  await el('#shot-'+anchor.shot).getByRole('link',{name:'Shot references'}).tap();
+  await el('[data-reg-picker]').selectOption(one.id);
+  await el('[data-reg-add]').tap();
+  assert.equal(await el('[name=cue]').inputValue(),one.cue);
+  await el('[name=cue]').fill('Show two brass buttons.');
+  await el('[data-reg-picker]').selectOption(one.id);
+  assert.ok(await el('[data-reg-add]').isDisabled());
+  assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('.sr-save button').tap();
+  await tab.waitForURL(origin+home+'/*#review');
+  const saved=refs.open(film,refs.list(film,anchor)[0].id);
+  assert.equal(saved.rows[0].entry,one.id);
+  assert.equal(store.assetRegister.get(film,one.id).cue,one.cue);
+  assert.equal((await send(home+'/'+saved.id+'/review',agree(saved))).status,303);
+  const archive=await zip(await send(home+'/'+saved.id+'/download'));
+  const summary=archive.get('shot.json').toString()+archive.get('direction.txt').toString();
+  assert.match(summary,/WD01 v1 · Wardrobe — Show two brass buttons/u);
+  for(const note of [one.id,film,one.name,'private-original-','Unsent sound direction'])assert.ok(!summary.includes(note));
+  await tab.locator('#review a[href*="/register/"]').tap();
+  await tab.locator('.ar-focus').waitFor();
+  assert.equal(tab.url(),origin+root+'/'+one.id+'#selected');
+  assert.equal(await el('.ar-focus a[href*="/storyboards/"]').getAttribute('href'),base+'/content/storyboards/'+anchor.board+'/2#shot-'+anchor.shot);
+  assert.equal((await send('/studio/projects/'+game+'/content/register/'+one.id)).status,404);
+  assert.equal((await send(root,assetDraft(),'https://elsewhere.test')).status,403);
+  store.library.unpin(film,a);
+  await tab.goto(origin+root+'/'+one.id+'/update');
+  assert.equal(await field('file').evaluate(el=>el.checkValidity()),false);
+  await field('file').selectOption('plan');
+  await el('[data-ar-edit] button').tap();
+  await el('.ar-focus').waitFor();
+  assert.equal(store.assetRegister.history(film,one.id)[0].file,null);
+  assert.equal(refs.open(film,saved.id).rows[0].entry,one.id);
+  assert.deepEqual(errors,[]);
+});
+
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
+test('a Studio from schema 265 can register an existing pin and recover a versioned shot elsewhere',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-register-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const root=join(dir,'orig'),dbFile=join(root,'studio.sqlite'),backup=join(dir,'backup'),moved=join(dir,'moved');
+  await mkdir(join(root,'library'),{recursive:true});
+  let app=openStudio(dbFile);
+  const id=randomUUID(),p=app.createProject({title:'Game',creator:'Author',description:'Intro',media:'game'});
+  const {assetId}=app.library.save(null,{title:'Key',label:'Blue',credit:'Owner',rights:'Original'},
+    {id,kind:'image',filename:'key.png',preview:'image/png',size:blue.length,sha256:sha(blue)});
+  await writeFile(join(root,'library',id),blue);
+  app.library.pin(p,assetId,id);
+  const old=app.references.save(p,draft({rows:[slot('prop',id)]}));
+  app.references.review(p,old.id,agree(old));app.close();
+  const db=new DatabaseSync(dbFile);
+  try{db.exec('DROP INDEX slot_register; DROP TABLE asset_register; PRAGMA user_version=265;')}finally{db.close()}
+  app=openStudio(dbFile);
+  const record=app.assetRegister.save(p,assetDraft({role:'prop',name:'Key',file:id}));
+  const take=app.references.save(p,draft({rows:[fromRegister(record)]}));
+  app.references.review(p,take.id,agree(take));
+  app.close();
+  await backupStudio(root,backup);await restoreStudioBackup(backup,moved);
+  app=openStudio(join(moved,'studio.sqlite'));
+  try{
+    assert.equal(app.references.forExport(p,old.id).check,old.check);
+    const restored=app.references.forExport(p,take.id);
+    assert.equal(restored.check,take.check);
+    assert.equal(app.assetRegister.uses(p)[0].entry,record.id);
+    assert.equal(app.assetRegister.list(p)[0].code,'PR01');
+    await createLibraryFiles({storageDirectory:join(moved,'library')}).verify(restored.items[0].file);
+  }finally{app.close()}
+});
+
 test('schema 114 takes an existing project pin through review, backup and a relocated recovery',async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-ref-migration-'));
   const root=join(tmp,'root'),path=join(root,'studio.sqlite'),backup=join(tmp,'archive'),other=join(tmp,'other');

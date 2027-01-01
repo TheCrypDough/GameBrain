@@ -1175,7 +1175,7 @@ export function liveCanvasPage(project, settings) {
           ${note?.experiment?.direction ? `<section class="lc-check">${experimentSummary(base, note.experiment, true)}
             <a class="quiet" href="${note.experiment.path ? base + '/revisions/' + id + '/outcomes?note=' + e(note.brief_id)
               : base + '/comparisons?experiment=' + e(note.brief_id)}">Revise and compare</a></section>`
-            : note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
+            : note ? `<blockquote data-viewer-note>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
           ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}
           ${discussion ? '</details>' : ''}
           <p data-player-status role="status"></p>

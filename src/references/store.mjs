@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {registeredSlot} from '../register/store.mjs';
 import { extname } from 'node:path';
 import { choice, required, StudioError } from '../studio-fields.mjs';
 import { rates } from '../moves/path.mjs';
@@ -85,7 +86,13 @@ function clean(data,motion) {
       'A stand-in can represent a character, prop, model or outfit.');
     const credit=text(item.credit,'Credit',200,true),rights=text(item.rights,'Usage rights',400,true);
     assert(version||!(credit||rights),'Choose a file before recording usage rights.');
-    return {role,version,cue,start,end,proxy,...(credit&&{credit}),...(rights&&{rights})};
+    let asset;
+    if(item.entry!==undefined){
+      assert(typeof item.code==='string'&&/^[A-Z]{2}\d+(?:-\d+)?$/u.test(item.code)&&Number.isSafeInteger(item.revision)&&item.revision>0,
+        'Choose the reference from the register again.');
+      asset={entry:key(item.entry),code:item.code,revision:item.revision};
+    }
+    return {role,version,cue,start,end,proxy,...(credit&&{credit}),...(rights&&{rights}),...asset};
   });
   return {title,method,action,keep,avoid,shape,fps,frames,rows};
 }
@@ -174,6 +181,7 @@ export function createReferences(db,write,project,storyboards,moves){
       }
       const {rows,...direction}=data;
       const files=sources(projectId,rows);
+      for(const item of rows)if(item.entry)registeredSlot(db,projectId,item);
       for(const item of rows)if(item.version){
         const source=files.get(item.version);
         assert(source?.pinned,'Choose a file pinned to this project.',409);

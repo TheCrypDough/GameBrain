@@ -13,6 +13,7 @@ const status=message=>find('[data-ref-status]').textContent=message;
 const blank=role=>({role,version:'',cue:'',start:null,end:null,proxy:false});
 function assignFile(row,version){
   if(row.version===version)return;
+  delete row.entry;delete row.code;delete row.revision;
   row.version=version;
   delete row.credit;
   delete row.rights;
@@ -62,6 +63,7 @@ function summary(){
   find('[data-add]').disabled=rows.length>=maxRows;
   find('[data-undo]').hidden=!removed||rows.length>=maxRows;
   changes();
+  showAsset();
   return view;
 }
 function paint(){
@@ -73,7 +75,7 @@ function paint(){
   const view=summary();
   strip.replaceChildren(...view.items.map(({file,role,tag},i)=>{
     const button=actionButton();
-    const label=roles[role][0];
+    const label=(rows[i].code?rows[i].code+' · ':'')+roles[role][0];
     button.append(preview(file),node('strong',label),node('small',tag||'Add file'));
     button.setAttribute('aria-label',(i+1)+' · '+label+(file?' · '+file.title:''));
     button.setAttribute('aria-pressed',String(i===index));
@@ -90,7 +92,7 @@ function paint(){
   strip.scrollLeft+=selected.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-selected.offsetWidth)/2;
   const {file,tag}=view.items[index];
   const label=roles[row.role];
-  find('[data-position]').textContent=`${index+1} of ${rows.length}`+(tag?' · '+tag:'');
+  find('[data-position]').textContent=(row.entry?row.code+' v'+row.revision+' · ':'')+`${index+1} of ${rows.length}`+(tag?' · '+tag:'');
   find('[data-row=up]').disabled=index===0;
   find('[data-row=down]').disabled=index===rows.length-1;
   for(const k of ['role','cue','start','end'])field(k).value=row[k]??'';
@@ -110,6 +112,32 @@ function paint(){
   find('[data-credit]').textContent=file?[file.title,file.label,file.credit||'No credit',file.rights||'No usage rights'].join(' · '):
     'Choose a project pin. An empty slot can be saved for later.';
 }
+const register=find('[data-reg-picker]'),insert=find('[data-reg-add]'),hint=find('[data-reg-hint]');
+for(const item of config.register){
+  const option=new Option(item.code+' · '+item.name+' / '+item.state+' · v'+item.revision+
+    (!item.file?' · Planned':!pins.has(item.file)?' · Pin missing':''),item.id);
+  register.add(option);
+}
+function showAsset(){
+  const item=config.register.find(r=>r.id===register.value);
+  const why=rows.length>=maxRows?'The set is full.':
+    !item?config.register.length?'':'Plan a character, costume, prop or place once to reuse it here.':
+    !item.file?'This asset is planned. Add a file in the register first.':
+    !pins.has(item.file)?'Pin this version in the Library and refresh the editor.':
+    rows.some(r=>r.version===item.file)?'Already in this shot. Edit that reference instead.':'';
+  insert.disabled=!item||!!why;
+  hint.textContent=why||item?.cue||'';
+}
+register.onchange=showAsset;
+insert.onclick=()=>{
+  const item=config.register.find(r=>r.id===register.value);
+  if(!item||insert.disabled)return;
+  index=rows.length;
+  rows.push({...blank(item.role),entry:item.id,version:item.file,code:item.code,revision:item.revision,cue:item.cue});
+  register.value='';
+  paint();
+  field('cue').focus();
+};
 function add(types){
   index=rows.length;
   rows.push(...types.map(blank));
@@ -145,6 +173,9 @@ field('move').onchange=()=>{
 };
 field('role').onchange=()=>{
   const row=active();
+  if(row.role!==field('role').value){
+    delete row.entry;delete row.code;delete row.revision;
+  }
   row.role=field('role').value;
   if(!canReplace(row.role))row.proxy=false;
   const pin=pins.get(row.version);
@@ -246,3 +277,8 @@ form.hidden=false;
 paint();
 baseline=JSON.stringify(payload());
 if(location.hash==='#sets')find('#sets').open=true;
+if(location.hash.startsWith('#asset-')){
+  register.value=location.hash.slice(7);
+  showAsset();
+  if(register.value)register.focus();
+}

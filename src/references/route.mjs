@@ -48,7 +48,9 @@ export async function referenceRoute([,projectId,id,operation],tools) {
         return {id,title,version,frames,fps,shape,actor};
       });
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; media-src 'self'; img-src 'self'; connect-src 'self'");
-      return page(response,render({project,root,base,saved,starter,anchor,...shot,choices,move,motion,pins,
+      const register=store.assetRegister.list(projectId).map(({id,code,name,state,revision,role,file,cue})=>
+        ({id,code,name,state,revision,role,file,cue}));
+      return page(response,render({project,root,base,saved,starter,anchor,...shot,choices,move,motion,pins,register,
         history,previous,related:refs.list(projectId,anchor),sets:anchor?refs.list(projectId):[],next:randomUUID(),canCheck:!!libraryFiles}));
     }
   }
