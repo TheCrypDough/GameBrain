@@ -16,6 +16,7 @@ import { rasterImageTypes } from './raster-image.mjs';
 import { regularFile } from './studio-files.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
+import { terrainLimits } from './terrain-map.mjs';
 import { fetchUsgsElevation, usgsTerrainSource } from './usgs-elevation.mjs';
 
 const raster = fileURLToPath(new URL('./terrain-raster.py', import.meta.url));
@@ -33,7 +34,7 @@ const copernicusKeys = new Set([...downloadKeys, 'dataset']);
 const generatedKeys = new Set([...commonKeys, 'mode', 'landform', 'seed', 'scale', 'elevationBase', 'relief', 'rights']);
 export const terrainGridSizes = { 33: '33 × 33', 65: '65 × 65', 129: '129 × 129', 257: '257 × 257', 513: '513 × 513' };
 export const terrainRegionSizes = { 1: '1', 2: '2', 3: '3', 4: '4' };
-export const terrainLimits = { offset: 50_000, minSpan: 16, maxSpan: 20_000 };
+export { terrainLimits };
 export const terrainLandforms = { coast: 'Coast', hills: 'Rolling hills', mountains: 'Mountain ridges' };
 export const generatedTerrainSource = 'terrain-recipe.json';
 export const terrainDownloadModes = ['usgs', 'copernicus', 'etopo'];

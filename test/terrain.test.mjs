@@ -105,7 +105,8 @@ function trackingBytes() {
   return Buffer.from(JSON.stringify({ width: 1280, height: 720, frameRate: 30, numFrames: 2,
     cameraFrames: [180, 190].map(altitude => ({
       position: position(altitude), coordinate: { latitude, longitude, altitude }, rotation: { x: 0, y: 0, z: 0 }, fovVertical: 42
-    })), trackPoints: [{ name: 'Terrain origin', position: position(0) }] }));
+    })), trackPoints: [{ name: 'Terrain origin', position: position(0) },
+      { name: 'West quay', position: { x: position(0).x + 500 * Math.sin(lon), y: position(0).y - 500 * Math.cos(lon), z: position(0).z } }] }));
 }
 
 async function readKit(bytes) {
@@ -403,7 +404,11 @@ with r.open(sys.argv[1],'w',driver='GTiff',width=width,height=height,count=1,dty
     assert.equal(await page.getByLabel('Earth Studio camera').inputValue(), camera.id);
     await page.getByLabel('Terrain title').fill(buildFields.title);
     await page.getByLabel('Elevation GeoTIFF').setInputFiles({ name: 'harbor.tif', mimeType: 'image/tiff', buffer: source });
-    await page.getByLabel('West edge (m)').fill(buildFields.west);
+    await page.getByText('Place terrain under the shot', { exact: true }).click();
+    await page.getByLabel('Focus', { exact: true }).selectOption({ label: '2 · West quay' });
+    await page.getByRole('button', { name: 'Center on landmark' }).click();
+    assert.equal(await page.getByLabel('West edge (m)').inputValue(),buildFields.west);
+    assert.equal(await page.getByLabel('South edge (m)').inputValue(),buildFields.south);
     await page.getByLabel('Grid size').selectOption(buildFields.samples);
     await page.getByLabel('Source vertical datum').fill(buildFields.verticalDatum);
     await page.getByLabel('Vertical offset (m)').fill(buildFields.verticalOffset);

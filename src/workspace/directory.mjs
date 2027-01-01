@@ -93,10 +93,10 @@ const tools={
     ['places','Build a place','reconstruct from photos interior house capture floor plan room city real place walk around'],
     ['scout','Location scout','maps location reference interiors site exterior photos real place'],
     ['splats','Splat camera','gaussian splats splatting spz ply location 3d walk photos reconstruction walkthrough'],
-    ['content/earth-camera','Google Earth cameras','earth studio location import flight'],
+    ['content/earth-camera','Google Earth cameras','earth studio location import flight track point landmark viewfinder best framing'],
     ['content/city','City districts','streets blocks buildings generation urban map'],
     ['landscape','Landscape','terrain sculpt generator live weather forest plants coast mountains rain wind water daylight elevation heightmap 3d scenery landform'],
-    ['content/terrain','Geographic terrain','landscape real world elevation mapping heights'],
+    ['content/terrain','Geographic terrain','landscape real world elevation mapping heights center landmark fit flight place terrain under the shot'],
     ['content/environment','Weather and water','wind foliage physics waves ocean rain trees environment simulation'],
     ['street','Street set','location walk building interior city street layout camera'],
     ['harbor','Shared world','game multiplayer shared set online','game']

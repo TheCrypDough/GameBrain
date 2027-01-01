@@ -10,3 +10,15 @@
 .earth-monitor [data-earth-target]{border-top:1px solid #3f615e;margin-top:12px;padding-top:12px}
 .earth-monitor [data-earth-distance]{color:#ffda9f}
 .earth-monitor [data-earth-best]{margin:.4rem 0;min-height:44px}
+.flight-placement{min-width:0;max-width:100%;border:1px solid #52716e;border-radius:10px;padding:10px 12px;background:#101d1e;overflow-wrap:anywhere}
+.flight-placement[hidden],.flight-placement [hidden]{display:none}
+.flight-placement summary{cursor:pointer;color:#a8ebdf;font-weight:700;padding:.4rem 0}
+.flight-placement p{color:#c7dad6;font-size:.94rem;line-height:1.45;margin:.45rem 0;font-variant-numeric:tabular-nums}
+.flight-placement canvas{display:block;width:100%;height:auto;margin:.7rem 0;border:1px solid #3c5652;border-radius:5px}
+.flight-placement select,.flight-placement label{min-width:0;max-width:100%}
+.flight-placement input[type=range]{margin:0;min-height:42px;width:100%;padding:0;accent-color:#95e6d4}
+.flight-placement [data-flight-where]{margin-top:0}
+.flight-placement :is([data-flight-where],[data-flight-check],[data-flight-note]){color:#ffda9f}
+.flight-placement .error{color:#ffbab6}
+.flight-placement .row{margin:.7rem 0}
+.flight-placement [data-flight-note]:empty{display:none}
