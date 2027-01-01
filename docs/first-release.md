@@ -5844,14 +5844,16 @@ A local OpenBot handoff supplied the wardrobe suggestions and test. The Technica
 
 #### Finish an interrupted team question
 
-Ask two or more specialists an ordinary Canvas question. If one answers and another fails or is interrupted, open **Check missing replies** on the question. In Missions, open the same question. Wait for every assignment to stop. A paused mission can be resumed separately.
+Ask two or more specialists an ordinary Canvas question or choose a lead to direct the handoff. If one answers and another fails or is interrupted, open **Check missing replies** on the question. In Missions, open the same question. Wait for every assignment to stop. A paused mission can be resumed separately.
 
-1. Read the saved answers. The remaining specialists keep the original question, version and project context. They work independently. If the question included a comparison, the Main Studio Agent waits for a complete set of answers.
+1. Read the saved answers. The remaining specialists keep the original question, version and project context. Independent replies stay separate. In a handoff the original lead assigns the work. Each missing specialist also receives their own assignment and, when there is one, the preceding specialist’s answer. If the question included a comparison, the Main Studio Agent waits for a complete set of answers.
 2. Check **Who goes next**. To replace a missing specialist’s model, choose **Change models** and reload the question. Review the recipients and any subscription use before proceeding. A question with version evidence needs a local model for this retry.
 3. Draft the missing assignments for approval, or choose **Ask** in Scoped YOLO. Reopening the same submission takes you back to that round. Each round keeps its own model choices and tasks. An earlier paid request may already have counted toward your allowance.
 4. **See answers together** shows the original order with links to the actual replies. A missed turn can be retried again. If a comparison was requested, the lead gets one answer per person. On Canvas, **Combine replies** can use lines from different rounds of this same question while the replies are in recent chat.
 
-For a changed scope, new question, failed comparison alone, ordered handoff or protected review, open the relevant workflow. A fresh question or **Plan from reply** lets you make a new decision. This recovery path only applies to independent, partially answered Canvas discussions.
+For example, if Technical Art assigns a coat turn to Fashion, Cloth and Animation, Fashion’s reply survives an interruption at Cloth. The next round asks Cloth about that exact design before handing its answer to Animation. Even if Animation stops too, only Animation needs another turn. Open the linked assignments to see the original direction and input to each step.
+
+For a changed scope, new question, failed comparison alone, field-by-field production workflow or protected review, use the original workflow. A fresh question or **Plan from reply** lets you make a new decision.
 
 #### Rehearse a brief on Live Canvas
 

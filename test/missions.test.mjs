@@ -51,6 +51,18 @@ function ready(missions, projectId, mode = 'mission') {
   return id;
 }
 
+test('sharing a title with a Canvas handoff does not make an ordinary task recoverable',async t=>{
+  const db=openStudio(':memory:');
+  try{
+    const {missions,projectId}=setup(db,await fixture(t));
+    for(const title of ['Crew handoff','Canvas team plan','Missing Canvas replies']){
+      const id=missions.create(projectId,{...missionFields,title});
+      missions.addTask(projectId,id,taskFields);
+      assert.equal(missions.catchUp.view(projectId,id),undefined);
+    }
+  }finally{db.close();}
+});
+
 test('preserves v1 release tables and adds mission evidence during migration', async t => {
   const dir = await fixture(t);
   const path = join(dir, 'legacy.sqlite');

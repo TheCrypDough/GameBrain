@@ -19,10 +19,10 @@ export function catchUpPanel(base,id,view,e){
   }).join('');
   const send=key&&`<div class="catch-assign">
     <h3>Who goes next</h3>
-    <p>Only the missing specialists get the original question again.${view.planning?' The lead compares all answers once everyone replies.':''}</p>
+    <p>${view.ordered?'Continue in order. Each person gets the original question, the lead’s saved assignment and the previous specialist’s reply when there is one.':'Only the missing specialists get the original question again.'}${view.planning?' The lead compares all answers once everyone replies.':''}</p>
     <ul>${choices.map(c=>`<li><strong>${e(c.name)}</strong><span>${e(label(c))}</span>${c.changed?
       `<span>(previously ${c.prior?e(specialistModelName(c.prior)):'local default'})</span>`:''}</li>`).join('')}</ul>
-    ${requests?`<p><strong>Up to ${requests} subscription request${requests===1?'':'s'}</strong>. Each service may receive the question, project context, decisions and reference text. A comparison includes the earlier answers.</p>`:''}
+    ${requests?`<p><strong>Up to ${requests} subscription request${requests===1?'':'s'}</strong>. Each service may receive the question, project context, decisions and reference text.${view.ordered?' A handoff includes the assignment and preceding reply.':''} A comparison includes the earlier answers.</p>`:''}
     <form method="post" action="${mission(id)}/catch-up">
       <input type="hidden" name="key" value="${e(key)}">
       ${view.required&&choices.some(c=>!c.model)?'<p>Choose a model for each assignment first.</p>':`<button class="action" type="submit">${e(action)}</button>`}

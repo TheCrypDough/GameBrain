@@ -9807,6 +9807,11 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const delegated = task.delegated_task && JSON.parse(task.delegated_task);
+  function handoffLink(taskId){
+    const original=mission.catchUp?.ordered&&mission.catchUp.people.find(person=>person.id===taskId);
+    const page=original&&original.mission!==mission.id?project+'/missions/'+e(original.mission):'';
+    return page+'#task-'+e(taskId);
+  }
   const patch = task.prototype_change && JSON.parse(task.prototype_change);
   const source = edit?.modelTrial?.edit ?? edit?.modelTrial?.patch;
   const proposal = task.tuning_proposal ? JSON.parse(task.tuning_proposal) : null;
@@ -9838,9 +9843,9 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
   return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
-    ${delegated ? `<p class="prose"><a href="#task-${e(edit.launchLead ?? edit.canvasQuestion.leadTask)}">${e(delegated.lead)}</a> · ${e(delegated.assignment)}</p>
+    ${delegated ? `<p class="prose"><a href="${handoffLink(edit.launchLead ?? edit.canvasQuestion.leadTask)}">${e(delegated.lead)}</a> · ${e(delegated.assignment)}</p>
       ${delegated.previous ? `<details><summary>From ${e(delegated.previous.author)}${delegated.previous.excerpt ? ' · Excerpt' : ''}</summary>
-        <p class="prose">${e(delegated.previous.text)}</p><a href="#task-${e(edit.canvasQuestion.previousTask)}">Open original handoff</a></details>` : ''}`
+        <p class="prose">${e(delegated.previous.text)}</p><a href="${handoffLink(edit.canvasQuestion.previousTask)}">Open original handoff</a></details>` : ''}`
       : `<p class="prose">${e(task.instructions)}</p>`}
     ${edit?.previewCycle && task.action === 'build' ? `<p><strong>${edit.previewCycle.index ? 'Repair ' + e(edit.previewCycle.index) : 'Initial preview'}</strong>
       · Up to ${e(edit.previewCycle.retries)} repairs may start within ${e(edit.previewCycle.minutes)} minutes of authorization. Each repeats the original playtest.</p>` : ''}

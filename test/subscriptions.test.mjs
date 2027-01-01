@@ -2011,6 +2011,57 @@ test('film planning on a phone keeps a comparison through a model switch and nam
   assert.equal(result().state,'draft');
 });
 
+test('switch the missing handoff to another client without sending the finished jobs again',async t=>{
+  const {base,one,scopeId,save,send,tick,choose,state,missions,questions}=await studio(t,{media:'game'});
+  const change=provider=>choose(base+'/team/gameplay-designer',provider);
+  await choose(base+'/team/project-lead','claude');
+  await choose(base+'/team/level-designer','codex');
+  await change('antigravity');
+  await choose(base+'/team/main-studio-agent','codex');
+  const doc=await (await send(base+'/team')).text();
+  const assignments=JSON.parse(doc.match(/data-team-models="([^"]+)"/u)[1].replaceAll('&quot;','"'));
+  const models=Object.fromEntries(Object.entries(assignments).map(([id,m])=>['model-'+id,m.key]));
+  const path=await save(base+'/canvas',{id:randomUUID(),scopeId,askTeam:'yes',brief:'How can I reach the boat in fog?',
+    handoffLead:'project-lead',teamPlan:'yes','role-level-designer':'yes','role-gameplay-designer':'yes',...models});
+  const id=path.split('/').at(-1),view=()=>missions.catchUp.view(one,id);
+  const assignment='Reward following the light.';
+  state.reply=json({'level-designer':'Mark the pier entrance.','gameplay-designer':assignment});
+  await tick();
+  const kept='Put an amber lamp over the entrance.';
+  state.reply=json({response:'keep',reason:'The pier is hard to find.',proposal:kept,next:'Move the lamp one metre higher.'});
+  await tick();
+  state.reply='Malformed reply to discard';
+  await tick();
+  await tick(1);
+  const old=view();
+  assert.equal(old?.answered,2);
+  const end=path+'/catch-up';
+  await change('claude');
+  assert.equal((await send(end,{key:old.key})).status,409);
+  assert.match(await (await send(path)).text(),/handoff includes the assignment and preceding reply/);
+  const cut=questions.length;
+  const retry=(await save(end,{key:view().key})).split('/').at(-1);
+  const details=()=>missions.details(one,retry);
+  assert.equal(details().state,'ready');
+  assert.deepEqual(details().tasks.map(t=>t.specialist),['Gameplay Designer','Main Studio Agent']);
+  await change('codex');
+  state.reply=json({response:'keep',reason:'The path needs a payoff.',proposal:'Reveal the mooring rope.',next:'Try with the sound off.'});
+  await tick();
+  const input=JSON.parse(details().tasks.at(-1).input);
+  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Block out the pier.'}];
+  state.reply=json({recommendation:1,rationale:'The lamp points to the boat.',options:[
+    {title:'Light',goal:'Show a way to the pier.',tradeoff:'Less mystery.',tasks},
+    {title:'Sound',goal:'Follow the waves.',tradeoff:'Harder without sound.',tasks}
+  ]});
+  await tick();
+  const result=details();
+  assert.ok(result.complete,result.tasks.map(t=>t.last_error??t.answer).join(' '));
+  assert.deepEqual(questions.slice(cut).map(q=>q.kind),['claude','codex']);
+  assert.ok(questions[cut].packet.includes(assignment)&&questions[cut].packet.includes(kept));
+  assert.ok(questions[cut+1].packet.includes(kept)&&questions[cut+1].packet.includes('mooring rope'));
+  assert.ok(questions.slice(cut).every(q=>!q.packet.includes('Malformed reply')));
+});
+
 test('handoff and comparison validate both extra leads under the mission lock',async t=>{
   const {base,one,choose,send,save,scopeId,missions,questions}=await studio(t,{media:'game'});
   const path=base+'/canvas';

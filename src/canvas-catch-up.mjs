@@ -8,23 +8,26 @@ import {fingerprint,isSubscription} from './subscriptions/host.mjs';
 import {canvasTextSource} from './subscriptions/registry.mjs';
 
 const retryable=new Set(['failed','interrupted']);
-const supported=new Set(['Canvas specialist question','Canvas team plan','Missing Canvas replies']);
+const orderedTitles=new Set(['Crew handoff','Guided team discussion']);
+const supported=new Set(['Canvas specialist question','Canvas team plan','Missing Canvas replies',...orderedTitles]);
 const stale=()=>new StudioError('Reopen the original question. The team, permissions, replies or model choices changed.',409);
 const only=(data,fields)=>data&&Object.keys(data).every(key=>fields.includes(key));
 const originalKeys=['scopeId','direct','requestId','recipients','signature','planningFocus','teamPlan','catchUp'];
 
-// Only ordinary, independent Canvas questions. Ordered crafts, private
-// consultations, decisions, review protocols and tool jobs have other gates.
-function independent(row){
+// Plain questions and lead-directed Canvas text chains. Private consultations,
+// structured field routing, review protocols and tool jobs have other gates.
+function eligible(row,ordered){
   const {input:v,agent_id:agent}=row;
-  if(!v?.canvasQuestion||row.action!=='plan'||!only(v.canvasQuestion,originalKeys)||
+  if(!v?.canvasQuestion||row.action!=='plan'||!only(v.canvasQuestion,ordered?[...originalKeys,'delegate','watchPlay','leadTask','previousTask','continued']:originalKeys)||
      !only(v,['workspace','specialistGuides','specialistModel','projectDecisions','specialistWork',
        'specialistSkill','canvasQuestion','canvasTeamReview','leadReview','canvasTextUse']))return false;
-  if(agent===studioLead.id)return only(v.canvasTeamReview,['focus'])&&
+  if(agent===studioLead.id)return only(v.canvasTeamReview,ordered?['focus','singlePlan']:['focus'])&&
     only(v.leadReview,['project','brief','assignments','priorReports','canvasReference','compareAction','gameDesign'])&&
     !v.specialistWork;
   if(agent!==specialistConsultant.id||v.canvasTeamReview||v.leadReview||v.canvasTextUse||
-     !only(v.specialistWork,['project','roleId','brief','gameDesign','canvasSource']))return false;
+     !only(v.specialistWork,['project','roleId','brief','gameDesign','canvasSource',
+       ...(ordered?['creatorHandoff','crew']:[])]))return false;
+  if(v.specialistWork.creatorHandoff&&!only(v.specialistWork.creatorHandoff,['watchPlay','next']))return false;
   const {canvasSource:source,roleId}=v.specialistWork;
   return findSpecialist(roleId)?.name===row.specialist&&
     only(source,['kind','author','body','postId','missionId','briefId','roleId','previousQuestion',
@@ -54,12 +57,16 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
       if(seen.has(turn))return;
       seen.add(turn);
       const list=rows(p,turn);
-      if(!list.length||!supported.has(list[0].title)||!list.every(independent))return;
+      if(!list.length||!supported.has(list[0].title)||!list.every(t=>t.input?.canvasQuestion))return;
       chain.unshift(list);
       turn=list[0].input.canvasQuestion.catchUp?.parent;
     }
     const first=chain[0][0],q=first.input.canvasQuestion;
-    const names=q.recipients;
+    const ordered=orderedTitles.has(first.title),names=q.recipients;
+    if(ordered!==Boolean(q.delegate)||!chain.every(list=>list.every(row=>eligible(row,ordered))))return;
+    if(ordered&&(!['game','film','audience','custom'].includes(q.delegate)||
+       !isDeepStrictEqual(first.input.specialistWork.crew,chain[0].filter(t=>t.agent_id===specialistConsultant.id)
+         .slice(1).map(t=>role(t)))))return;
     if(!Array.isArray(names)||(q.teamPlan&&names.includes(studioLead.name))||names.length<2||new Set(names).size!==names.length||!q.signature)return;
     const root=first.mission_id,source=first.input.specialistWork.canvasSource;
     const wanted=q.teamPlan?[...names,studioLead.name]:names;
@@ -74,7 +81,15 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
         if(row.input.canvasQuestion.scopeId!==q.scopeId)return;
         if(row.agent_id===studioLead.id){
           if(!q.teamPlan||row!==list.at(-1))return;
-        }else if(!isDeepStrictEqual(row.input.specialistWork.canvasSource,source))return;
+        }else{
+          if(!isDeepStrictEqual(row.input.specialistWork.canvasSource,source))return;
+          if(ordered){
+            const index=names.indexOf(row.specialist),step=row.input.canvasQuestion;
+            if(index<0||step.leadTask!==(index?first.id:undefined)||
+               step.previousTask!==(index>1?slots.get(names[index-1])?.id:undefined)||
+               !!step.continued!==(head!==first))return;
+          }
+        }
         slots.set(row.specialist,row);
       }
     }
@@ -82,7 +97,8 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
     if(all.some(t=>t.state==='completed'&&!t.answer?.trim()))return;
     const people=all.filter(t=>t.agent_id===specialistConsultant.id);
     const kept=people.filter(t=>t.state==='completed');
-    return {first,root,q,people,kept,all,source,head:chain.at(-1)[0],round:chain.length};
+    if(ordered&&kept.some((row,index)=>row!==people[index]))return;
+    return {first,root,q,people,kept,all,source,ordered,head:chain.at(-1)[0],round:chain.length};
   }
 
   function prepare(p,turn){
@@ -130,7 +146,7 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
       member,name:t.specialist,model,online,planner:t.agent_id===studioLead.id,
       changed:!isDeepStrictEqual(model,t.input.specialistModel),prior:t.input.specialistModel
     }));
-    return {root,round,next:next?.id,choices,reason:offer?.reason,key:offer?.key,mode:offer?.current?.mode,
+    return {root,round,ordered:turn.ordered,next:next?.id,choices,reason:offer?.reason,key:offer?.key,mode:offer?.current?.mode,
       planning:q.teamPlan,answered:kept.length,total:people.length,
       people:people.map(t=>({name:t.specialist,mission:t.mission_id,id:t.id,state:t.state,
         answer:t.state==='completed'?t.answer:undefined}))};
@@ -149,20 +165,24 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
       const {current,choices}=offer,{root,first,q}=turn;
       if(needsRoleModel&&choices.some(c=>!c.model))throw new StudioError('Choose a model for every missing role first.',409);
       const id=create(p,{title:'Missing Canvas replies',goal:first.goal,briefId:first.brief_id});
+      const sequence=turn.kept.map(t=>t.id);
       const recipients=choices.filter(c=>c.t.agent_id===specialistConsultant.id).map(c=>c.t.specialist);
       for(const [i,{t,model,online}] of choices.entries()){
         const task={specialist:t.specialist,agentId:t.agent_id,action:t.action,instructions:t.instructions};
-        // Preserve the question-time snapshot. No new notes, decisions,
-        // versions or previous answers go to a replacement specialist.
+        // Preserve the question-time snapshot. For a handoff use the
+        // original lead and the immediate predecessor in the recovered order.
         const {specialistSkill,specialistModel,canvasTextUse,...input}=t.input;
         input.specialistModel=model;
         if(online&&t.agent_id===studioLead.id)input.canvasTextUse='comparison';
-        input.canvasQuestion={scopeId:q.scopeId,...(!i&&{
+        input.canvasQuestion={scopeId:q.scopeId,
+          ...(turn.ordered&&t.agent_id===specialistConsultant.id&&{continued:true,leadTask:first.id,
+            ...(sequence.length>1&&{previousTask:sequence.at(-1)})}),
+          ...(!i&&{
           recipients,requestId:randomUUID(),signature:key,catchUp:{parent,root,key},
           ...(q.direct&&{direct:true}),...(q.teamPlan&&{teamPlan:true,planningFocus:q.planningFocus})
         })};
         validateTask(task,input);
-        insertTask(id,i+1,task,input);
+        sequence.push(insertTask(id,i+1,task,input));
       }
       if(current.mode==='yolo')startReady(id,current);
       return id;
@@ -182,5 +202,12 @@ export function canvasCatchUp({db,scope,write,mission,create,insertTask,startRea
     if(!turn||turn.round===1||turn.people.length!==turn.kept.length)return [];
     return turn.kept.map(t=>({...t,input:JSON.stringify(t.input)}));
   }
-  return {view,draft,verify,replies};
+  function handoff(claim){
+    const turn=collect(claim.project_id,claim.mission_id);
+    if(!turn?.ordered||turn.round===1||turn.q.scopeId!==scope(claim.project_id)?.id)return;
+    const index=turn.people.findIndex(t=>t.id===claim.id&&t.mission_id===claim.mission_id);
+    if(index<1||turn.kept.length!==index)return;
+    return {lead:turn.first,previous:index>1?turn.people[index-1]:null,index};
+  }
+  return {view,draft,verify,replies,handoff};
 }
