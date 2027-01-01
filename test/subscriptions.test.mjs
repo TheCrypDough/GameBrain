@@ -890,6 +890,99 @@ test('the last provider reply survives reopening the database with only task ref
   } finally { await rm(root,{recursive:true,force:true,maxRetries:3}); }
 });
 
+test('Canvas holds a switched client, keeps a focused draft and sends only to the reviewed leaders',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {base,one,origin,cookie,choose,tick,questions,scopeId,missions,store,state,send,workspace}=await studio(t);
+  const channels=['claude','antigravity','codex'];
+  for(const [index,role] of leadReviewTeam.entries())await choose(base+'/team/'+role.guideRoleId,channels[index]);
+  const briefId=store.postBrief(one,{id:randomUUID(),brief:'Where does the light stop?'});
+  const endpoint=base+'/missions/lead-review';
+  const routes=await (await send(base+'/canvas/lead-models')).json();
+  assert.equal(routes.scopeId,scopeId);
+  assert.equal(routes.choices.length,17);
+  assert.equal(routes.choices.filter(r=>r.key).length,3);
+  assert.equal(routes.choices.filter(r=>r.blocked).length,14);
+  const home=await (await send(base)).text();
+  assert.match(home,/Subscription assignments · Studio leads 3 · Full roundtable 3/);
+  for(const route of routes.choices.filter(r=>r.key))assert.ok(home.includes('name="model-'+route.id+'" value="'+route.key+'"'));
+  assert.doesNotMatch(JSON.stringify(routes),/test@example|digest|executable|token|account/iu);
+  assert.equal((await send(endpoint,{briefId,expectedScopeId:scopeId})).status,409);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(7000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  const errors=[];
+  ui.on('pageerror',error=>errors.push(error.message));
+  await ui.goto(origin+base+'/canvas');
+  const tools=ui.locator('[data-post="brief-'+briefId+'"] [data-leads]');
+  const panel=ui.locator('[data-focus-review]'),submit=panel.locator('[data-submit-review]');
+  const list=panel.locator('[data-show-models]');
+  const goal=panel.locator('[name=reviewGoal]');
+  const focus='See the beacon fade before the ferry moves.';
+  await tools.locator('button[value=roundtable]').tap();
+  assert.ok(await submit.isDisabled());
+  assert.equal(await goal.isVisible(),false);
+  assert.equal(await list.locator('li').count(),17);
+  await panel.locator('[data-leave-review]').tap();
+  await tools.locator('[data-frame-review]').tap();
+  await goal.fill(focus);
+  assert.equal(await list.locator('li').count(),3);
+  assert.match(await panel.innerText(),/Up to 3 subscription requests/);
+  for(const model of Object.values(modelIds))assert.ok((await list.innerText()).includes(model));
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await choose(base+'/team/producer-coordinator','codex');
+  const wait=()=>ui.waitForResponse(r=>r.url()===origin+endpoint);
+  const held=wait();
+  await submit.tap();
+  assert.equal((await held).status(),409);
+  await panel.locator('[data-focus-status]').getByText(/models changed/i).waitFor();
+  assert.equal(questions.length,0);
+  assert.equal(missions.list(one).length,0);
+  assert.equal(await goal.inputValue(),focus);
+  assert.ok(await submit.isDisabled());
+  await panel.locator('[data-reload-routes]').tap();
+  await panel.getByText(/Choices refreshed/).waitFor();
+  assert.ok((await list.locator('li').first().textContent()).includes(modelIds.codex));
+  // A change outside the invitation has no effect.
+  await choose(base+'/team/engineering-lead','claude');
+  const sent=wait();
+  await submit.tap();
+  const ok=await sent;
+  assert.equal(ok.status(),201,await ok.text());
+  const {id}=await ok.json();
+  assert.equal(missions.details(one,id).state,'ready');
+  assert.equal(questions.length,0);
+  const last=JSON.parse(missions.details(one,id).tasks.at(-1).input).leadReview;
+  assert.deepEqual(last.assignments.map(a=>a.roleId).sort(),['creative-director','producer-coordinator']);
+  const tasks=[{assignment:1,action:'plan',instructions:'Compare the two light cues.'}];
+  const answers=['Test a change in brightness.','Frame the last light against the fog.',
+    json({recommendation:1,rationale:'Check the simpler signal first.',options:[
+      {title:'Dimming',goal:'Notice the fading light.',tradeoff:'Timing matters.',tasks},
+      {title:'Fog',goal:'See the guide disappear.',tradeoff:'Weather matters.',tasks}
+    ]})];
+  for(const reply of answers){state.reply=reply;await tick();}
+  assert.deepEqual(questions.map(q=>q.kind),['codex','antigravity','codex']);
+  for(const {packet} of questions){
+    assert.ok(packet.includes(focus));
+    assert.ok(!packet.includes(workspace));
+    for(const route of routes.choices.filter(r=>r.key)) assert.ok(!packet.includes(route.key));
+  }
+  assert.equal(missions.details(one,id).complete,true);
+  await tools.getByRole('button',{name:'Run studio leads · Scoped YOLO',exact:true}).tap();
+  assert.equal(await goal.isVisible(),false);
+  assert.equal(await list.locator('li').count(),3);
+  const quick=wait();
+  await submit.tap();
+  const plain=await quick;
+  assert.equal(plain.status(),201,await plain.text());
+  const quickFields=new URLSearchParams(plain.request().postData());
+  for(const key of ['group','reviewGoal','reviewGuard','reviewHistory','reviewHeads'])assert.ok(!quickFields.has(key));
+  assert.equal(questions.length,3);
+  assert.deepEqual(errors,[]);
+});
+
 test('a producer, creative director and studio lead exchange text across three pinned clients and leave the decision to the creator',async t=>{
   const {base,one,choose,tick,questions,scopeId,missions,store,state,workspace,page,send}=await studio(t);
   const routes=['claude','antigravity','codex'];

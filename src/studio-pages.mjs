@@ -119,6 +119,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
+import { projectLeadModels } from './subscriptions/lead-models.mjs';
 import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, roundtableTeam } from './lead-review.mjs';
 import { replayLesson, replayLimit } from './replay-coach.mjs';
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
@@ -4987,7 +4988,7 @@ export function filmBriefLinks(path, post, attrs = '') {
     <a ${attrs} href="${path}/content#new-cut">Start a cut</a>`;
 }
 
-function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject, filmProject, voice,
+function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, reviewModels, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject, filmProject, voice,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts, releaseRoundtable, hasFilmScreeningDraft }) {
   const { recent, page, hasOlder } = conversation;
@@ -5043,6 +5044,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
               <button class="quiet">Suggest tool searches</button></form>` : ''}
             ${leadReviewConfigured ? `<form method="post" action="${path}/missions/lead-review" class="row">
               <input type="hidden" name="briefId" value="${e(post.id)}">
+              ${reviewModels?`<input type="hidden" name="expectedScopeId" value="${e(reviewModels.scopeId)}">${projectLeadModels(reviewModels,roundtableConfigured,path,e)}`:''}
               ${roundtableConfigured ? '<button class="quiet" name="group" value="roundtable">Convene project roundtable</button>' : ''}
               <button class="quiet">Ask studio leads</button></form>` : ''}
             </div>`}
@@ -5180,7 +5182,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 
 export function projectPage({ project, idea, productionOrigin, productionPlan, workingTitle, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], referenceUses = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
+    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], referenceUses = [], filmRenders = [], leadReviewConfigured, roundtableConfigured, reviewModels,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
@@ -5206,7 +5208,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
       workingRevision, pinned, homeArt, activity, dispatch, play, watch, listing, restore:lastRestoreId,
       creator:'/studio'+creatorPath(creatorProfileId), history:revisions.some(item=>item.published),
       release:listing&&releasePath(listing.release_id) },e)}
-    ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
+    ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, reviewModels, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
       gameProject: project.media === 'game', filmProject: project.media === 'film', voice,
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
