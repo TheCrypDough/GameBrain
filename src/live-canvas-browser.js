@@ -730,6 +730,53 @@ function teamComposer(picker) {
 }
 const picker = find('.lc-picker');
 const team = picker && teamComposer(picker);
+// Resolve exact labels against this Canvas roster, excluding provider badges.
+// Nothing from a guide is sent or committed by opening the picker.
+const fieldButton = find('[data-field-guide]');
+fieldButton.hidden = false;
+let fieldGuide;
+fieldButton.onclick = async () => {
+  if (fieldGuide) return fieldGuide.showModal();
+  if (fieldButton.getAttribute('aria-busy')) return;
+  fieldButton.setAttribute('aria-busy', 'true');
+  try {
+    const {createFieldGuide} = await import('./field-guide-browser.mjs');
+    const box = compose.elements.brief;
+    const roster = new Map([...root.querySelectorAll('.lc-roster [data-member]')].map(input =>
+      [input.nextSibling?.nodeValue?.trim(), input.dataset.member]));
+    fieldGuide = createFieldGuide(root, {
+      limit: team ? Math.min(box.maxLength, Number(picker.dataset.length)) : box.maxLength,
+      withTeam: Boolean(team),
+      prepare(names, question, close) {
+        if (box.value || box.disabled || box.readOnly || compose.getAttribute('aria-busy') === 'true' ||
+            !find('.lc-targets').hidden)
+          return 'Finish the current Canvas draft or clear its recipients first. Nothing changed.';
+        const people = names.map(name => roster.get(name));
+        if (team && people.some(id => !id))
+          return 'A suggested specialist is unavailable in this roster. Choose the team directly on Canvas.';
+        if (team && previous && !previous.chat)
+          return 'Team chat changed. Check project permissions before choosing a crew.';
+        if (question.length > box.maxLength) return 'Shorten this question to ' + box.maxLength + ' characters.';
+        close();
+        if (find('.lc-thread').dataset.channel === 'review') find('[data-channel=chat]').click();
+        box.value = question;
+        box.dispatchEvent(new Event('input', {bubbles:true}));
+        box.focus();
+        if (team) team.forReview(people);
+      }
+    });
+    fieldGuide.showModal();
+  } catch {
+    notice(result, 'Could not open the field guide. Try again when Studio is connected.');
+  } finally {
+    fieldButton.removeAttribute('aria-busy');
+  }
+};
+function openGuideLink() {
+  if (location.hash === '#field-guide' && !document.querySelector('dialog[open]')) fieldButton.click();
+}
+window.addEventListener('hashchange', openGuideLink);
+openGuideLink();
 const reviewDraft=find('[data-move-crew], [data-reference-crew]');
 if(reviewDraft){
   reviewDraft.hidden=false;

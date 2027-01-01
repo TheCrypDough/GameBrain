@@ -354,3 +354,73 @@ details.lc-crew { padding-block: 0 4px; }
 @media (max-width: 675px) and (orientation: portrait) {
   .lc-screen .web-player { height: clamp(536px, 65dvh, 680px); }
 }
+
+.lc-guide {
+  inline-size: min(63rem, calc(100% - 24px));
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: clamp(16px, 3vw, 28px);
+}
+.lc-guide::backdrop { background: rgb(0 0 0 / .72); }
+.lc-guide header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lc-guide h2 { font-size: 1.45rem; }
+.lc-guide-body { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 24px; margin-block-start: 1rem; }
+.lc-guide :is(input,textarea) { display: block; margin-block-start: 6px; font-size: 1rem; border-color: var(--muted); }
+.lc-guide :is(button,summary,input), .lc-title [data-field-guide] { min-block-size: 44px; }
+.lc-guide :is(label,summary) { font-weight: 600; }
+.lc-guide summary { padding-block: 10px; color: var(--accent); }
+.lc-guide p { margin: 0 0 1rem; }
+.lc-guide p:empty { display: none; }
+.lc-guide [data-entries] {
+  display: grid;
+  max-block-size: min(44dvh, 26rem);
+  overflow: auto;
+  padding: 6px;
+  margin: -6px;
+  scrollbar-gutter: stable;
+}
+.lc-guide [data-entries] button {
+  font-size: 1rem;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  padding: 10px 12px;
+  border: none;
+  border-inline-start: 3px solid transparent;
+  overflow-wrap: anywhere;
+}
+.lc-guide [data-entries] [aria-pressed=true] {
+  background: var(--canvas);
+  color: var(--mint);
+  font-weight: 650;
+  border-inline-start-color: currentColor;
+}
+.lc-guide :is(textarea, input) { font-weight: 400; }
+.lc-guide input::placeholder { opacity: 1; color: var(--muted); }
+.lc-guide [data-count-guide], .lc-guide [data-privacy], .lc-guide [data-files] p, .lc-guide [data-watch] p {
+  color: var(--muted);
+  font-size: .9rem;
+  margin-block: 10px;
+}
+.lc-guide [data-files] { margin-block-start: .6rem; }
+.lc-guide [data-source-label] { margin-block-end: .3rem; color: var(--mint); font-size: .9rem; }
+.lc-guide h3 { font-size: 1.23rem; line-height: 1.25; margin: 0 0 1rem; text-wrap: balance; scroll-margin-block-start: 16px; }
+.lc-guide .lc-guide-try { padding: 1rem; margin: 0; background: var(--canvas); border-radius: 6px; }
+.lc-guide [data-roles] { color: var(--mint); margin-block: 1rem .65rem; font-weight: 600; }
+.lc-guide ol { list-style: none; padding: 0; }
+.lc-guide li { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; margin-block: 12px; }
+.lc-guide li a { min-block-size: 44px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.lc-guide [data-problem] { color: var(--danger); margin-block: 10px 0; }
+@media (hover: hover) {
+  .lc-guide [data-entries] button:hover { text-decoration: underline; text-underline-offset: .24em; }
+}
+@media (max-width: 740px) {
+  .lc-guide-body { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lc-guide [data-entries] { max-block-size: 9rem; }
+  .lc-guide [data-prepare] { inline-size: 100%; }
+}
