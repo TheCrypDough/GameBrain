@@ -12,10 +12,11 @@ function choose({source,canImport,options,base},e) {
       </select></label>
       <button>Open capture</button>
     </form>
-    <p>Save your pass before changing the source. Use a Gaussian .splat or a binary little-endian Gaussian .ply with position, log scales, rotation, opacity and DC color. Up to 64 MiB and 1.5 million points.</p>
+    <p>Save your pass before changing the source. Use a Gaussian .spz, .splat or binary little-endian .ply. Up to 64 MiB and 1.5 million points.</p>
     ${canImport?`<details data-import><summary>Add my own capture</summary>
       <form action="${base}/import" method="post" enctype="multipart/form-data">
-        <label>Capture file<input type="file" accept=".splat,.ply" name="file" required></label>
+        <label>Capture file<input type="file" accept=".spz,.splat,.ply" aria-describedby="capture-formats" name="file" required></label>
+        <p id="capture-formats">For SPZ, export versions 1–4 without extensions. The preview uses up to three bands of directional color. For PLY, include position, log scales, rotation, opacity and DC color.</p>
         <label>Title<input name="title" maxlength="96" required></label>
         <label>Credit<input name="credit" maxlength="200" required></label>
         <label>Rights and limits<input name="rights" maxlength="400" required></label>

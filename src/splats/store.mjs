@@ -24,7 +24,7 @@ const stale=()=>new StudioError('The capture, review or route changed. Reopen th
 const hash=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const query=`SELECT v.*,a.title FROM project_library_version p
   JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
-  WHERE p.project_id=? AND (lower(v.filename) LIKE '%.splat' OR lower(v.filename) LIKE '%.ply')
+  WHERE p.project_id=? AND (lower(v.filename) LIKE '%.splat' OR lower(v.filename) LIKE '%.ply' OR lower(v.filename) LIKE '%.spz')
   AND v.size BETWEEN 1 AND ${fileLimit}`;
 
 export function captures(db,write,project) {

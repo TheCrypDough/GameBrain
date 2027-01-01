@@ -88,7 +88,9 @@ import { track,picture,attest } from '../src/splats/delivery.mjs';
 import { createFilmPrinter } from '../src/film-print/printer.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-async function source(t){
+import { spzFixture } from './fixtures/spz.mjs';
+
+async function source(t,spz=false){
   const home=await mkdtemp(join(tmpdir(),'gb-light-'));
   const store=openStudio(':memory:');
   const accessKey=randomUUID(),libraryFiles=createLibraryFiles({storageDirectory:join(home,'library')});
@@ -105,7 +107,7 @@ async function source(t){
     body:new URLSearchParams({key:accessKey}),redirect:'manual'});
   const cookie=auth.headers.get('set-cookie').split(';')[0];
   const base=origin+'/studio/projects/'+p+'/splats';
-  const bytes=file(2,(row,i)=>{
+  const bytes=spz?spzFixture({degree:3,change:(_,parts)=>{parts[1][1]=0;}}):file(2,(row,i)=>{
     row.f_dc_0=0;
     for(const k of Object.keys(row))if(k.startsWith('f_rest_'))row[k]=0;
     row.f_rest_0=.25;row.f_rest_9=.44;row.f_rest_23=-.12;
@@ -113,7 +115,7 @@ async function source(t){
   });
   const body=new FormData();
   body.set('title','Sunset');body.set('credit','Fixture');body.set('rights','Private');body.set('clear','yes');
-  body.set('file',new File([bytes],'window.ply'));
+  body.set('file',new File([bytes],spz?'window.spz':'window.ply'));
   const uploaded=await fetch(base+'/import',{method:'POST',headers:{cookie,origin},body,redirect:'manual'});
   assert.equal(uploaded.status,303);
   const key=uploaded.headers.get('location').split('?source=')[1];
@@ -200,9 +202,10 @@ test('shader responds to source direction through degree three, including a rota
     assert.deepEqual(errors,[]);
   });
 
-test('the isolated movie renderer consumes a reviewed pass with filtered color channels',
+for(const format of ['ply','spz'])test(format+' · the isolated movie renderer consumes a reviewed pass with filtered color channels',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:120000},async t=>{
-    const {home,take,model,choice}=await source(t);
+    const {home,take,model,choice}=await source(t,format==='spz');
+    assert.equal(take.renderer,3);
     const plan=picture(take,model,choice);
     const print=createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(home,'print')});
     let proof;
