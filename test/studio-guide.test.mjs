@@ -2,10 +2,26 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
+import {walkthroughs} from '../src/workspace/walkthroughs.mjs';
+import {directory} from '../src/workspace/directory.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import { liveCanvasFeed } from '../src/live-canvas-page.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('each walkthrough reaches registered tools and offers an editable question to a real specialist',()=>{
+  const catalog=directory();
+  const roles=new Set(catalog.people.map(([id])=>id));
+  const routes=new Set(Object.values(catalog.tools).flat().map(([route])=>route));
+  for(const path of Object.values(walkthroughs)){
+    assert.ok(path.steps.length>=3);
+    for(const step of path.steps){
+      assert.ok(roles.has(step.role),step.role);
+      assert.ok(routes.has(step.route),step.route);
+      assert.ok(step.question.length>0&&step.question.length<=420);
+    }
+  }
+});
 
 async function instance(t) {
   const store = openStudio(':memory:');
@@ -23,6 +39,53 @@ async function instance(t) {
   }));
   return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects, store};
 }
+
+test('a guided film keeps the scene when moving to the playable editor, even with browser storage blocked',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {coverage,shot}=await import('../src/figure/stage.mjs');
+  const {origin,store,accessKey:key,projects:[project]}=await instance(t);
+  const p=project.split('/').at(-1);
+  const plan={...coverage(true),shots:[shot('stage',8),shot('a',6)]};
+  const scene=store.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const saved=origin+project+'/actors/'+scene.take+'/stage/'+scene.id;
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:780},isMobile:true,hasTouch:true});
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  page.setDefaultTimeout(8000);
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST')sent.push(r.url());});
+  const walk=page.locator('.gb-walk'),open=()=>page.locator('button.gb-coach').tap();
+  const next=()=>walk.locator('.gb-walk-nav button').last().tap();
+  await page.goto(origin+project+'/film-stage');
+  await open();
+  await walk.locator('summary').tap();
+  await walk.locator('[data-walk=playable]').tap();
+  await next();
+  await next();
+  assert.match(await walk.innerText(),/Save this scene/);
+  assert.equal(await walk.locator('a').count(),0);
+  await page.goto(saved);
+  await open();
+  assert.equal(await walk.locator('a').evaluate(a=>a.href),saved+'/inside');
+  await walk.locator('a').tap();
+  await page.waitForURL(saved+'/inside');
+  await open();
+  assert.match(await walk.innerText(),/Play it both ways/);
+  await next();
+  assert.match(await walk.innerText(),/Keep the playable cut/);
+  await walk.getByText('End walkthrough').tap();
+  await page.addInitScript(()=>Object.defineProperty(window,'sessionStorage',{get(){throw new Error('no storage');}}));
+  await page.goto(origin+project);
+  await page.locator('.gb-walk-start').tap();
+  await walk.locator('[data-walk=film]').tap();
+  assert.match(await walk.innerText(),/Progress stays on this page/);
+  assert.equal(await walk.locator('a').getAttribute('href'),project+'/film-stage');
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(sent,[]);
+});
 
 test('the interactive film guide compares both entrances and prepares a private encounter brief',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:85000},async t=>{
