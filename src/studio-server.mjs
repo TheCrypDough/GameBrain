@@ -706,7 +706,7 @@ const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recor
 const lightTableRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames/animate(?:/(?:(save)|(${uuid})(?:/(source|print|pin|cut|sprite|brief))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
-const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
+const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working|planning))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse|/cut/(${uuid})/([01]))?$`);
@@ -3549,6 +3549,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
+          const planningAvailable=Boolean(!tour && missionDispatch && prototypeWorkspace &&
+            (runner.specialistTextConfigured ?? runner.localTextConfigured) && typeof runner.validateTask==='function');
+          if(operation==='planning'){
+            back=`/studio/projects/${projectId}/canvas`;
+            if(method!=='POST')throw new StudioError('Set up team chat from Canvas.',405);
+            if(!planningAvailable||url.searchParams.size)throw new StudioError('Check the text models and planning permissions on this host.',409);
+            const fields=await formData(request,256,['permission','mode']);
+            if(fields.permission!=='plan'||store.missions.scope(projectId))
+              throw new StudioError('Review the current project permissions. Nothing changed.',409);
+            const mode=choice(fields.mode,{mission:1,yolo:1},'planning mode');
+            const directory=join(prototypeWorkspace,projectId);
+            await mkdir(directory,{recursive:true,mode:0o700});
+            const workspace=await resolveWorkspace(directory);
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            const scopeId=store.missions.startCanvasPlanning(projectId,workspace,mode);
+            return canvasReply(response,{scopeId,mode,compare:true},201);
+          }
           let cameraFrame,referenceFrame;
           if(url.searchParams.has('studioWork')){
             if(method!=='GET'||operation||url.searchParams.size!==1)
@@ -3982,11 +3999,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const revisionId = cameraFrame || referenceFrame ? undefined :
             checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
-          const choice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
+          const viewChoice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment;
           if (revisionId !== undefined) {
-            const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
+            const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, viewChoice);
             selected = revision;
             if (web && webBuilds) variants.push({ id: 'web', label: 'Play build' });
             if (preview && reviewMedia) variants.push({ id: 'preview', label: 'Watch preview' });
@@ -3994,7 +4011,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               id: clip.version_id, label: `${clip.title} · ${clip.duration.toFixed(1)} s · ${clip.version_id.slice(0, 7)}`, assetId: clip.asset_id
             });
             variants.push({ id: 'revision', label: 'Review notes' });
-            view = choice === null ? variants[0] : variants.find(item => item.id === choice);
+            view = viewChoice === null ? variants[0] : variants.find(item => item.id === viewChoice);
             if (!view) throw new StudioError('This source is unavailable on this revision.', 404);
             if (view.id === 'web') {
               const { build } = store.revisionWebBuild(projectId, revisionId);
@@ -4038,6 +4055,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
+            setup:!scope&&planningAvailable&&!checkIn?{assigned:runner.needsRoleModel}:null,
             clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),

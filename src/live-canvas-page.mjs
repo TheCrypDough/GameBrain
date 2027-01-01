@@ -250,6 +250,26 @@ export function workingPanel(projectId, working, selectedId) {
   </div>`;
 }
 
+function setupPlanning(base,setup){
+  return `<dialog class="lc-setup" aria-labelledby="lc-setup-title" data-setup-plan>
+    <header><h2 id="lc-setup-title">Set up team chat</h2>
+      <button type="button" data-leave-plan>Cancel</button></header>
+    <p data-plan-purpose>Give the Main Studio Agent and specialists permission to plan in a private workspace for this project.</p>
+    <fieldset>
+      <legend>When should they reply?</legend>
+      <label><input type="radio" name="planning" value="mission" checked>
+        <span><strong>Mission approval</strong>Read the draft and approve each mission before the team starts.</span></label>
+      <label><input type="radio" name="planning" value="yolo">
+        <span><strong>Scoped YOLO</strong>Planning missions can start as soon as you send them. This applies across this project.</span></label>
+    </fieldset>
+    <p data-plan-limit>Setup sends nothing to a model. It gives no permission to build, render or publish.</p>
+    <p class="lc-setup-models">${setup.assigned?'Assign a model to each role before sending.':'Review the selected models before you send a question.'}
+      <a ${open} href="${base}/providers">Models ↗</a> · <a ${open} href="${base}/missions?agents=1#scope">Advanced permissions ↗</a></p>
+    <p role="status" data-plan-status></p>
+    <button class="action" type="button" data-allow-plan>Enable planning with approval</button>
+  </dialog>`;
+}
+
 function teamPicker(chat, target, saved, clients, review) {
   const chain=review?.sequence&&review.lead&&{
     lead:review.lead,people:review.crew,
@@ -946,6 +966,10 @@ export function liveCanvasPage(project, settings) {
   const handoff = sceneConversation(project.id, settings.scenes);
   const source = view?.assetId ? 'clip' : view?.id;
   const current = latest?.id === selected?.id;
+  const setup=!feed.chat&&settings.setup;
+  const prepare=feed.chat||setup;
+  const teamTools=prepare?teamPicker(feed.chat??{compare:true}, selected?target+'/council':base+'#revisions',
+    Boolean(selected),settings.clients,settings.referenceFrame)+adviceDialog():'';
   return layout(project.title + ' · Live Canvas', `
     <section class="lc" data-project="${base}" data-revision="${id}" data-medium="${project.media === 'game' ? 'game' : 'film'}">
       <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
@@ -972,7 +996,7 @@ export function liveCanvasPage(project, settings) {
           </div>
           <div class="lc-screen">${preview(base, settings)}${trial?.crewTest && timed ?
             '<button type="button" data-restore-picture hidden>Sound only · Show picture</button>' : ''}</div>
-          ${feed.chat && !trial && !settings.cameraFrame && !settings.referenceFrame ? suggestionTrial(timed,Boolean(settings.screening)) : ''}
+          ${prepare && !trial && !settings.cameraFrame && !settings.referenceFrame ? suggestionTrial(timed,Boolean(settings.screening)) : ''}
           ${settings.kept ? `<p class="lc-kept"><a ${open} href="${target}/story#crew">${e(settings.kept.review.point.label)} · Replay the saved change ↗</a>
             <br>Kept from ${e(settings.kept.name)} · ${e(settings.kept.review.steps[2].advice.check)}
             ${settings.kept.review.production ? `<br><a ${open} href="${base}/workbench/browser-qa?revision=${selected.id}#story-checks">Retest both endings and compare ↗</a>` : ''}</p>` : ''}
@@ -1035,8 +1059,8 @@ export function liveCanvasPage(project, settings) {
               ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
             <div class="lc-recipient">
               <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
-              ${feed.chat ? '<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>'
-                : `<a ${open} href="${base}/missions?agents=1#scope">Set up team chat ↗</a>`}
+              ${prepare?'<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>':''}
+              ${feed.chat?'':`<a ${open} data-setup-chat href="${base}/missions?agents=1#scope">Set up team chat ↗</a>`}
             </div>
             ${settings.checkIn ? `<details class="release-step" data-saved-check="${e(settings.checkIn.taskId)}"
               data-lead="${e(settings.checkIn.report.lead)}"><summary>Earlier check-in · ${e(settings.checkIn.revision)}</summary>
@@ -1079,6 +1103,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected),settings.clients,settings.referenceFrame) + adviceDialog() : ''}
+      ${setup?`${setupPlanning(base,setup)}<template data-canvas-team>${teamTools}</template>`:teamTools}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }

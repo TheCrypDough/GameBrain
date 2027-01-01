@@ -260,6 +260,29 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-thread [data-observation-path] { display: block; margin: 0 0 8px; }
 .lc-thread [data-observation-path] select { display: block; width: 100%; margin-top: 4px; }
 .lc-thread [data-observation-path][hidden] { display: none; }
+.lc-setup {
+  width:min(492px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow:auto;
+  padding:clamp(14px,4vw,24px); background:var(--panel); color:var(--ink); border:1px solid #54584e;
+  border-radius:14px; scrollbar-gutter:stable; overscroll-behavior:contain; font-size:1rem; line-height:1.45;
+}
+.lc-setup::backdrop {background:#050d0dde}
+.lc-setup [hidden] {display:none}
+.lc-setup header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lc-setup h2 {margin:0;font-size:1.25rem}
+.lc-setup [data-leave-plan] {border:none;padding:0 .25em;color:var(--mint);background:none;min-height:44px}
+.lc-setup fieldset {border:none;min-width:0;padding:0;margin:1em 0}
+.lc-setup legend {font-weight:700;margin-bottom:6px;padding:0}
+.lc-setup label {display:flex;align-items:baseline;gap:10px;background:#121614;color:#d7dad5;
+  border:1px solid #575d55;padding:10px 12px;margin:.4rem 0;border-radius:8px;cursor:pointer;font-weight:400}
+.lc-setup label:has(:checked) {background:#1b302b;border-color:var(--mint)}
+.lc-setup label strong {display:block;margin-bottom:2px;color:var(--ink)}
+.lc-setup input[type=radio] {margin:0;padding:0;min-height:0;flex:none;accent-color:var(--mint);width:16px;height:16px;align-self:flex-start;margin-top:.2em}
+.lc-setup .action {width:100%;min-height:46px;white-space:normal}
+.lc-setup p {font-size:.93rem;margin:.7rem 0}
+.lc-setup [data-plan-status] {color:#f9d89e}
+.lc-setup [data-plan-status]:empty {display:none}
+.lc-setup-models {line-height:1.6;color:#c2c8c2}
+.lc-setup a {white-space:normal}
 .lc-picker {
   width: min(540px, calc(100% - 24px)); height: min(730px, calc(100dvh - 24px)); max-height: none;
   padding: 16px; color: var(--ink); background: var(--panel); border: 1px solid #67695d; font-size: .9rem;

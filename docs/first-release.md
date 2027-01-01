@@ -5417,7 +5417,9 @@ The reader accepts up to 500 studies in a 2 MiB GameBrain field guide. It reads 
 
 ### Canvas specialist questions
 
-With a local text model configured, allow **Plan** for **Local specialist conversations** under **Missions**.
+For a new project on a host with specialist text planning enabled, choose **Set up team chat** directly in **Live Canvas**. Start with **Mission approval** to review each mission. **Scoped YOLO** permits planning missions in this project to start when sent. The shortcut creates a private workspace and grants Plan to the specialist conversation worker and Main Studio Agent. No files to edit, rendering privileges or release permissions are added. It leaves your draft and any private guide in the tab. No question goes to a model during setup.
+
+Choose **Suggest a crew** to start with just the Project Lead. The full roster and model choices are available before you ask. Review any subscription choices and finish sign-in if required. If another device enabled chat while you were choosing, review the current mode. To change an existing scope or use other workers, open **Missions → Execution scope**. The practice tour keeps automatic missions off.
 
 1. On **Live Canvas**, choose **Ask the team**. **Studio leaders** selects the main studio agent, Project Lead, Producer / Coordinator and Creative Director. **All leads** adds every department head. Search across departments, adjust the checkboxes and choose **Use team**. You can pick up to 32 people. To request two proposals, select 2–31 people and allow **Plan** for the Main Studio Agent as well.
 2. Ask a question about the project or the open version. For footage, **Mark time** saves the position. Specialists receive text, version details, available review evidence and project decisions. Describe what happens on screen because the model cannot watch the player. The version link on the question reopens the saved source.

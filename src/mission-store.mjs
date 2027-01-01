@@ -5268,6 +5268,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return insertScope(projectId, required(workspace, 'Workspace', 1024), mode, agents.sort(), actions.sort());
       });
     },
+    startCanvasPlanning(projectId, workspace, mode) {
+      choice(mode, { mission: 1, yolo: 1 }, 'planning mode');
+      return write(() => {
+        requireProject(projectId);
+        // A tab opened before a permission change cannot replace that scope.
+        if (scope(projectId)) throw new StudioError('This project already has permissions. Review the current settings before continuing.', 409);
+        return insertScope(projectId, required(workspace, 'Planning workspace', 1024), mode,
+          [specialistConsultant.id, studioLead.id].sort(), ['plan']);
+      });
+    },
     saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false, automaticToolSearch = false }) {
       const workspacePath = required(workspace, 'Workspace', 1024);
       const agentList = [...new Set(agentIds)].sort();

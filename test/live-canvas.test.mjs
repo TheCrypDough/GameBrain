@@ -51,7 +51,7 @@ const version = { label: 'First light', notes: 'Time the first pulse.', destinat
 const game = `<!doctype html><button>Signal</button><output>0</output>
   <script>document.querySelector('button').onclick = () => document.querySelector('output').value++</script>`;
 
-async function fixture(t, createRunner, screeningClock) {
+async function fixture(t, createRunner, screeningClock, planning = false) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-live-canvas-'));
   const store = openStudio(join(root, 'studio.sqlite'));
   const originFiles = { sourceDirectory: root };
@@ -62,7 +62,7 @@ async function fixture(t, createRunner, screeningClock) {
   const runner = createRunner?.(store, root, webBuilds, workbenchFiles) ?? { listAgents: async () => leadReviewTeam, validateTask() {} };
   const key = 'private-live-canvas-fixture';
   const server = createStudioServer({ store, runner, webBuilds, reviewMedia, libraryFiles, accessKey: key, screeningClock,
-    workbenchFiles }).listen(0, '127.0.0.1');
+    prototypeWorkspace: planning ? join(root, 'planning') : undefined, workbenchFiles }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -3196,21 +3196,22 @@ test('watch, wait, act and replay work inside Studio and in a disconnected brows
 });
 
 test('OpenBot recommends a lead, waits for direction and lets that crew answer', {
-  skip:!chrome || !process.env.GAMEBRAIN_TEST_CREW_LM_STUDIO_MODEL, timeout:1200000
+  skip:!chrome || !(process.env.GAMEBRAIN_TEST_CREW_LM_STUDIO_MODEL || process.env.GAMEBRAIN_TEST_CREW_OLLAMA_MODEL), timeout:1200000
 },async t=>{
   const {createLmStudioModel}=await import('../src/lm-studio-model.mjs');
   const model=process.env.GAMEBRAIN_TEST_CREW_LM_STUDIO_MODEL;
-  const backend=createLmStudioModel({model,address:process.env.GAMEBRAIN_LM_STUDIO_ORIGIN});
+  const backend=model?createLmStudioModel({model,address:process.env.GAMEBRAIN_LM_STUDIO_ORIGIN}):
+    createOllamaBackend({model:process.env.GAMEBRAIN_TEST_CREW_OLLAMA_MODEL});
   const {store,project,root,path,base,origin,build,page,runner,request}=await fixture(t,(studio,directory)=>
     createProductionRunner({openBot:{async listAgents(){return [];}},
       localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:createOpenBotTextBackend({
         backend,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,scratchRoot:join(directory,'crew')
-      })})}));
+      })})}),undefined,true);
   const {missions}=store;
   const worker=createMissionWorker({missions,runner,interval:0});
   t.after(async()=>{await worker.stop();await runner.stop();});
   const revisionId=await build();
-  missions.saveScope(project,{workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  assert.equal(missions.scope(project),undefined);
   const approve=async id=>{
     const details=()=>missions.details(project,id);
     const draft=details();
@@ -3236,7 +3237,11 @@ test('OpenBot recommends a lead, waits for direction and lets that crew answer',
   const send=phone.locator('[data-send]');
   const brief='In the film Mina faces the wind at the second bell. In play she waits for the player to turn. Keep her cheek visible as the raincoat hood lifts. How should costume, cloth and animation work together?';
   await field.fill(brief);
-  await phone.locator('[data-address]').tap();
+  await phone.getByRole('button',{name:'Set up team chat'}).tap();
+  await phone.getByRole('button',{name:'Enable planning with approval'}).tap();
+  await phone.getByRole('dialog',{name:'Ask the team'}).waitFor();
+  assert.equal(await field.inputValue(),brief);
+  assert.equal(missions.list(project).length,0);
   await phone.getByRole('button',{name:'Suggest a crew'}).tap();
   await send.tap();
   await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);

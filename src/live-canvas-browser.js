@@ -777,8 +777,8 @@ function teamComposer(picker) {
     }
   };
 }
-const picker = find('.lc-picker');
-const team = picker && teamComposer(picker);
+let picker = find('.lc-picker');
+let team = picker && teamComposer(picker);
 // Resolve exact labels against this Canvas roster, excluding provider badges.
 // Nothing from a guide is sent or committed by opening the picker.
 const fieldButton = find('[data-field-guide]');
@@ -791,8 +791,6 @@ fieldButton.onclick = async () => {
   try {
     const {createFieldGuide} = await import('./field-guide-browser.mjs');
     const box = compose.elements.brief;
-    const roster = new Map([...root.querySelectorAll('.lc-roster [data-member]')].map(input =>
-      [input.nextSibling?.nodeValue?.trim(), input.dataset.member]));
     fieldGuide = createFieldGuide(root, {
       limit: team ? Math.min(box.maxLength, Number(picker.dataset.length)) : box.maxLength,
       withTeam: Boolean(team),
@@ -800,6 +798,8 @@ fieldButton.onclick = async () => {
         if (box.value || box.disabled || box.readOnly || compose.getAttribute('aria-busy') === 'true' ||
             !find('.lc-targets').hidden)
           return 'Finish the current Canvas draft or clear its recipients first. Nothing changed.';
+        const roster = new Map([...root.querySelectorAll('.lc-roster [data-member]')].map(input =>
+          [input.nextSibling?.nodeValue?.trim(), input.dataset.member]));
         const people = names.map(name => roster.get(name));
         if (team && people.some(id => !id))
           return 'A suggested specialist is unavailable in this roster. Choose the team directly on Canvas.';
@@ -873,9 +873,11 @@ if(reviewDraft){
   }
 }
 let replayTrial;
-const advice = find('.lc-advice');
-const review = find('[data-review-advice]');
-if (advice) {
+let advice,review;
+function bindAdvice(){
+  advice=find('.lc-advice');
+  review=find('[data-review-advice]');
+  if(!advice)return;
   const offerTrial = suggestionTrial(root, {prepare:team.prepareTrial, video, player, notice,
     replay:(...args)=>replayTrial(...args)});
   // Snapshot the original shared handoff and permission mode at open. The
@@ -911,6 +913,90 @@ if (advice) {
   advice.addEventListener('cancel', event => {
     if (review.getAttribute('aria-busy') === 'true') event.preventDefault();
   });
+}
+
+bindAdvice();
+
+const setup = find('[data-setup-plan]');
+if (setup) {
+  const link=find('[data-setup-chat]'),confirm=setup.querySelector('[data-allow-plan]');
+  const cancel=setup.querySelector('[data-leave-plan]'),status=setup.querySelector('[data-plan-status]');
+  const modes=setup.querySelector('fieldset');
+  const mode=()=>modes.querySelector(':checked').value;
+  const setBusy=busy=>{modes.disabled=cancel.disabled=confirm.disabled=busy;};
+  // The link remains a normal route to advanced setup without JavaScript.
+  const start=document.createElement('button');
+  start.type='button';start.textContent='Set up team chat';start.dataset.setupChat='';
+  start.setAttribute('aria-haspopup','dialog');
+  link.replaceWith(start);
+  let current;
+  const showSettings=chat=>{
+    current=chat;
+    modes.hidden=Boolean(chat);
+    setup.querySelector('[data-plan-purpose]').hidden=Boolean(chat);
+    setup.querySelector('[data-plan-limit]').hidden=Boolean(chat);
+    status.textContent=chat?'Team chat is already set up for this project. No settings were changed here.':'';
+    if(chat){
+      confirm.textContent=chat.mode==='mission'?'Use existing mission approval':'Use existing Scoped YOLO';
+      status.textContent+=chat.mode==='mission'?' You approve each mission.':' Planning can start when you send.';
+    }else{
+      modes.querySelector('[value=mission]').checked=true;
+      modes.onchange();
+    }
+  };
+  start.onclick=()=>{
+    showSettings(previous?.chat);
+    setup.showModal();
+  };
+  cancel.onclick=()=>setup.close();
+  setup.addEventListener('cancel',event=>{if(confirm.disabled)event.preventDefault();});
+  modes.onchange=()=>{
+    confirm.textContent=mode()==='mission'?'Enable planning with approval':'Enable Scoped YOLO for planning';
+  };
+  confirm.onclick=async()=>{
+    if(confirm.disabled)return;
+    const requested=current?.mode??mode();
+    setBusy(true);
+    status.textContent='Preparing team chat…';
+    let chat=current;
+    try{
+      if(!chat){
+        // Never serialize the composer into the permission request.
+        const response=await fetch(base+'/canvas/planning',{
+          method:'POST',headers:{Accept:'application/json'},redirect:'error',
+          body:new URLSearchParams({permission:'plan',mode:requested}),signal:AbortSignal.timeout(15000)
+        });
+        chat=await response.json();
+        if(!response.ok){
+          await refresh(true);
+          if(previous?.chat)showSettings(previous.chat);
+          else status.textContent=chat.error||'Check this project’s planning permissions.';
+          return;
+        }
+      }
+      await refresh(true);
+      if(previous?.chat?.scopeId!==chat.scopeId||previous.chat.mode!==requested){
+        if(previous?.chat)showSettings(previous.chat);
+        else status.textContent='Check the current permissions in Missions before continuing. Your draft is still here.';
+        return;
+      }
+    }catch{
+      status.textContent='Could not confirm setup. Keep this draft and check permissions in Missions.';
+      return;
+    }finally{setBusy(false);}
+    const tools=find('[data-canvas-team]');
+    tools.replaceWith(tools.content);
+    picker=find('.lc-picker');
+    picker.dataset.scope=chat.scopeId;
+    picker.dataset.mode=chat.mode;
+    team=teamComposer(picker);
+    bindAdvice();
+    fieldGuide?.dispatchEvent(new CustomEvent('canvas-team',{detail:{limit:Number(picker.dataset.length)}}));
+    setup.close();setup.remove();start.remove();
+    const address=find('[data-address]');
+    address.focus({preventScroll:true});
+    address.click();
+  };
 }
 
 root.addEventListener('submit', async event => {
