@@ -1,3 +1,4 @@
+import {readPlay} from './inside-rules.mjs';
 import {rehearsals} from './inside-rehearsal.mjs';
 import {boardSetup,boardStages,retainBoard,stagedBoard,matchStage} from './stage-board.mjs';
 import {siteFor} from './stage-site.mjs';
@@ -111,6 +112,27 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       const partner=body.partner==='stand-in'?getMark('b',lead):body.partner;
       const id=save(p,lead,{id:body.id,partner,plan:body.plan,...(Object.hasOwn(body,'board')&&{board:body.board})},token);
       return {take:lead,id};
+    });
+  }
+  const drafts=rehearsals(db,write);
+  // A first save can include stock actors, an optional production link and
+  // a playable choice. Keep them in the same transaction, including retries.
+  function saveDirection(p,take,body,outer){
+    const film=(data,token)=>!take||data?.partner==='stand-in'?
+      firstScene(p,take,data,token):{id:save(p,take,data,token)};
+    if(!body||!Object.hasOwn(body,'choice'))return film(body,outer);
+    const {choice,...scene}=body;
+    requireValue(choice&&Object.keys(choice).length===2&&uuid(choice.id)&&choice.settings&&!Object.hasOwn(choice.settings,'talk'),
+      'Check both actions before saving this rehearsal.');
+    return inLineup(db,lineupWriter(db,write,outer),token=>{
+      const saved=film(scene,token);
+      const record=open(p,saved.take??take,saved.id);
+      let settings;
+      try{settings=readPlay(choice.settings,record.plan,record.cast.length===2);}
+      catch(error){throw new StudioError(error.message);}
+      const draft=drafts.keep(p,record.id,choice.id,null,
+        ()=>({settings,note:'',department:'film',incomplete:false}),token);
+      return {...saved,rehearsal:draft.id};
     });
   }
   function performer(p,id){
@@ -232,6 +254,6 @@ export function filmStage(db,write,actors,library,looks,images,voiceArticulation
       ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
     return {history,sources};
   }
-  return {rehearsals:rehearsals(db,write),articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
+  return {rehearsals:drafts,saveDirection,articulation,setupFor,matched,fromBoard:(p,key)=>boardSetup(db,p,key),boardFor:(p,id)=>stagedBoard(db,p,id),
     stagesFor:(p,id)=>boardStages(db,p,id),films,filmRequest,built,interactive,open,history,performer,models,model,hasControls,voices,voice,standIn,firstScene,save,find,keep};
 }

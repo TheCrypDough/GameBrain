@@ -1,3 +1,5 @@
+import {front} from './inside-markup.mjs';
+import {reactions} from './inside-rules.mjs';
 import {keepWithPiece} from '../production/work-page.mjs';
 import {finishPanel} from './stage-finish-page.mjs';
 import {actingPanel,actingInvitation} from './stage-rehearsal-page.mjs';
@@ -55,6 +57,50 @@ function blenderPanel(config,action,e){
     <span data-fs-camera-status role="status"></span>
     <p>Compare movement, lens and focus on this device. Your actors, set, dialogue and cuts stay here.</p>
   </details>`;
+}
+
+function controlRoom(){
+  const direction=(key,label)=>`<fieldset>
+    <legend>${label}</legend>
+    <label>Action<input dir="auto" name="${key}-label" maxlength="30" required></label>
+    <label>Result<textarea dir="auto" name="${key}-reply" maxlength="144" rows="2" required></textarea></label>
+    <label>Reaction<select name="${key}-gesture">
+      ${Object.entries(reactions).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}
+    </select></label>
+    <label>Cut to<select name="${key}-shot"></select></label>
+  </fieldset>`;
+  return `<template data-fs-trial>
+    <dialog class="ip fs-choice" aria-labelledby="fs-choice-title">
+      <header><h2 id="fs-choice-title">Try a choice</h2>
+        <button type="button" data-return>Back to edit</button>
+      </header>
+      <div class="fs-choice-room">
+        <div class="fs-choice-play">
+          ${front()}
+          <p class="fs-when" data-when></p>
+        </div>
+        <form autocomplete="off">
+          <details open>
+            <summary>Direct the choice</summary>
+            <label>Question<input dir="auto" name="question" maxlength="100" required></label>
+            <div class="fs-switch">
+              <label>Who moves?<select name="slot"><option value="a">Actor A</option><option value="b">Actor B</option></select></label>
+              <label>After frame<input type="number" name="frame" min="1" step="1" required></label>
+            </div>
+            <div class="ip-files"><button type="button" data-use-frame>Use playhead</button>
+              <button type="button" data-end-shot>End of shot</button></div>
+            <div class="fs-switch">${direction('left','Left')}\n${direction('right','Right')}</div>
+          </details>
+          <p data-alert role="status"></p>
+          <p class="fs-when" data-scope></p>
+          <div class="ip-files">
+            <button type="submit" class="ip-main" data-save-choice>Save rehearsal</button>
+            <button type="button" data-reset-choice>Reset choice</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+  </template>`;
 }
 
 export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
@@ -153,7 +199,10 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
           <input type="range" min="1" step="1" max="${record?.frames??1}" value="${(comparison?.frame??0)+1}" data-fs-time aria-label="Frame in scene">
           <button data-fs-next aria-label="Next frame">+1</button>
         </div>
-        <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
+        <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span>
+          <button type="button" data-fs-choice aria-haspopup="dialog">Try a choice</button>
+        </div>
+        ${controlRoom()}
         ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
         ${record&&blender?`<section data-fs-camera-audition class="fs-audition" aria-label="Compare cameras" hidden>

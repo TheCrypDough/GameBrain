@@ -277,8 +277,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(body?.plan?.sound||body?.plan?.cues)await stageAudio(shots,p,libraryFiles,body.plan.sound,null,null,body.plan.cues);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
-    const saved=store.production.work.keep(p,'scene',body,(data,token)=>
-      !take||data?.partner==='stand-in'?shots.firstScene(p,take,data,token):{id:shots.save(p,take,data,token)});
+    const saved=store.production.work.keep(p,'scene',body,(data,token)=>shots.saveDirection(p,take,data,token));
     return reply(response,saved,201);
   }
   return finishCameraMovie(tools,{p,take,id,current,shots,record,stage:true});
