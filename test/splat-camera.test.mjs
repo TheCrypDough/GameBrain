@@ -996,6 +996,64 @@ test('mark stairs, cross the landing, update a rise and keep survey details out 
     assert.deepEqual(errors,[]);
   });
 
+import {doorway} from '../src/splats/survey.mjs';
+import {roomFromScan} from '../src/splats/room.mjs';
+import {empty} from '../src/rooms/plan.mjs';
+
+function measuredFloor(){
+  const sample=firstWalk([8,4,8]);
+  const stops=[-2,2].map(north=>({...sample.stops[0],north,height:1.65,seconds:2}));
+  return cameraPlan({...sample,name:'Private reference',walls:[...doorway([-3,0,3,0]),[-3,-3,-3,3],[3,3,3,-3]],stops});
+}
+
+test('a phone can try one approved floor in Rooms, undo it and save a separate layout',
+  {skip:!chrome,timeout:45000},async t=>{
+    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
+    const capture=store.captures,src=capture.source(p,'orrery'),rooms=store.library.places.rooms;
+    const before=rooms.save(p,'design','',JSON.stringify({...empty(),name:'My first layout'}));
+    const source=measuredFloor();
+    const take=capture.save(p,{id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
+      plan:JSON.stringify(source)},decode(orrery(),'scene.splat'));
+    const note={id:randomUUID(),previous:'',digest:take.digest,note:'Private detail',frame:'1',decision:'approve',checked:'yes'};
+    await page.goto(origin+base+'/'+take.id);
+    assert.equal(await by('to-room').count(),0);
+    capture.review(p,take.id,note);
+    await page.reload();
+    await by('to-room').locator('summary').tap();
+    const [room]=await Promise.all([page.context().waitForEvent('page'),by('to-room').locator('a').first().tap()]);
+    room.setDefaultTimeout(8000);
+    room.on('pageerror',e=>errors.push(e.message));
+    const r=k=>room.locator('[data-rooms] [data-'+k+']');
+    await r('from-scan').waitFor();
+    await room.waitForLoadState('load');
+    assert.deepEqual(errors,[]);
+    const url=room.url();
+    assert.equal(await r('title').textContent(),'Scanned floor');
+    assert.ok(await room.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.doesNotMatch(await room.content(),/Private reference|Private detail/);
+    assert.equal(rooms.latest(p,'design').id,before.id);
+    await r('undo').tap();
+    assert.equal(await r('title').textContent(),'My first layout');
+    assert.ok(await r('from-scan').isHidden());
+    await r('redo').tap();
+    assert.ok(await r('from-scan').isVisible());
+    assert.equal(await r('title').textContent(),'Scanned floor');
+    await r('save').tap();
+    await room.waitForURL(u=>!u.search);
+    const saved=rooms.latest(p,'design');
+    assert.equal(saved.revision,2);
+    assert.deepEqual(saved.plan,roomFromScan(source,0).plan);
+    assert.equal(rooms.latest(p,'design',before.id).plan.name,'My first layout');
+    assert.equal(capture.open(p,take.id).digest,take.digest);
+    capture.review(p,take.id,{...note,id:randomUUID(),previous:note.id,decision:'hold'});
+    assert.equal((await page.request.get(url)).status(),409);
+    const stale=await page.request.post(url,{headers:{origin},form:{record:JSON.stringify(saved.plan),parent:saved.id}});
+    assert.equal(stale.status(),409);
+    assert.match((await stale.json()).error,/approval/);
+    assert.equal(rooms.history(p,'design').length,2);
+    assert.deepEqual(errors,[]);
+  });
+
 test('on a phone, inspect the scan, try a doorway and keep only the selected wall segments',
   {skip:!chrome,timeout:45000},async t=>{
     const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});

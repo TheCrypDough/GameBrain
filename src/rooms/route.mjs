@@ -1,4 +1,5 @@
 import { photoEntries,referencePhoto } from '../survey/entry.mjs';
+import { scanDraft } from '../splats/room.mjs';
 import { serveFilm } from './film-route.mjs';
 import { StudioError } from '../studio-fields.mjs';
 
@@ -170,6 +171,7 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     try{
       const {parent,record}=await formData(request,2*1024*1024,['parent','record']);
       check();
+      if(query.has('scan'))scanDraft(store,p,key,query);
       return data({version:rooms.save(p,key,parent,record),history:rooms.history(p,key)});
     }catch(e){
       if(!(e instanceof StudioError))throw e;
@@ -178,6 +180,8 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   }
   if(request.method!=='GET')throw new StudioError('Open a room plan.',405);
   if(id)return data(rooms.latest(p,key,id));
+  const draft=scanDraft(store,p,key,query);
+  if(draft)response.setHeader('Cache-Control','private, no-store');
   const version=rooms.latest(p,key),entries=photoEntries(store,p,key,version,query);
   const skies=daylightMeter&&libraryFiles?store.library.skySources(p).map(row=>({
     version:row.version_id,title:row.title,label:row.label
@@ -186,5 +190,5 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
   secure();
   return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,canFilm:!!filmPrinter?.ready,films:store.roomMovies.list(p,key),back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),blocks:store.blocks.history(p,key),
-    state:{pictures,skies,canMatch:!!cameraFit,version,entries,history:rooms.history(p,key),practice:!site}}));
+    state:{pictures,skies,...(draft&&{draft}),canMatch:!!cameraFit,version,entries,history:rooms.history(p,key),practice:!site}}));
 }

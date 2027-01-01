@@ -454,6 +454,11 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
         <button type="button" class="rm-main" data-save>Save plan</button>
       </div>
     </header>
+    ${state.draft?`<aside class="rm-scan-draft" data-from-scan>
+      <strong>Scan v${state.draft.version} · ${e(state.draft.label)}</strong>
+      <p>Check the level floor, 2.4 m walls and ${state.draft.doors} inferred door${state.draft.doors===1?'':'s'}. These dimensions are estimates. Camera marks follow the selected floor.</p>
+      <p>Save plan creates a layout revision. Undo the import to restore the previous design. <a href="${e(state.draft.link)}">Open source scan</a></p>
+    </aside>`:''}
     <div class="rm-columns">
       ${workspace(state.entries,state.canMatch)}
       <div class="rm-side">
