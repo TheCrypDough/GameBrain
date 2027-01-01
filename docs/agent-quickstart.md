@@ -27,7 +27,7 @@ Choose one route. [What you can try today](studio-direction.md#what-you-can-try-
 * **A place you can play** · Open **Content Studio → Splat camera** and use The Orrery. Pause a shot, [walk from here](first-release.md#walk-out-of-the-shot), mark the reverse angle and return it to the editor. Or approve a saved camera pass and [turn it into an offline game](first-release.md#find-the-shot). No personal media or model account needed.
 * **A book or story** · Start with your own prose or use the example below. Keep proposals and approvals separate.
 
-If the project has a configured team, **Live Canvas → Field guide** opens an editable question. Pick the recipients before sending. You can [combine selected replies](first-release.md#combine-replies) for another opinion. Without a provider, use the local examples and the Guide.
+On a new project with a text model, open [Live Canvas → Set up team chat](first-release.md#canvas-specialist-questions). Choose **Mission approval** to review the first request. **Suggest a crew** invites just the Project Lead. **Field guide** gives you an editable question. Pick the recipients before sending. You can [combine selected replies](first-release.md#combine-replies) for another opinion. Without a provider, use the local examples and the Guide.
 
 ## Try one story three ways
 

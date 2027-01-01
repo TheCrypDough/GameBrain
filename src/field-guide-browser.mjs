@@ -98,12 +98,20 @@ export function createFieldGuide(root, {limit, withTeam, prepare}) {
     get('[data-watch] ol').replaceChildren();
     get('[data-roles]').textContent = 'Suggested crew · ' + row.names.join(' + ');
     draft.value = drafts.get(row) ?? row.draft;
+    updateRecipients();
+    if (focus) title.focus();
+  }
+  function updateRecipients(){
     get('[data-privacy]').textContent = withTeam
       ? 'Check the words and recipients before sending. The guide file stays here.'
       : 'This fills an empty Canvas draft. Set up team chat to ask specialists.';
     get('[data-prepare]').textContent = withTeam ? 'Draft and review crew' : 'Move draft to Canvas';
-    if (focus) title.focus();
   }
+  dialog.addEventListener('canvas-team',({detail})=>{
+    withTeam=true;
+    limit=draft.maxLength=Math.min(limit,detail.limit);
+    updateRecipients();
+  });
   watch.ontoggle = () => {
     const list = get('[data-watch] ol');
     if (watch.open && active?.id && !list.childElementCount)

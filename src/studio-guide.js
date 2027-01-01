@@ -121,7 +121,9 @@
   }
   const game = ['Give the player one choice', 'Try this brief. A lighthouse keeper has one flare. Signal a passing boat now or save it for the storm. Make both outcomes visible and include a retry.', 'textarea[name=brief]'];
   const movie = ['Plan two shots and a sound', 'Try a wide shot of an empty station. Cut to a hand tightening around a ticket. Let the brakes squeal just before the cut. What does the viewer know before they see the train?', 'textarea[name=brief]'];
-  const permissions = ['Check who gets the request', 'Pick a lead for one decision. Read the recipients, model and permission before sending. A comparison can include another request to the lead. Scoped YOLO can run immediately.', '[data-address], [data-team-models]:not([hidden]) summary, a[href*="/missions?agents"]'];
+  const permissions = find('[data-setup-plan]')
+    ? ['Choose how your team works', 'Set up team chat creates a private planning workspace. Choose approval to review each mission or Scoped YOLO for automatic replies. Under Ask the team, try Suggest a crew. Only the Project Lead gets that question.', '[data-setup-chat], [data-address]:not([hidden])']
+    : ['Check who gets the request', 'Pick a lead for one decision. Read the recipients, model and permission before sending. A comparison can include another request to the lead. Scoped YOLO can run immediately.', '[data-address], [data-team-models]:not([hidden]) summary, a[href*="/missions?agents"]'];
   const review = ['Keep the original', 'Make one change, replay the same starting point and write down what improved or got worse. Keep the earlier version until you can tell the difference.', '#choose-version, #compare-outcomes, #next-revision, [data-revision] select[name=view]'];
   const audience = ['Separate the pitch from the brief', 'Write a public line that promises one thing people will actually play or see. Keep the twist and production notes in the private brief.', 'textarea[name=description]'];
   const team = find('.lc-try') && find('[data-trial-key]:not([data-trial-key=""])')
