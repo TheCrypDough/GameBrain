@@ -30,6 +30,7 @@ const examples=[
   ['How do I use Project Genie?','genie'],
   ['Can I make a model with Tripo?','tripo'],
   ['I need captions for my film','titles'],
+  ['Make a start screen for my game','opening'],['Animate a title for the film','opening'],
   ['Stage a 3D feature animation','featurepose'],
   ['Generate a shot with Higgsfield','higgsfield'],
   ['Make transparent PNG icons','icons'],

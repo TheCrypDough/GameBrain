@@ -8,6 +8,8 @@ import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {recipe,exposures,reveal,moves,durations} from '../src/titles/motion.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
@@ -26,9 +28,10 @@ async function sandbox(t){
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   return dir;
 }
-async function host(t){
+async function host(t,render=false){
   const dir=await sandbox(t);
-  const ctx=await studio(t,{libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const filmPrinter=render?createFilmPrinter({enabled:true,scratchRoot:join(dir,'worker'),browser}):null;
+  const ctx=await studio(t,{filmPrinter,libraryFiles:createLibraryFiles({storageDirectory:dir})});
   const {store,p,origin,accessKey}=ctx;
   const root='/studio/projects/'+p,path=root+'/titles';
   const cookie=(await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},redirect:'manual',
@@ -102,7 +105,7 @@ test('an offline schema 262 upgrade and relocated restore reopen the same title 
   const s=openStudio(db),p=s.createProject({media:'film',title:'Private project',creator:'Author',description:'Private'});
   s.close();
   const old=new DatabaseSync(db);
-  old.exec('DROP TABLE opening_title; PRAGMA user_version=262');old.close();
+  old.exec('DROP TABLE title_movie; DROP TABLE opening_title; PRAGMA user_version=262');old.close();
   const fresh=openStudio(db),data={id:uuid(),parent:null,design:card};
   const bytes=png({width,height},pixels);
   const file={id:uuid(),filename:'title-card.png',kind:'image',preview:'image/png',size:bytes.length,sha256:sha(bytes)};
@@ -141,7 +144,7 @@ async function device(t,ctx){
     await ui.locator('[data-ot-form]:not([inert])').waitFor();
     await ot('export').waitFor();
     assert.equal(await ui.evaluate(()=>document.body.scrollWidth),320);
-    return ctx.store.titles.open(ctx.p,ui.url().split('/').at(-1));
+    return ctx.store.titles.open(ctx.p,new URL(ui.url()).pathname.split('/').at(-1));
   }
   async function play(){
     const [dl]=await Promise.all([ui.waitForEvent('download'),ot('export').locator('a[download]').first().click()]);
@@ -184,17 +187,101 @@ test('phone edit, saved pixels, changed credits and offline level launch with a 
     assert.deepEqual(errors,[]);
   });
 
+async function fixtureMovie({dir,store,p}){
+  const id=uuid(),file=join(dir,id);
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24:duration=3',
+    '-an','-c:v','libx264','-f','mp4',file]);
+  const bytes=await readFile(file);
+  const {assetId}=store.library.save(null,{title:'Unreleased reel',label:'Latest',credit:'Author',rights:'Private'},
+    {id,filename:'private.mp4',kind:'video',preview:'video/mp4',size:bytes.length,sha256:sha(bytes)});
+  store.library.pin(p,assetId,id);
+  return {id,file,assetId,bytes};
+}
+
+test('each title reveal holds the exact picture, with exposures covering every frame exactly once',()=>{
+  for(const move of Object.keys(moves))for(const seconds of durations){
+    const plan=recipe(move,seconds);
+    let n=0;
+    for(const pose of exposures(plan)){
+      assert.equal(pose.start,n);
+      assert.ok(pose.end>n);
+      for(;n<pose.end;n++)assert.equal(reveal(plan,n),reveal(plan,pose.index));
+    }
+    assert.equal(n,24*seconds);
+    assert.equal(reveal(plan,n/2),1);
+    assert.equal(reveal(plan,0),move==='hold'?1:0);
+    assert.equal(reveal(plan,n-1),reveal(plan,0));
+  }
+  assert.equal(recipe('constructor',2),null);
+  assert.equal(recipe('fade',12),null);
+});
+
+test('scrubbing the reveal never changes the saved PNG. Render an MP4, edit it alone or before the pinned film, return to its settings',
+  {skip:!(browser&&process.env.GAMEBRAIN_TEST_FFMPEG),timeout:90000},async t=>{
+    const ctx=await host(t,true),{store,p,dir}=ctx;
+    const {ui,ot,save,errors}=await device(t,ctx);
+    await fixtureMovie(ctx);
+    const movie=store.titles.choices(p).movies[0];
+    await ui.goto(ctx.origin+ctx.path+'?movie='+movie.id);
+    await ui.fill('[name=title]','Painted Lake');
+    const read=()=>ot('view').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,0,1280,1).data));
+    const top=await read();
+    const tm=k=>ui.locator('[data-tm-'+k+']');
+    await ui.locator('#ot-t3').tap();
+    await tm('time').selectOption('2');
+    await tm('move').selectOption('iris');
+    await tm('scrub').evaluate(x=>{x.value=0;x.dispatchEvent(new Event('input',{bubbles:true}));});
+    assert.notDeepEqual(await read(),top);
+    const saved=await save();
+    assert.deepEqual(await read(),top);
+    assert.equal(await tm('time').inputValue(),'2');
+    await tm('print').tap();
+    await tm('download').waitFor({timeout:45000});
+    const find=()=>store.titleMovies.find(p,saved.id,'iris',2);
+    const clip=find();
+    const probe=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0','-show_entries',
+      'stream=width,height,nb_frames,r_frame_rate','-of','json',join(dir,clip.id)]);
+    assert.deepEqual(JSON.parse(probe.stdout).streams[0],{width:1280,height:720,nb_frames:'48',r_frame_rate:'24/1'});
+    const url=ctx.path+'/'+saved.id+'/motion/iris/2';
+    assert.equal((await ctx.send(url.replace(p,ctx.other),{action:'print'})).status,404);
+    assert.equal((await ctx.send(url.replace('/iris/2','/iris/9'),{action:'print'})).status,400);
+    assert.equal((await (await ctx.send(url,{action:'print'})).json()).id,clip.id);
+    assert.equal(store.titleMovies.all(p,saved.id).length,1);
+    store.library.unpin(p,clip.id);
+    assert.equal((await ctx.send(url,{action:'cut'})).status,409);
+    await ui.reload();
+    await tm('pin').tap();
+    await tm('cut').tap();
+    await tm('edit').waitFor();
+    const firstCut=find().cut;
+    const one=store.content.details(p,firstCut);
+    assert.equal(one.sourceFrameRate,24);
+    assert.deepEqual(one.clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),[[clip.id,0,2000]]);
+    await tm('join').tap();
+    await tm('full').waitFor();
+    const lead=find().lead;
+    assert.notEqual(lead,firstCut);
+    assert.equal((await (await ctx.send(url,{action:'join'})).json()).lead,lead);
+    assert.deepEqual(store.content.details(p,lead).clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),
+      [[clip.id,0,2000],[movie.id,0,3000]]);
+    await tm('full').tap();
+    await ui.getByRole('link',{name:/Source title/u}).tap();
+    await ui.locator('[data-ot-form]:not([inert])').waitFor();
+    await tm('move').waitFor();
+    assert.ok(ui.url().endsWith('#motion=iris-2'));
+    assert.equal(await tm('move').inputValue(),'iris');
+    assert.equal(await tm('time').inputValue(),'2');
+    assert.equal(await ui.evaluate(()=>document.body.scrollWidth),320);
+    assert.deepEqual(errors,[]);
+    await writeFile(join(dir,clip.id),Buffer.alloc(clip.size));
+    assert.equal((await ctx.send(url,{action:'cut'})).ok,false);
+  });
+
 test('a film opening starts and returns offline and rejects an unpinned or modified movie',
   {skip:!(browser&&process.env.GAMEBRAIN_TEST_FFMPEG),timeout:60000},async t=>{
     const ctx=await host(t),{store,p,dir}=ctx;
     const {ui,save,play,errors}=await device(t,ctx);
-    const id=uuid(),file=join(dir,id);
-    await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24:duration=3',
-      '-an','-c:v','libx264','-f','mp4',file]);
-    const bytes=await readFile(file);
-    const {assetId}=store.library.save(null,{title:'Unreleased reel',label:'Latest',credit:'Author',rights:'Private'},
-      {id,filename:'private.mp4',kind:'video',preview:'video/mp4',size:bytes.length,sha256:sha(bytes)});
-    store.library.pin(p,assetId,id);
+    const {id,file,assetId,bytes}=await fixtureMovie(ctx);
     await ui.goto(ctx.origin+ctx.path+'?movie='+id);
     await ui.fill('[name=title]','Dawn');
     const saved=await save();

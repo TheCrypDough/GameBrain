@@ -41,6 +41,7 @@ const tools={
     ['art-direction/icons','Icon workshop','transparent png hud ui logo'],
     ['levels','Level Studio','rpg branching quest reward hero companion keeper voxel island landscape blocks seam earth grove map paint jump household 3d life simulation resident schedule daily routine NPC relationship first person shooter beacon course fps aim controller HUD stealth patrol infiltration sight guards stealth action detection decoy cover arcade platformer tile grid gameplay scroll sidescroller side scrolling terrain physics controls movement game playtest'],
     ['encounters','Encounter Studio','game encounter combat enemy counter guard action attack dodge enemy creature rival frames lanes fight playtest'],
+    ['titles','Title Studio','motion typography opening credits title card game start screen main menu play film opener animation MP4','library'],
     ['film-stage','Film stage','3d film scene camera shot set lights motion GLB model cast animation video movie staging scene background cinematography directing cut action'],
     ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],
     ['cels','Cel Studio','hand drawn cartoon anime animation drawing 2d brush ink timeline exposure onion skin sprites'],

@@ -1,6 +1,33 @@
+import {moves,durations} from './motion.mjs';
 import {width,height,themes,alignments,genres,fields} from './model.mjs';
 
 const noun={card:'Title card',game:'Game menu',film:'Film opening'};
+function motionPanel(){
+  return `<section id="ot-p3" role="tabpanel" aria-labelledby="ot-t3" data-ot-motion hidden>
+    <label>Reveal<select data-tm-move>${Object.entries(moves).map(([k,label])=>
+      `<option value="${k}">${label}</option>`).join('')}</select></label>
+    <label>Duration<select data-tm-time>${durations.map(n=>
+      `<option value="${n}" ${n===4?'selected':''}>${n} seconds</option>`).join('')}</select></label>
+    <label>Frame <output data-tm-read></output>
+      <input type="range" data-tm-scrub min="0" max="95" value="48"></label>
+    <div class="ot-watch"><button type="button" class="quiet" data-tm-play>Preview</button>
+      <button type="button" class="quiet" data-tm-still>Show still</button></div>
+    <p>The clip contains the title picture with no sound. The menu stays in the interactive file.</p>
+    <p data-tm-help>Save the title to make an MP4.</p>
+    <button type="button" class="action" data-tm-print hidden>Make title MP4</button>
+    <progress data-tm-progress hidden aria-label="Rendering frames"></progress>
+    <div class="ot-clips" data-tm-result hidden>
+      <a data-tm-download download="title.mp4">Title MP4 ↓</a>
+      <button type="button" class="quiet" data-tm-pin hidden>Pin this clip again</button>
+      <button type="button" class="action" data-tm-cut>Make a title-only cut</button>
+      <a data-tm-edit hidden>Open title-only cut →</a>
+      <button type="button" class="action" data-tm-join hidden>Cut title and film together</button>
+      <a data-tm-full hidden>Open title and film →</a>
+    </div>
+    <p role="status" data-tm-note></p>
+    <div class="ot-made" data-tm-list hidden><h2>Saved clips</h2><div></div></div>
+  </section>`;
+}
 function delivery({saved,base,home},e){
   if(!saved)return '';
   const {picture,number,design}=saved;
@@ -15,6 +42,7 @@ function delivery({saved,base,home},e){
       ${play?`<a class="action" href="${url}/start.html" download>Download ${label} with title ↓</a>`:''}
       <a href="/studio/library/assets/${picture.asset}/versions/${picture.id}/download" download>Title PNG ↓</a>
       <a href="${home}/project-art?image=${picture.id}">Try as project art</a>
+      <button type="button" class="quiet" data-ot-animate>Animate title</button>
       <a href="${home}/art-direction/${picture.id}">Review artwork</a>
     </nav>
   </section>`;
@@ -29,7 +57,7 @@ export function titleContent(view,e){
       href="/studio/library/assets/${e(m.asset)}#version-${e(m.id)}">
       <span>${e(m.role)}</span>${e(m.title)} · ${e(m.label)} ↗</a>`).join('')}</div>
     <a class="action" href="${base}/${view.id}">Reload opening</a></section>`;
-  const props={base,home,next,parent:saved?.id??null,design:d,picture:saved?.picture.id??null};
+  const props={base,home,next,motion:view.motion,parent:saved?.id??null,design:d,picture:saved?.picture.id??null};
   const field=(key,label,hint='')=>`<label>${label}<input type="text" name="${key}" maxlength="${fields[key]}" dir="auto"
     ${key==='title'?'required':''} value="${e(d[key])}" placeholder="${hint}"></label>`;
   const option=(key,label,on)=>`<option value="${e(key)}"${on?' selected':''}>${e(label)}</option>`;
@@ -65,7 +93,7 @@ export function titleContent(view,e){
       </div>
       <div class="ot-inspector">
         <div class="ot-tabs" role="tablist" aria-label="Edit opening">
-          ${['Words','Look','Opening'].map((label,i)=>`<button type="button" role="tab" id="ot-t${i}" aria-controls="ot-p${i}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${label}</button>`).join('')}
+          ${['Words','Look','Opening','Motion'].map((label,i)=>`<button type="button" role="tab" id="ot-t${i}" aria-controls="ot-p${i}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${label}</button>`).join('')}
         </div>
         <section id="ot-p0" role="tabpanel" aria-labelledby="ot-t0">
           ${field('title','Title','Your title')}
@@ -100,6 +128,7 @@ export function titleContent(view,e){
           ${field('credit','Credits','People, studios and licenses')}
           <p>Cards keep the title picture. Controls and credits appear in the player menu.</p>
         </section>
+        ${motionPanel()}
       </div>
     </form>
     <section id="ot-shelf" class="ot-shelf"><h2>Saved openings</h2>
