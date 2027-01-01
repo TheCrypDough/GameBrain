@@ -1,3 +1,4 @@
+import {bindCanvasLines} from './canvas-lines-client.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
 import {filmShots} from '../manuscript/film.mjs';
 import {reel,prepareFilm} from '../manuscript/film-client.mjs';
@@ -148,6 +149,7 @@ const crew=scenePanel(form,null,()=>{
   screen(button,selection);
 });
 
+bindCanvasLines(form,crew);
 const invite=document.querySelector('[data-script-invite]');
 if(invite){
   invite.onclick=()=>{

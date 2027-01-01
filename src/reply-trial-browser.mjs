@@ -52,6 +52,9 @@ export function suggestionTrial(root,{prepare,video,player,replay,notice}){
     current={...offer,index,line:offer.lines[index]};
     find('[data-try-author]').textContent=current.author;
     find('[data-try-line]').textContent=current.line;
+    const lines='?lines='+encodeURIComponent(JSON.stringify({trial:[current.id,index,current.stamp]}));
+    find('[data-try-film]').href=root.dataset.project+'/story-lab/short'+lines;
+    find('[data-try-choice]').href=root.dataset.project+'/story-lab/moment'+lines;
     notice(status,'');
     panel.hidden=false;
     if(video)hold();

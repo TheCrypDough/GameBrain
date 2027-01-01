@@ -1,3 +1,4 @@
+import {canvasLines} from './canvas-lines.mjs';
 import {sceneFields} from './scene.mjs';
 import {firstLines} from './sketch.mjs';
 import {openingStudy} from './first-page.mjs';
@@ -108,6 +109,7 @@ export function momentContent(view,e,stage,crew=''){
       ${!prior?'<button type="button" data-look-open disabled>Try your opening</button>':''}
       <button type="button" data-example-lines>Try an example</button></div>`}</header>
     <p role="status" data-file-note></p>
+    ${canvasLines(view,e)}
     <div class="fm-work">
     <aside>${filmRef?frameReference(filmRef,e):''}
       ${references(sources,e,script?'':crew,prior,filmRef,script)}

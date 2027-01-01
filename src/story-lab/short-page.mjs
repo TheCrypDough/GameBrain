@@ -1,3 +1,4 @@
+import {canvasLines} from './canvas-lines.mjs';
 import {filmFieldsPage,filmPreview,timingPlayer} from '../manuscript/film-page.mjs';
 import {scriptHref} from '../screenplay/shots.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
@@ -117,6 +118,7 @@ export function shortPage(view,e){
       Write the image that should linger. Saving makes a separate storyboard. The original timing exercise stays open.</p>`:`<p>${view.crewId?'You reopened a crew discussion on a fresh desk. Try their cut or copy suggestions into the fields below. Saved boards stay in Storyboards.':seed?'Your two lines open the film. The reveal starts at frame '+seed.frames1+
       '. Write a final image for shot 3. Your original desk is still open.':
       'Set the scene, reveal a detail, then hold on what changed. Try the cut before you save.'}</p>`}`}
+    ${canvasLines(view,e)}
     <button type="button" class="quiet" data-short-next hidden></button>
     <div class="ms-desk">
       <section class="ms-monitor" aria-label="Draft timing" data-short-monitor hidden>

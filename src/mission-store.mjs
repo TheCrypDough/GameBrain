@@ -3804,6 +3804,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
     },
     canvasQuestionSource,
+    // Re-open only the lines the creator chose, including the exact answer
+    // and its position. A rehearsal never needs a new message or a model.
+    canvasLines(projectId,raw) {
+      if(typeof raw!=='string'||raw.length>800)throw new StudioError('Reopen your selection on Canvas.',409);
+      const {selection}=selectedReplies(db,projectId,selectionKeys(raw));
+      return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line)};
+    },
     canvasTeamSource,
     canvasOption,
     experimentRecheck,

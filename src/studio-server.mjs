@@ -584,7 +584,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/place-client.mjs','story-lab/place-rules.mjs',
   'story-lab/paths-client.mjs','story-lab/path-player.mjs','story-lab/transition-client.mjs',
   'story-lab/reader-rehearsal.mjs','story-lab/reading-edit.mjs',
-  'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs','story-lab/short-client.mjs',
+  'story-lab/sketch.mjs','story-lab/canvas-lines-client.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs','story-lab/short-client.mjs',
   'story-lab/first-look.mjs','story-lab/first-client.mjs','story-lab/first-player.mjs','story-lab/first-picture.mjs',
   'story-lab/first-controls.mjs','story-lab/first-file.mjs','story-lab/first-desk.mjs',
   'story-lab/first-cut.mjs','story-lab/first-download.mjs','story-lab/film-times.mjs',

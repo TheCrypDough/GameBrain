@@ -20,7 +20,7 @@ function fromOpening({opening,clue,openingCut}){
   }catch{throw new StudioError('Check both lines and the reveal frame in your opening.')}
 }
 
-function shortDesk(p,tools,{seed,crewId,ending,fromPair,path}){
+function shortDesk(p,tools,{seed,crewId,ending,fromPair,path,canvas}){
   const {store,response,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
@@ -29,7 +29,7 @@ function shortDesk(p,tools,{seed,crewId,ending,fromPair,path}){
   const offer=crewOffer(p,null,tools,true,null,path);
   if(script&&!script.current)offer.blocked='The production decision changed. Return to Screenplays to choose a current scene.';
   if(choice&&!choice.current)offer.blocked='This approval has changed. Open the latest take to direct a new film.';
-  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair,choice,script}));
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair,choice,script,canvas}));
 }
 
 // Make an independent draft from just this approved path. The player
@@ -56,6 +56,10 @@ export async function serveShort(p,action,tools){
   const {store,request,response,query,formData,check,redirect,reply}=tools;
   const root='/studio/projects/'+p;
   const crewId=query.get('crew');
+  if(query.has('lines')){
+    if(query.size!==1||action!=='short'||request.method!=='GET')throw new StudioError('Open only the chosen Canvas lines.');
+    return shortDesk(p,tools,{canvas:store.missions.canvasLines(p,query.get('lines'))});
+  }
   if(query.has('path')){
     if(query.size!==1||action!=='short'||request.method!=='GET')throw new StudioError('Choose one path to film.');
     const path=query.get('path');
