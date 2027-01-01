@@ -164,6 +164,19 @@ def make_set(mode, suffix=""):
     return scene, kit
 
 
+def set_guides(scene, guides):
+    layer = group(scene, "Set guides")
+    layer.hide_render = True
+    for item in guides:
+        mesh = bpy.data.meshes.new(item["name"])
+        mesh.from_pydata([xyz(p) for p in item["vertices"]], item["edges"], [])
+        mesh.update()
+        obj = bpy.data.objects.new(item["name"], mesh)
+        obj.display_type = "WIRE"
+        obj.hide_render = True
+        layer.objects.link(obj)
+
+
 def scan_camera():
     """Build the same shot with or without an explicitly included photo model."""
     scene = bpy.context.scene
@@ -208,13 +221,18 @@ def scan_camera():
         for p, frame in zip(line.points, frames):
             p.co = (*xyz(frame["eye"]), 1.0)
         guides.objects.link(bpy.data.objects.new("Original move", curve))
+    if kit.get("guides"):
+        set_guides(scene, kit["guides"])
     bpy.data.texts.new("Start here.txt").write(
         "Blender frame 1 is Studio frame 0. Jump to a Stop marker. "
         "The Walkthrough camera has position, angle and lens keys on every frame. "
         "The foot cue sheet is silent.\n"
         "To take a move back to GameBrain, see Return scan camera.py in this editor.\n" +
         ("Use Rendered view to see the Gaussian model. See CREDITS.txt for terms."
-         if kit.get("scan") else "Camera only. Leave camera view to see the path guide. Add your own set."))
+         if kit.get("scan") else "Leave camera view to see the path guide. Add your own set.") +
+        ("\nSet guides are editable, non-rendering wire references. Walls are 2.4 m estimates. "
+         "Lift rings show the interaction radius. Only camera motion returns to Studio."
+         if kit.get("guides") else ""))
     return scene, kit
 
 

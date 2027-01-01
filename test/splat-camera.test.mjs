@@ -435,7 +435,22 @@ test('an editable scan keeps the display sample, original ellipsoids and directi
   }
 });
 
-test('Blender reopens the camera with keyed climbing frames and only the model explicitly selected',
+import {insertLift} from '../src/splats/storeys.mjs';
+import {setGuides} from '../src/splats/set-guides.mjs';
+
+test('a guided Blender shot exports only marked geometry in local camera coordinates',()=>{
+  const plan={...firstWalk([8,4,8]),name:'Private angle'};
+  assert.deepEqual(setGuides(plan),[]);
+  plan.climbs=[{east:1,north:2,x:1,y:6,rise:1,width:2,landing:1,steps:0}];
+  plan.walls=[[2,2,2,6],[2,2,2,6,-3.5]];
+  const [wall,lower,ramp]=setGuides(plan);
+  assert.deepEqual(wall.vertices.at(-2),[2,1,-6]);
+  assert.deepEqual(lower.vertices.at(-2),[2,-3.5,-6]);
+  assert.deepEqual(ramp.vertices.at(-1),[0,1,-7]);
+  assert.doesNotMatch(JSON.stringify([wall,lower,ramp]),/Private angle/);
+});
+
+test('Blender reopens the camera with keyed climbing frames and only the model and guides explicitly selected',
   {skip:!blender,timeout:180000},async t=>{
     const {p,base,send,cookie,store,dir}=await host(t,blender);
     const bytes=spzFixture({degree:3}),form=new FormData();
@@ -444,7 +459,8 @@ test('Blender reopens the camera with keyed climbing frames and only the model e
     const response=await send(base+'/import',form,cookie);
     const key=response.headers.get('location').split('?source=')[1];
     const {stamp}=store.captures.source(p,key),data=await decodeSpz(bytes);
-    const plan=firstWalk([14,7,14],true);
+    const plan=insertLift(firstWalk([14,7,14],true),3,3.2);
+    plan.walls=[[8,8,10,8],[8,8,10,8,3.2]];
     plan.name='Unreleased footage';
     plan.scale={axis:'z',unit:2,lift:.7,alpha:1};
     plan.climbs=[{east:2.85,north:-5.28,x:.7,y:-5.31,rise:.5,steps:3,width:2,landing:3}];
@@ -456,17 +472,19 @@ test('Blender reopens the camera with keyed climbing frames and only the model e
     assert.equal((await send(url,fields)).status,401);
     assert.equal((await send(url,fields,cookie,'https://example.invalid')).status,403);
     assert.equal((await send(url,{...fields,include:'model'},cookie)).status,400);
+    assert.equal((await send(url,{...fields,include:'model-guides'},cookie)).status,400);
     assert.equal((await send(url,{...fields,include:'all'},cookie)).status,400);
     assert.equal((await send(url,{...fields,review:randomUUID()},cookie)).status,409);
     const {images,stops}=preview(plan);
     const expected=aligned(data.points,plan.scale).data;
     const first=[expected[0],-expected[2],expected[1]];
     await writeFile(join(dir,'check.json'),JSON.stringify({images,stops,first}));
-    for(const model of [false,true]){
-      const r=await send(url,model?{...fields,include:'model',permission:'yes'}:fields,cookie);
+    for(const include of ['camera','model','camera-guides','model-guides']){
+      const model=include.startsWith('model'),guides=include.endsWith('-guides');
+      const r=await send(url,{...fields,include,...(model&&{permission:'yes'})},cookie);
       assert.equal(r.status,200);
       assert.equal(r.headers.get('cache-control'),'no-store');
-      assert.match(r.headers.get('content-disposition'),/Camera-v1\.blend/);
+      assert.match(r.headers.get('content-disposition'),guides?/Camera-guides-v1\.blend/:/Camera-v1\.blend/);
       const file=Buffer.from(await r.arrayBuffer());
       for(const word of [key,take.id,check.note,p,plan.name,'Private master',dir,process.env.USERPROFILE,process.env.HOME].filter(v=>v&&v.length>4))
         for(const path of [word,word.replaceAll('\\','/')])assert.ok(!file.includes(Buffer.from(path)),path);
@@ -490,6 +508,16 @@ for i, p in enumerate(d['images']):
     assert abs(math.degrees(c.data.angle_x)-p['fov']) < .0001
 models = [o for o in s.objects if o.type == 'POINTCLOUD']
 assert len(models) == ${Number(model)}
+layer = s.collection.children.get("Set guides")
+assert bool(layer) == ${Number(guides)}
+if layer:
+    assert layer.hide_render and len(layer.objects)==4
+    assert all(o.hide_render and o.type=="MESH" and o.display_type=="WIRE" for o in layer.objects)
+    assert (layer.objects["Wall 2 at 3.2 m"].data.vertices[0].co-Vector((8,8,3.2))).length < .0001
+    assert len(layer.objects["Stairs 1"].data.vertices)==10
+    lift = layer.objects["Lift at stop 4"]
+    assert len(lift.data.edges)==48
+    assert (lift.data.vertices[1].co-Vector((-2.58,-2.5,3.2))).length < .0001
 if models:
     obj = models[0]
     assert obj.data.type == "GAUSSIAN_SPLAT" and len(obj.data.points) == 160
@@ -508,7 +536,7 @@ test('the practice camera opens the native model on a phone and brings back an e
   {skip:!chrome||!blender,timeout:135000},async t=>{
     const {origin,base,p,store,page,errors,by,dir}=await cameraDisplay(t,{width:320,height:720},blender);
     const {key,stamp}=store.captures.source(p,'orrery');
-    const plan=firstWalk([14,7,14],true);
+    const plan={...firstWalk([14,7,14],true),walls:[[7,7,7,8]]};
     const take=store.captures.save(p,{id:randomUUID(),key,stamp,latest:'',from:'',plan:JSON.stringify(plan)},decode(orrery(),'test.splat'));
     const link=origin+base+'/'+take.id;
     await page.goto(link);
@@ -517,6 +545,8 @@ test('the practice camera opens the native model on a phone and brings back an e
     await page.goto(link+'?frame=127');
     const desk=by('blender');
     await desk.locator('summary').tap();
+    assert.ok(await desk.locator('[value=model-guides]').isVisible());
+    assert.ok(await desk.locator('[value=camera-guides]').isVisible());
     await by('blender-frame').filter({hasText:'Studio frame 127 → Blender frame 128'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
     const [file]=await Promise.all([page.waitForEvent('download',{timeout:120000}),desk.locator('[value=model]').tap({timeout:120000})]);
