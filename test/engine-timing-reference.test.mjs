@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { timingReference, readTimingReference } from '../src/engine-timing-reference.mjs';
+import { AnimationMixer, AnimationClip, NumberKeyframeTrack, Object3D, LoopPingPong, REVISION } from 'three';
+import { releaseReference } from '../src/engine-releases.mjs';
+import { timingReference, timingNote, readTimingReference } from '../src/engine-timing-reference.mjs';
 import { engineReference, findSpecialist } from '../src/specialist-roster.mjs';
 import { frameFinding, timingAdvice } from '../src/cast/import-study.mjs';
 
@@ -17,10 +19,32 @@ const samples = {
   'unreal-specialist': '<title>Animation Sequences in Unreal Engine | Unreal Engine 5.9 Documentation</title>' +
     'Animation Sequence contains keyframes that specify the position, rotation, and scale of the Skeletal Mesh',
   'three-js-specialist': 'class AnimationMixer extends EventDispatcher { /* AnimationMixer#timeScale ' +
-    'time - The time to set in seconds. */ setTime( time ) {} }',
+    'time - The time to set in seconds. */ setTime( time ) { this._actions[i]._loopCount = - 1; return this.update(time); } }',
   'blender-build-specialist': blender,
   'blender-camera-and-shots-specialist': blender
 };
+
+test('a reversed loop returns to the same pose on every visit in seconds',()=>{
+  const actor=new Object3D(),mixer=new AnimationMixer(actor);
+  const clip=new AnimationClip('First step',1,[new NumberKeyframeTrack('.position[x]',[0,1],[0,1])]);
+  mixer.clipAction(clip).setLoop(LoopPingPong,Infinity).play();
+  const sample=time=>{ mixer.setTime(time); return actor.position.x; };
+  assert.deepEqual([.25,1.25,.25,1.25,.25].map(sample),[.25,.75,.25,.75,.25]);
+  mixer.timeScale=.5;
+  assert.deepEqual([.5,2.5,.5].map(sample),[.25,.75,.25]);
+  assert.equal(releaseReference('Three.js').label,'Three.js r'+REVISION);
+});
+
+test('a saved reference keeps the original source and its original claim',async()=>{
+  const role='three-js-specialist',code=samples[role];
+  const old='https://github.com/mrdoob/three.js/blob/r187/src/animation/AnimationMixer.js';
+  const fact='AnimationMixer.setTime takes seconds. The mixer applies timeScale, so include that setting in an exact-time comparison.';
+  const current=await readTimingReference(role,()=>new Response(code));
+  assert.equal(timingNote(role,old+'\n'+fact),true);
+  assert.equal(timingNote(role,old+'\n'+current.fact),false);
+  assert.equal(timingNote(role,current.source+'\n'+current.fact),true);
+  await assert.rejects(readTimingReference(role,()=>new Response(code.replace('_loopCount','state'))),{status:502});
+});
 
 test('six animation specialists can check an exact public reference without forwarding private details or publisher text', async () => {
   for (const [role, content] of Object.entries(samples)) {

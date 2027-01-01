@@ -39,12 +39,12 @@ const references = new Map([
     fact: 'An Animation Sequence can key skeletal position, rotation and scale. Check which transforms your character uses before comparing playback.'
   }],
   ['three-js-specialist', {
-    label: 'Three.js r187 · AnimationMixer.setTime',
-    url: 'https://raw.githubusercontent.com/mrdoob/three.js/r187/src/animation/AnimationMixer.js',
-    source: 'https://github.com/mrdoob/three.js/blob/r187/src/animation/AnimationMixer.js',
+    label: 'Three.js r188 · AnimationMixer.setTime',
+    url: 'https://raw.githubusercontent.com/mrdoob/three.js/r188/src/animation/AnimationMixer.js',
+    source: 'https://github.com/mrdoob/three.js/blob/r188/src/animation/AnimationMixer.js',
     check: text => /class AnimationMixer extends/u.test(text) &&
-      /AnimationMixer#timeScale[\s\S]{0,140}time - The time to set in seconds\.[\s\S]{0,160}setTime\(\s*time\s*\)/u.test(text),
-    fact: 'AnimationMixer.setTime takes seconds. The mixer applies timeScale, so include that setting in an exact-time comparison.'
+      /AnimationMixer#timeScale[\s\S]{0,140}time - The time to set in seconds\.[\s\S]{0,160}setTime\(\s*time\s*\)[\s\S]{0,450}\._loopCount\s*=\s*-\s*1\s*;[\s\S]{0,200}return this\.update\(\s*time\s*\)/u.test(text),
+    fact: 'AnimationMixer.setTime takes seconds and applies timeScale. It resets earlier loops before seeking. Visit the same pose twice after a reversal.'
   }],
   ['blender-build-specialist', blender],
   ['blender-camera-and-shots-specialist', blender]
@@ -60,8 +60,12 @@ export function timingReference(roleId) {
 // method in advice only while its public source and exact fact are present.
 export function timingNote(roleId, note) {
   const item = references.get(roleId);
-  return Boolean(item && typeof note === 'string' &&
-    note.includes((item.source ?? item.url) + '\n' + item.fact));
+  if (!item || typeof note !== 'string') return false;
+  if (note.includes((item.source ?? item.url) + '\n' + item.fact)) return true;
+  // A saved study still cites its own release. Never attribute the reset to r187.
+  return roleId === 'three-js-specialist' &&
+    note.includes('https://github.com/mrdoob/three.js/blob/r187/src/animation/AnimationMixer.js\n' +
+      'AnimationMixer.setTime takes seconds. The mixer applies timeScale, so include that setting in an exact-time comparison.');
 }
 
 export async function readTimingReference(roleId, request = fetch) {
