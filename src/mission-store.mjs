@@ -311,6 +311,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return row && { ...parseScope(row), automaticCouncil: Boolean(row.automaticCouncil), automaticToolSearch: Boolean(row.automaticToolSearch) };
   }
 
+  const chatWorkers=[specialistConsultant.id,studioLead.id].sort();
+  const meetingWorkers=[specialistConsultant.id,...leadReviewTeam.map(role=>role.id)].sort();
+  function planningExpansion(projectId,workspace) {
+    const current=scope(projectId);
+    if(!current||current.workspace!==workspace||!isDeepStrictEqual(current.agents,chatWorkers))return null;
+    return productionSetup(projectId,'game');
+  }
+
   // Changing the project scope retires its previous ID. Leave running work,
   // drafts, automatic settings and custom worker registries for Missions.
   function productionSetup(projectId, kind) {
@@ -318,7 +326,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (!current && kind !== 'film') return null;
     if (current && (current.automaticCouncil || current.automaticToolSearch ||
         !isDeepStrictEqual(current.actions, ['plan']) || !canConsultSpecialists(current) ||
-        current.agents.some(id => ![specialistConsultant.id, studioLead.id].includes(id)))) return null;
+        (!isDeepStrictEqual(current.agents,meetingWorkers) && current.agents.some(id => !chatWorkers.includes(id))))) return null;
     const pending = db.prepare(`SELECT m.id, m.title FROM mission m
       WHERE m.project_id = ? AND (m.state = 'draft' OR (m.scope_id = ? AND EXISTS (
         SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
@@ -5288,14 +5296,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return insertScope(projectId, required(workspace, 'Workspace', 1024), mode, agents.sort(), actions.sort());
       });
     },
-    startCanvasPlanning(projectId, workspace, mode) {
+    planningExpansion,
+    startCanvasPlanning(projectId, workspace, mode, {leads=false,previous}={}) {
       choice(mode, { mission: 1, yolo: 1 }, 'planning mode');
       return write(() => {
         requireProject(projectId);
         // A tab opened before a permission change cannot replace that scope.
-        if (scope(projectId)) throw new StudioError('This project already has permissions. Review the current settings before continuing.', 409);
-        return insertScope(projectId, required(workspace, 'Planning workspace', 1024), mode,
-          [specialistConsultant.id, studioLead.id].sort(), ['plan']);
+        if(previous!==undefined){
+          const current=leads&&planningExpansion(projectId,workspace);
+          if(!current||current.scopeId!==previous||current.mode!==mode)
+            throw new StudioError('Reopen Canvas and check the current planning permissions.',409);
+          if(current.pending)throw new StudioError('Finish the open mission or review its permissions in Missions before adding studio leads.',409);
+        }else if(scope(projectId)){
+          throw new StudioError('This project already has permissions. Review the current settings before continuing.',409);
+        }
+        return insertScope(projectId,required(workspace,'Planning workspace',1024),mode,
+          leads?meetingWorkers:chatWorkers,['plan']);
       });
     },
     saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false, automaticToolSearch = false }) {

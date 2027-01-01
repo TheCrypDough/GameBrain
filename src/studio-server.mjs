@@ -3601,15 +3601,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back=`/studio/projects/${projectId}/canvas`;
             if(method!=='POST')throw new StudioError('Set up team chat from Canvas.',405);
             if(!planningAvailable||url.searchParams.size)throw new StudioError('Check the text models and planning permissions on this host.',409);
-            const fields=await formData(request,256,['permission','mode']);
-            if(fields.permission!=='plan'||store.missions.scope(projectId))
+            const fields=await formData(request,256,['permission','mode'],['previous']);
+            const leads=fields.permission==='leads',previous=fields.previous;
+            const current=store.missions.scope(projectId);
+            if((!leads&&fields.permission!=='plan')||(previous!==undefined&&!leads)||current?.id!==previous)
               throw new StudioError('Review the current project permissions. Nothing changed.',409);
             const mode=choice(fields.mode,{mission:1,yolo:1},'planning mode');
+            if(leads)await availableLeads(runner,true);
             const directory=join(prototypeWorkspace,projectId);
-            await mkdir(directory,{recursive:true,mode:0o700});
+            if(!current)await mkdir(directory,{recursive:true,mode:0o700});
             const workspace=await resolveWorkspace(directory);
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
-            const scopeId=store.missions.startCanvasPlanning(projectId,workspace,mode);
+            const scopeId=store.missions.startCanvasPlanning(projectId,workspace,mode,{leads,previous});
             return canvasReply(response,{scopeId,mode,compare:true},201);
           }
           let cameraFrame,referenceFrame;
@@ -3955,7 +3958,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             prototypes: project.media === 'game', filmProject: project.media === 'film',
             starter: Boolean(chatScope||!scope&&planningAvailable),
             idea, decisions: canvasTeamDecisions(store, projectId, brief, idea, scope?.id, missionDispatch),
-            chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
+            chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope),
+              ...(canConveneLeads(scope,true)?{leads:true}:{}) }
           }, brief);
           if (operation === 'feed') {
             const token = request.headers['x-canvas-screening'];
@@ -4107,6 +4111,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
             setup:!scope&&planningAvailable&&!checkIn?{assigned:runner.needsRoleModel}:null,
+            addLeads:!!(planningAvailable&&chatScope&&!checkIn&&store.missions.planningExpansion(projectId,join(prototypeWorkspace,projectId))),
             clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),

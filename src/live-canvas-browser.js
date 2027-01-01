@@ -940,13 +940,68 @@ function bindAdvice(){
 bindAdvice();
 
 let invite;
+const more=find('[data-more-planning]');
+const expand=find('[data-expand-plan]');
+function offerLeads(chat,enabled){
+  if(!more||!expand)return;
+  const note=find('[data-meeting-hint]');
+  more.hidden=enabled;
+  note.hidden=!enabled;
+  if(enabled){
+    note.textContent=(chat.mode==='yolo'?'Scoped YOLO · Run studio leads or Run roundtable on a posted brief.':'Use Ask studio leads or Convene roundtable on a posted brief.')+
+      ' Review the recipients again for any unsent question.';
+  }else{
+    expand.dataset.prior=chat.scopeId;
+    expand.dataset.mode=chat.mode;
+    expand.querySelector('[data-extra-mode]').textContent=chat.mode==='yolo'?
+      'Scoped YOLO · Reviews can start when you request them.':'Mission approval · You approve each review before it starts.';
+  }
+}
+if(more&&expand){
+  const allow=expand.querySelector('[data-add-extra]');
+  const status=expand.querySelector('[data-extra-status]'),close=expand.querySelector('[data-close-extra]');
+  if(expand.dataset.prior)offerLeads({scopeId:expand.dataset.prior,mode:expand.dataset.mode},false);
+  more.onclick=()=>{status.textContent='';expand.showModal();};
+  close.onclick=()=>expand.close();
+  expand.addEventListener('cancel',event=>{if(allow.disabled)event.preventDefault();});
+  allow.onclick=async()=>{
+    if(allow.disabled)return;
+    allow.disabled=close.disabled=true;
+    status.textContent='Checking planning permissions…';
+    const mode=expand.dataset.mode;
+    try{
+      const response=await fetch(base+'/canvas/planning',{
+        method:'POST',headers:{Accept:'application/json'},redirect:'error',
+        body:new URLSearchParams({permission:'leads',mode,previous:expand.dataset.prior}),
+        signal:AbortSignal.timeout(15000)
+      });
+      const reply=await response.json();
+      if(!response.ok){
+        status.textContent=reply.error||'Review the current permissions in Missions.';
+        return;
+      }
+      await refresh(true);
+      if(!previous?.chat?.leads||previous.chat.scopeId!==reply.scopeId||previous.chat.mode!==mode){
+        status.textContent='Reopen Canvas to check the current permissions. Your unsent question is still here.';
+        return;
+      }
+      expand.close();
+      offerLeads(previous.chat,true);
+      find('[data-address]').focus({preventScroll:true});
+    }catch{
+      status.textContent='Could not confirm setup. Keep your draft and check permissions in Missions.';
+    }finally{allow.disabled=close.disabled=false;}
+  };
+}
+
 const setup = find('[data-setup-plan]');
 if (setup) {
   const link=find('[data-setup-chat]'),confirm=setup.querySelector('[data-allow-plan]');
   const cancel=setup.querySelector('[data-leave-plan]'),status=setup.querySelector('[data-plan-status]');
   const modes=setup.querySelector('fieldset');
+  const leadership=setup.querySelector('[data-plan-leads]');
   const mode=()=>modes.querySelector(':checked').value;
-  const setBusy=busy=>{modes.disabled=cancel.disabled=confirm.disabled=busy;};
+  const setBusy=busy=>{leadership.disabled=modes.disabled=cancel.disabled=confirm.disabled=busy;};
   // The link remains a normal route to advanced setup without JavaScript.
   const start=document.createElement('button');
   start.type='button';start.textContent='Set up team chat';start.dataset.setupChat='';
@@ -956,6 +1011,8 @@ if (setup) {
   const showSettings=chat=>{
     current=chat;
     modes.hidden=Boolean(chat);
+    leadership.checked=false;
+    setup.querySelector('[data-lead-option]').hidden=Boolean(chat);
     setup.querySelector('[data-plan-purpose]').hidden=Boolean(chat);
     setup.querySelector('[data-plan-limit]').hidden=Boolean(chat);
     status.textContent=chat?'Team chat is already set up for this project. No settings were changed here.':'';
@@ -993,7 +1050,7 @@ if (setup) {
         // Never serialize the composer into the permission request.
         const response=await fetch(base+'/canvas/planning',{
           method:'POST',headers:{Accept:'application/json'},redirect:'error',
-          body:new URLSearchParams({permission:'plan',mode:requested}),signal:AbortSignal.timeout(15000)
+          body:new URLSearchParams({permission:leadership.checked?'leads':'plan',mode:requested}),signal:AbortSignal.timeout(15000)
         });
         chat=await response.json();
         if(!response.ok){
@@ -1026,7 +1083,8 @@ if (setup) {
     address.focus({preventScroll:true});
     const next=afterPlanning;
     afterPlanning=null;
-    if(next)next();else address.click();
+    offerLeads(previous.chat,!!previous.chat.leads);
+    if(next)next();else if(!previous.chat.leads)address.click();
   };
 }
 

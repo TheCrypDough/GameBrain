@@ -4,7 +4,7 @@ import {realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
-import {studioLead} from '../src/lead-review.mjs';
+import {studioLead,leadReviewTeam,roundtableTeam} from '../src/lead-review.mjs';
 import {chrome,stageHost} from './fixtures/stage-host.mjs';
 
 const setup=(t,override={})=>stageHost(t,tmp=>({
@@ -44,6 +44,137 @@ test('enabling chat never grants production work, sends a message, or replaces e
   assert.equal((await save(host)).status,409);
   assert.equal(s.missions.scope(p).id,custom);
 });
+const reviewSetup=t=>setup(t,{runner:{specialistTextConfigured:true,validateTask(){},
+  listAgents:async()=>[specialistConsultant,...leadReviewTeam]}});
+const permission={permission:'leads',mode:'mission'};
+const allWorkers=[specialistConsultant.id,...leadReviewTeam.map(lead=>lead.id)].sort();
+
+test('lead setup is explicit, plan only and cannot adopt another mode, permission record or worker',async t=>{
+  const offline=await setup(t);
+  assert.equal((await save(offline,permission)).status,409);
+  assert.equal(offline.s.missions.scope(offline.p),undefined);
+  const room=await reviewSetup(t);
+  const {s,p}=room;
+  const pending=await save(room,{...allow,mode:'yolo'});
+  const basic=await pending.json();
+  for(const request of [permission,{...permission,previous:basic.scopeId},
+    {...allow,previous:basic.scopeId},{...permission,mode:'yolo',previous:randomUUID()},
+    {...permission,mode:'yolo',previous:basic.scopeId,actions:'build'}]){
+    assert.ok((await save(room,request)).status>=400);
+  }
+  assert.equal(s.missions.scope(p).id,basic.scopeId);
+  const extra={...permission,previous:basic.scopeId,mode:'yolo'};
+  const responses=await Promise.all([save(room,extra),save(room,extra)]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+  const expanded=s.missions.scope(p);
+  assert.notEqual(expanded.id,basic.scopeId);
+  assert.equal(expanded.mode,'yolo');
+  assert.deepEqual(expanded.agents,allWorkers);
+  assert.deepEqual(expanded.actions,['plan']);
+  assert.deepEqual(s.missions.list(p),[]);
+  assert.equal(s.missions.productionSetup(p,'game').scopeId,expanded.id);
+  assert.equal((await save(room,{...extra,previous:expanded.id})).status,409);
+});
+
+test('a custom setup or unfinished mission keeps the original authority',async t=>{
+  for(const choice of ['workspace','actions','pending','automatic']){
+    const room=await reviewSetup(t);
+    const {s,p,tmp}=room;
+    assert.equal((await save(room)).status,201);
+    const scope=s.missions.scope(p);
+    s.missions.saveScope(p,{mode:'mission',workspace:choice==='workspace'?tmp:scope.workspace,
+      actions:choice==='actions'?['plan','test']:scope.actions,agentIds:scope.agents,automaticToolSearch:choice==='automatic'});
+    if(choice==='pending')s.missions.create(p,{title:'Do this first',goal:'Check the next cut before changing the scene.'});
+    const before=s.missions.scope(p);
+    assert.equal((await save(room,{...permission,previous:before.id})).status,409,choice);
+    assert.deepEqual(s.missions.scope(p),before);
+  }
+});
+
+test('a lead review and a full roundtable are separate choices after setup on a phone',
+  {skip:!chrome,timeout:40000},async t=>{
+    const room=await reviewSetup(t);
+    const {base,cookie,s,p}=room;
+    const brief='How can a viewer spot the missing chair before choosing where to sit?';
+    const id=s.postBrief(p,{id:randomUUID(),brief});
+    const browser=await room.launch();
+    const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+    page.setDefaultTimeout(7000);
+    const errors=[],posts=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')posts.push([r.url(),r.postData()]);});
+    await page.goto(base+'/canvas');
+    const setup=page.locator('[data-setup-plan]'),box=page.locator('#lc-text');
+    const secret='Keep this separate from the earlier brief.';
+    await box.fill(secret);
+    await page.locator('[data-setup-chat]').tap();
+    await setup.locator('[data-plan-leads]').check();
+    await setup.locator('[data-lead-option] > details > summary').tap();
+    assert.ok(await setup.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    assert.equal(await setup.locator('ol li').count(),17);
+    await setup.locator('[data-allow-plan]').tap();
+    await page.locator('[data-meeting-hint]').waitFor();
+    assert.deepEqual(posts,[[base+'/canvas/planning','permission=leads&mode=mission']]);
+    assert.equal(await box.inputValue(),secret);
+    assert.equal(s.missions.list(p).length,0);
+    const tools=page.locator('[data-post="brief-'+id+'"] [data-leads]');
+    await tools.locator('summary').tap();
+    assert.match(await tools.innerText(),/three earlier briefs/);
+    const convene=async(label,roles)=>{
+      const wait=page.waitForResponse(r=>r.url()===base+'/missions/lead-review');
+      await tools.getByRole('button',{name:label,exact:true}).tap();
+      const response=await wait;
+      assert.equal(response.status(),201,await response.text());
+      const detail=s.missions.details(p,(await response.json()).id);
+      assert.equal(detail.state,'draft');
+      assert.deepEqual(detail.tasks.map(task=>task.agent_id),roles.map(role=>role.id));
+      assert.ok(detail.tasks.every(task=>task.action==='plan'&&!task.run_state));
+      assert.equal(JSON.stringify(detail).includes(secret),false);
+      assert.equal(await box.inputValue(),secret);
+    };
+    await convene('Ask studio leads',leadReviewTeam);
+    await convene('Convene roundtable',roundtableTeam);
+    assert.deepEqual(errors,[]);
+  });
+
+test('a creator adds the roundtable to an existing chat without sending a draft or changing approval mode',
+  {skip:!chrome,timeout:36000},async t=>{
+    const room=await reviewSetup(t);
+    const {base,cookie,s,p}=room;
+    const basic=await (await save(room,{...allow,mode:'yolo'})).json();
+    const browser=await room.launch();
+    const page=await browser.newPage({viewport:{width:360,height:740},hasTouch:true,isMobile:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+    page.setDefaultTimeout(6000);
+    const errors=[],posts=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')posts.push([r.url(),r.postData()]);});
+    await page.goto(base+'/canvas');
+    const open=page.locator('[data-more-planning]'),modal=page.locator('[data-expand-plan]');
+    const box=page.locator('#lc-text');
+    await box.fill('A separate unsent idea for this room.');
+    await open.tap();
+    assert.match(await modal.innerText(),/Scoped YOLO/);
+    await modal.locator('[data-close-extra]').tap();
+    assert.equal(s.missions.scope(p).id,basic.scopeId);
+    await open.tap();
+    await modal.locator('[data-add-extra]').tap();
+    await page.locator('[data-meeting-hint]').waitFor();
+    assert.deepEqual(posts,[[base+'/canvas/planning','permission=leads&mode=yolo&previous='+basic.scopeId]]);
+    assert.equal(s.missions.scope(p).mode,'yolo');
+    assert.deepEqual(s.missions.scope(p).agents,allWorkers);
+    assert.deepEqual(s.missions.list(p),[]);
+    assert.equal(await box.inputValue(),'A separate unsent idea for this room.');
+    await page.locator('[data-address]').tap();
+    assert.match(await page.locator('[data-team-mode]').innerText(),/Scoped YOLO/);
+    await page.goto(base+'/canvas');
+    assert.equal(await open.count(),0);
+    assert.deepEqual(errors,[]);
+  });
+
 test('a tour or host without text planning cannot activate team chat',async t=>{
   for(const override of [{tour:true,missionDispatch:false,sheetWorker:{canRender:false}},{missionDispatch:false},{prototypeWorkspace:undefined},
     {runner:{specialistTextConfigured:false,validateTask(){}}}]){

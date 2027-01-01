@@ -317,8 +317,22 @@ details.lc-crew { padding-block: 0 4px; }
   border:1px solid #575d55;padding:10px 12px;margin:.4rem 0;border-radius:8px;cursor:pointer;font-weight:400}
 .lc-setup label:has(:checked) {background:#1b302b;border-color:var(--mint)}
 .lc-setup label strong {display:block;margin-bottom:2px;color:var(--ink)}
-.lc-setup input[type=radio] {margin:0;padding:0;min-height:0;flex:none;accent-color:var(--mint);width:16px;height:16px;align-self:flex-start;margin-top:.2em}
+.lc [data-compose] [data-more-planning] {color:var(--mint);min-height:44px;font-size:.89rem}
+.lc [data-compose] [data-meeting-hint] {color:var(--mint);line-height:1.42;margin:.35em 0 .75em}
+.lc .lc-tools [data-option="inspect-leads"] summary, .lc-setup summary {cursor:pointer;color:var(--mint);padding:7px 0}
+.lc .lc-tools [data-option="inspect-leads"][open] {flex-basis:100%}
+.lc-setup [data-add-extra] {margin-top:12px}
+.lc-setup input[type=checkbox], .lc-setup input[type=radio] {margin:0;padding:0;min-height:0;flex:none;accent-color:var(--mint);width:16px;height:16px;align-self:flex-start;margin-top:.2em}
 .lc-setup .action {width:100%;min-height:46px;white-space:normal}
+.lc-setup summary {min-height:44px;line-height:1.45}
+.lc-setup :is([data-plan-status],[data-extra-status]):empty {display:none}
+.lc-setup [data-extra-status] {color:#f9d89e}
+.lc-setup .action:focus-visible {outline-offset:-4px}
+@media (max-width:520px) {
+  .lc-setup fieldset {margin:.65em 0}
+  .lc-setup label {font-size:.91rem;line-height:1.36;padding:9px}
+  .lc-setup p {font-size:.9rem;line-height:1.4}
+}
 .lc-setup p {font-size:.93rem;margin:.7rem 0}
 .lc-setup [data-plan-status] {color:#f9d89e}
 .lc-setup [data-plan-status]:empty {display:none}
