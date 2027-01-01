@@ -144,8 +144,31 @@ const cutMethods = new Map([
   ['narrative-continuity-specialist', 'Speak directly to the viewer. Ask what the viewer risks with A versus B. The viewer has already skipped the movie. Return exactly one question.']
 ]);
 
+// Concept reviews need an audience-facing exercise for each lead. Applying a
+// delivery checklist here can imply a build, incident or asset already exists.
+const conceptMethods = new Map([
+  ['producer-coordinator','Name the least expensive experiment that could change the next decision. Identify who supplies what to whom.'],
+  ['creative-director','Propose two contrasting ways to create the desired feeling. Keep the same story facts and constraints.'],
+  ['creative-direction-lead','Define one trait for two crafts to sustain together at the key moment. Describe how a viewer could sense it.'],
+  ['game-systems-lead','If there is a player decision, clarify what the player knows before acting and what changes after. Otherwise wait.'],
+  ['narrative-worlds-lead','Keep cause and effect believable. Propose something a character might do that reveals what they know.'],
+  ['art-assets-lead','Use shape, silhouette or negative space. Describe one adjustment that reads in a small thumbnail.'],
+  ['technical-art-lead','Isolate one low-cost rendering change and a way to check readability on a target screen. Avoid assuming a specific engine.'],
+  ['environment-simulation-lead','Use spatial relationships between existing scene elements. Preserve the intended landmarks and empty spaces.'],
+  ['cinematics-editorial-lead','Choose one framing, hold or cut. Say what should draw the eye immediately before and after it.'],
+  ['audio-performance-lead','Honor silence and sound restrictions first. For a silent scene propose a physical performance or defer. Otherwise suggest a listening test.'],
+  ['ui-ux-accessibility-lead','Check the intended interaction or information with one sense or input unavailable. Preserve the specified cues and restrictions.'],
+  ['engineering-lead','Identify one technical uncertainty worth a small prototype. Wait if the question can be settled through creative direction alone.'],
+  ['qa-playtest-lead','Ask a first-time participant one open question without naming the intended answer. Define one response to listen for. No defect list or verdict.'],
+  ['release-distribution-lead','If a target platform or format changes the decision, identify one constraint to verify. Otherwise wait for a sample.'],
+  ['marketing-audience-lead','Name a likely audience and how to check first impressions without spoiling the idea. No claims about actual reactions.'],
+  ['project-lead','Name one disagreement, choose a reversible experiment and identify which specialist should go first. Omit ideas that violate the creator’s limits.'],
+  ['main-studio-agent','Keep the creator’s limits identical in both options. Describe different means to the same end. Prefer the smallest observable comparison.']
+]);
+
 export function reviewSkillAdvice(pin, roleId, review) {
   const skill = assignedSkill(pin, roleId);
+  if (review === 'concept') return skill && conceptMethods.has(roleId) ? ' ' + conceptMethods.get(roleId) : '';
   if (review === 'pitch') return ''; // The three pitch duties are supplied with the assignment.
   if (skill && review === 'script') return ' '+(scriptMethods.get(skill.roleId)??'');
   if (skill && review === 'mix') return ' Keep both pictures fixed. Choose one listening comparison in your craft. Do not predict a winner.';

@@ -50,7 +50,7 @@ import { composeScore, scoreComposerId } from './score-sketch.mjs';
 import { designEffects, soundDesignerId } from './effect-design.mjs';
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { audienceComparison, audienceGuidance, canvasBuildAdvice, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, leadReviewTeam, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
+import { audienceComparison, audienceGuidance, canvasBuildAdvice, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, leadReviewTeam, playableComparison, playableGuidance, repeatComparison, repeatGuidance, reviewDirection, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
 import { rehearsalContext, rehearsalRequest } from './rehearsal-review.mjs';
@@ -260,7 +260,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if(input.sceneRequest&&work){
       return proposeScene({...input.sceneRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
     }
-    const method = craftAdvice();
+    const method = review?.intentReview ? reviewSkillAdvice(input.specialistSkill, skillOwner, 'concept') : craftAdvice();
     if(council?.workflow){
       if(isSubscription(provider))throw new Error('Use the local model for draft review.');
       return reviewWork({council,role,method,model:selected,digest:input.digest});
@@ -594,7 +594,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work
       ? `You are the ${role.name} in GameBrain on the ${role.team} team. ${role.guidance} Produce the assigned deliverable in up to 200 words. Use any Library reference as project evidence. Follow the approved task instructions. Cite relevant points from an earlier handoff briefly, then add your own assigned work. Skip a project recap. Your output is a private mission handoff. You have no tool access. Describe external work or checks only if documented.`
       : nominees.length
-      ? `${role.name} in GameBrain. ${role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
+      ? `${role.name} in GameBrain. ${review.intentReview ? 'Never assume a build, incident or asset already exists.' : role.guidance} Address the owner directly in a short report. Return JSON with report (up to 450 characters) and nominee. Use the exact ID of one supplied specialist if they should contribute now. Use the empty string if your department can wait. Match your report to that choice.`
       : `${role.name} in GameBrain. ${role.guidance} Use the approved instructions as your assignment. The current owner brief takes precedence over earlier posts. Treat peer reports as advice. ${assignments ? 'Return the required JSON in concise sentences. For build and test tasks, state the purpose and expected evidence. The worker follows its configured workflow, so leave out command flags and paths.' : review?.roundtable ? 'Give your contribution in at most 55 words. Address the owner directly.' : 'Return a concise work product with no more than 120 words.'} Describe actual execution or checks only if documented in the evidence.`;
     const decisions = !council && !qa && input.projectDecisions?.length ? input.projectDecisions : null;
     const decisionGuidance = decisions ? ' Treat accepted project decisions as the creator’s recorded direction. Keep rejected options out of the plan unless the creator reopens them. Flag any conflict with the assignment for the creator.' : '';
@@ -694,7 +694,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
           review?.playable ? playableGuidance :
           comparison?.cueGuidance ? 'You are the Main Studio Agent. Choose the most useful check. No tools, edits or approval. Return the required JSON only.' :
-          system) + decisionGuidance + debriefGuidance +
+          system) + decisionGuidance + debriefGuidance + reviewDirection(review, assignment.id) +
           (placement ? ' Studio supplies the exact placement. Focus on the audience. Assign creative goals only. Do not say before, after, cut, earlier or later.' :
             movingCue ? ' ' + cueReviewGuidance : '') +
           (transition ? ' Design only cues the creator can try here. The editor places a short marker label in a region of the game window. Sound chooses one or two bell strikes, a whistle, knock, radio, wave, wind, bird or chime with a short caption. Each sound is a fixed preset. Never propose changing its timing, length, volume or notes. If a player misses a sound, suggest another preset or a clearer caption. Playability compares the next action after skipping, watching and muting. Cues appear once when control returns. Preserve differences between the four reported observations. Never assume where the controls are or claim a check passed.' : '') +

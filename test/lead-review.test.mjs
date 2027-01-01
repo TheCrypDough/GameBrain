@@ -1,4 +1,4 @@
-import { roleSkill } from '../src/role-skills.mjs';
+import { reviewSkillAdvice, roleSkill } from '../src/role-skills.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -435,7 +435,11 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal(packets.length, roundtableTeam.length);
   for (const [i, seat] of roundtableTeam.entries()) {
     const role = seat.roleId ?? seat.guideRoleId;
-    assert.ok(roundtableRequests[i].messages[0].content.includes(roleSkill(role).steps[0]), role);
+    const skill=roleSkill(role),advice=reviewSkillAdvice(skill.pin, role, 'concept');
+    const prompt=roundtableRequests[i].messages[0].content;
+    assert.ok(advice && prompt.includes(advice),role);
+    assert.equal(prompt.includes(skill.steps[0]),false,role);
+    assert.match(prompt,/creative planning review/);
   }
   assert.ok(packets.every(packet => packet.brief === brief && packet.ownerContext.length === 1 && packet.ownerContext[0] === past));
   assert.ok(packets.every(packet => packet.gameDesign?.version === 1 && packet.gameDesign.design.loop === design.loop));

@@ -939,6 +939,57 @@ function bindAdvice(){
 
 bindAdvice();
 
+const focusDialog=find('[data-focus-review]');
+const focusForm=find('[data-focus-form]');
+const focusDrafts=new Map();
+const focusKey=()=>focusForm.elements.briefId.value+':'+focusForm.elements.expectedScopeId.value;
+if(focusDialog&&focusForm){
+  const fields=focusForm.elements;
+  const leave=focusDialog.querySelector('[data-leave-review]');
+  const read=focusDialog.querySelector('[data-read-brief]');
+  const showHistory=()=>{
+    const full=fields.group.value==='roundtable';
+    find('[data-with-history]').hidden=!full;
+    fields.reviewHistory.disabled=!full;
+    if(!full)fields.reviewHistory.checked=false;
+  };
+  focusForm.addEventListener('change',showHistory);
+  focusDialog.addEventListener('cancel',event=>{if(leave.disabled)event.preventDefault();});
+  focusForm.addEventListener('input',()=>{
+    focusDrafts.set(focusKey(),{goal:fields.reviewGoal.value,guard:fields.reviewGuard.value,
+      group:fields.group.value,include:fields.group.value==='roundtable'&&fields.reviewHistory.checked});
+  });
+  leave.onclick=()=>focusDialog.close('cancel');
+  posts.addEventListener('click',event=>{
+    const tools=event.target.closest('[data-frame-review]')?.closest('[data-leads]');
+    if(!tools||focusDialog.open)return;
+    const yolo=tools.dataset.mode==='yolo';
+    const roundtable=Boolean(tools.querySelector('[name=group][value=roundtable]'));
+    fields.briefId.value=tools.elements.briefId.value;
+    fields.expectedScopeId.value=tools.elements.expectedScopeId.value;
+    const draft=focusDrafts.get(focusKey());
+    fields.reviewGoal.value=draft?.goal??'';
+    fields.reviewGuard.value=draft?.guard??'';
+    fields.group[roundtable&&draft?.group==='roundtable'?1:0].checked=true;
+    const full=find('[data-full-review]');
+    full.hidden=!roundtable;
+    full.querySelector('input').disabled=!roundtable;
+    fields.reviewHistory.checked=Boolean(draft?.include);
+    showHistory();
+    const body=tools.closest('[data-post]')?.querySelector('[data-brief-body]')?.textContent;
+    read.hidden=!body;
+    read.open=false;
+    read.querySelector('p').textContent=body??'';
+    find('[data-review-mode]').textContent=yolo?'Scoped YOLO · Starts immediately using your assigned models.':
+      'Mission approval · You review the draft before anyone starts.';
+    find('[data-submit-review]').textContent=yolo?'Run review · Scoped YOLO':'Draft focused review';
+    focusForm.querySelector('[role=status]').textContent='';
+    focusDialog.returnValue='';
+    focusDialog.showModal();
+    focusDialog.scrollTop=0;
+  });
+}
+
 let invite;
 const more=find('[data-more-planning]');
 const expand=find('[data-expand-plan]');
@@ -1149,10 +1200,11 @@ root.addEventListener('submit', async event => {
   const prepareTest = form.matches('[data-prepare-test]');
   const direction = form.matches('[data-replay-edit], [data-replay-craft], [data-replay-alternative]');
   const local = trial || checking || direction || reviewCrew || saveTest || change || shareTest || prepareTest;
-  if (!finding && !brief && !version && !proposal && !local && !form.matches('[data-leads]')) return;
+  const focused=form===focusForm;
+  if (!finding && !brief && !version && !proposal && !local && !focused && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = local ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = local || focused ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   const draft = saveTest && find('[data-crew-change] textarea');
   if (draft && (draft.value.trim() || draft.disabled)) {
     notice(output, 'Save or clear your direction for the previous attempt first.');
@@ -1166,6 +1218,11 @@ root.addEventListener('submit', async event => {
     return;
   }
   const fields = new FormData(form, event.submitter);
+  if (focused) {
+    if (!fields.get('group')) fields.delete('group');
+    if (!fields.has('reviewHistory')) fields.set('reviewHistory','current');
+    find('[data-leave-review]').disabled=true;
+  }
   if (brief && team?.focusReview()) return;
   if (brief) team?.include(fields);
   if(brief&&firstLook){
@@ -1338,7 +1395,11 @@ root.addEventListener('submit', async event => {
       if (running) await running;
     } else {
       const ready = data.mode === 'yolo';
-      notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
+      if (focused) {
+        focusDrafts.delete(focusKey());
+        focusDialog.close('sent');
+      }
+      notice(focused ? result : output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
     if (direction && running) await running;
@@ -1349,6 +1410,7 @@ root.addEventListener('submit', async event => {
     controls.forEach(el => { el.disabled = false; });
     if (draft) draft.readOnly = false;
     form.removeAttribute('aria-busy');
+    if (focused) find('[data-leave-review]').disabled=false;
     if (brief && !team?.focusReview()) compose.elements.brief.focus({ preventScroll: true });
   }
 });

@@ -10748,6 +10748,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
     ? mission.proposal.mission_id : comparison?.recheckMissionId;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
+  const reviewFocus = mission.tasks[0]?.input && JSON.parse(mission.tasks[0].input)?.leadReview?.reviewFocus;
   const retests = mission.retestOutcomes;
   const editorRetests = mission.editorRetestOutcomes;
   const candidateChecks = mission.networkMatrix?.startupMarker && mission.tasks.filter(task => JSON.parse(task.input)?.desktopStartup);
@@ -10765,6 +10766,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
+      ${reviewFocus?`<section data-review-focus><h2>Audience experience</h2><p class="prose">${e(reviewFocus.goal)}</p>
+        ${reviewFocus.guard?`<p class="prose"><strong>Keep</strong> · ${e(reviewFocus.guard)}</p>`:''}
+        <p>${reviewFocus.history==='earlier'?'Includes up to three earlier briefs.':'Earlier briefs excluded.'} Project context, design, recent decisions and any linked version details and browser checks can still inform this review.</p></section>`:''}
       ${mission.meetingRoom?`<a class="action" data-meeting-room href="${projectPath(project.id)}/workspace/${e(mission.meetingRoom)}?room=${e(mission.id)}">Open Studio conversation →</a>`:''}
       ${mission.draftReview?missionCritique(mission.draftReview,projectPath(project.id),e):''}
       <a href="${path}/responsibility">Crew responsibility</a>
