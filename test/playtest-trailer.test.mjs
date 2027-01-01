@@ -356,7 +356,7 @@ test('phone takes a gameplay recording to a private MP4 and a captioned announce
     const [team] = await Promise.all([ui.context().waitForEvent('page'), tap('Open team draft in a new tab')]);
     await team.waitForURL(origin + root + '/workspace');
     assert.equal(await team.locator('#ws-intent').inputValue(), observation);
-    assert.match(await team.locator('main').innerText(), /Compare two trailer openings/);
+    await team.locator('[data-ws-title]').filter({hasText:'Compare two trailer openings'}).waitFor({timeout:10000});
     await team.close();
     await screen.locator('[data-close]').tap();
     assert.equal(await main.evaluate(v => v.paused && Math.abs(v.currentTime - 1.35) < .001), true);

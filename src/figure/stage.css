@@ -353,3 +353,64 @@
   .film-stage .fs-controls input[type=range] { padding:0 }
   .film-stage .fs-edit { gap:5px }
 }
+
+.fs-cut-check {
+  width:min(64rem,calc(100vw - 1rem)); max-width:none; max-height:calc(100dvh - 1rem);
+  overflow:auto; overscroll-behavior:contain; color:var(--ink); background:#171a19;
+  border:1px solid #484e49; border-radius:1rem; padding:clamp(.7rem,2vw,1.5rem);
+}
+.fs-cut-check::backdrop { background:#060807ee }
+.fs-cut-check [hidden] { display:none!important }
+.fs-cut-check .fc-row { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem }
+.fs-cut-check h2 { font-size:1.45rem; line-height:1.1; margin:0 auto 0 0; letter-spacing:-.04em }
+.fs-cut-check button, .fs-cut-check select { padding:.6rem .85rem; min-height:44px; line-height:1.2; font-size:1rem; width:auto }
+.fs-cut-check button:disabled { cursor:default; color:#a5aca8; border-color:#373e39 }
+.fs-cut-check label { display:flex; align-items:center; gap:.5rem; margin:0; font-size:1rem }
+.fs-cut-check .fc-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(.35rem,1.2vw,1rem); margin:1rem 0 .6rem }
+.fs-cut-check figure { margin:0; min-width:0 }
+.fs-cut-check figcaption { display:flex; flex-wrap:wrap; gap:.25rem .6rem; align-items:center; padding-bottom:.35rem; line-height:1.25 }
+.fs-cut-check figcaption b { text-transform:uppercase; color:#8dddbd; font:.85rem var(--mono); letter-spacing:.1em }
+.fs-cut-check figure+figure figcaption b { color:var(--accent) }
+.fs-cut-check .fc-image { position:relative; width:fit-content; max-width:100%; margin:auto; background:#0c0e0e }
+.fs-cut-check canvas { display:block; width:auto; height:auto; max-width:100%; max-height:43dvh }
+.fs-cut-check .fc-marks { position:absolute; inset:0; overflow:hidden }
+.fs-cut-check .fc-marks span {
+  position:absolute; display:block; width:.45rem; height:.45rem; border:1px solid #131915;
+  background:#fff9cd; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 0 1px #fffd;
+}
+.fs-cut-check .fc-marks span::before {
+  content:attr(data-label); position:absolute; top:-1.65rem; left:.75rem; display:grid; place-items:center;
+  width:1.2rem; height:1.2rem; border:1px solid #fff9cd; background:#101512ec; color:#fff9cd;
+  font:bold .73rem var(--mono); border-radius:.28rem;
+}
+.fs-cut-check .fc-marks .fc-below::before { top:.6rem }
+.fs-cut-check .fc-marks .fc-left::before { left:-1.65rem }
+.fs-cut-check p, .fs-cut-check small { font-size:.92rem; color:var(--muted); margin:.45rem 0 }
+.fs-cut-check .fc-tools label { min-height:44px; cursor:pointer; font-weight:500; font-size:.96rem }
+.fs-cut-check .fc-tools input { height:1.15rem; width:1.15rem; accent-color:#8dddbd; margin:0 }
+.fs-cut-check .fc-notes { border-left:2px solid #8dddbd; padding:.15rem .8rem; margin:.35rem 0 1rem; line-height:1.45 }
+.fs-cut-check .fc-move button { color:var(--ink); background:#232724; border:1px solid #4a5048; min-width:3rem; border-radius:.38rem }
+.fs-cut-check .fc-move button:hover:enabled { border-color:var(--accent) }
+.fs-cut-check .fc-move button:disabled { color:#a5aca8 }
+.fs-cut-check .fc-move [data-reset] { min-width:8rem }
+.fs-cut-check .fc-use { margin:.9rem 0 }
+.fs-cut-check details { border-top:1px solid var(--rule); margin-top:1rem }
+.fs-cut-check summary { padding:.8rem 0 .2rem; color:#91ddbf; font-weight:600 }
+.fs-cut-check form { display:grid; gap:.6rem; justify-items:start; margin:1rem 0 }
+.fs-cut-check form label { width:100%; display:grid; min-width:0 }
+.fs-cut-check :is(textarea,select) { font-size:1rem; min-width:0; max-width:100% }
+.fs-cut-check textarea { width:100% }
+@media(max-width:580px) {
+  .fs-cut-check .fc-row { gap:.35rem }
+  .fs-cut-check h2 { font-size:1.2rem }
+  .fs-cut-check .fc-top label { order:3; justify-content:space-between; width:100% }
+  .fs-cut-check .fc-top select { flex:1 }
+  .fs-cut-check .fc-pair { margin:.6rem 0 .1rem }
+  .fs-cut-check .fc-tools { gap:0 }
+  .fs-cut-check figcaption { font-size:.88rem }
+  .fs-cut-check figcaption b { flex:1 0 100% }
+  .fs-cut-check p { font-size:.85rem; line-height:1.4 }
+  .fs-cut-check .fc-use button { flex:1; padding:.55rem .4rem }
+  .fs-cut-check .fc-move { display:grid; grid-template-columns:1fr 1fr 2.45fr 1fr 1fr; gap:.22rem }
+  .fs-cut-check .fc-move button, .fs-cut-check .fc-move [data-reset] { min-width:0; padding:.45rem .12rem; font-size:.9rem }
+}

@@ -6,7 +6,7 @@ import {shotStyle} from './stage-style.mjs';
 import {stageTime,frameAt,fps} from './stage.mjs';
 import {scenery} from './stage-set.mjs';
 import {lighting} from './recipe.mjs';
-import {mark,performer,frameCamera} from './stage-blocking.mjs';
+import {mark,performer,frameCamera,screenMarks} from './stage-blocking.mjs';
 import {exterior} from './stage-landscape.mjs';
 
 // Two camera views of the same moment, with one renderer and a single
@@ -67,7 +67,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(T,scene,data));
-  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,control,faces=false){
+  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,control,faces=false,inspect){
     const {width,height}=stageTime(plan);
     const w=faces?960:Math.round(width*factor),h=faces?480:Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -107,6 +107,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const focus=control?control.frame(scene,camera,subjects,w,h):frameCamera(T,camera,subjects,plan,n,w,h);
     const {distance,strength}=focus;
     picture.focus=focus;
+    if(inspect)inspect(screenMarks(T,camera,subjects,plan.piece));
     if(faces){
       closeUps(renderer,scene,camera,subjects,w,h);
       return canvas;
