@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openingBrief } from './canvas-opening.mjs';
+import { front } from './figure/inside-markup.mjs';
 import { teamModelPanel, replyService } from './subscriptions/page.mjs';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -1061,15 +1062,29 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
         </div>
       </details>
       <div data-first-view></div>
+      <template data-choice-player>${front()}</template>
+      <div class="ip" data-choice-stage hidden></div>
       <div data-first-play hidden>
         <button type="button" class="quiet">Play</button>
         <input type="range" aria-label="Frame of the rehearsal" min="1" value="1">
         <output></output>
       </div>
       <div class="lc-first-help">
+        <button type="button" class="quiet" data-toggle-choice hidden>Try a choice</button>
         <button type="button" class="quiet" data-consult hidden aria-haspopup="dialog">Ask about this test</button>
         <button type="button" class="quiet" data-return-brief>← Brief</button>
         <p class="lc-first-tip"></p>
+      </div>
+      <div data-choice-checks hidden>
+        <table>
+          <caption>Endings tried here</caption>
+          <thead><tr><th scope="col">Action</th><th scope="col">Watched</th><th scope="col">Skipped</th><th scope="col">Retried</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"></th><td></td><td></td><td></td></tr>
+            <tr><th scope="row"></th><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <p data-path-hint aria-live="polite"></p>
       </div>
     </section>`;
   const path = `${base}/revisions/${e(selected.id)}`;

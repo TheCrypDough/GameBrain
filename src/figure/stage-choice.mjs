@@ -73,23 +73,6 @@ function settings(fields,plan,pair,story,options){
 
 // Temporarily lend the actual WebGL canvas to the playable scene. The
 // renderer, loaded models, stage audio and edit history belong to Film stage.
-function lendCanvas(dialog,canvas){
-  const original=document.createComment('Stage monitor');
-  const label=canvas.getAttribute('aria-label'),index=canvas.getAttribute('tabindex');
-  const target=dialog.querySelector('[data-ip-stage]');
-  canvas.replaceWith(original);
-  canvas.dataset.ipStage='';
-  canvas.tabIndex=0;
-  canvas.setAttribute('aria-label',target.getAttribute('aria-label'));
-  target.replaceWith(canvas);
-  return ()=>{
-    delete canvas.dataset.ipStage;
-    if(index===null)canvas.removeAttribute('tabindex');else canvas.setAttribute('tabindex',index);
-    if(label===null)canvas.removeAttribute('aria-label');else canvas.setAttribute('aria-label',label);
-    original.replaceWith(canvas);
-  };
-}
-
 export function trialRoom({button,template,canvas,prepare,save,restore,fail,story}){
   let draft,busy=false;
   button.addEventListener('click',async()=>{
@@ -113,7 +96,7 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail,stor
       button.focus({preventScroll:true});
     }
     try{
-      const {playPicture}=await import('./inside-player.mjs');
+      const {playPicture,lendCanvas}=await import('./inside-player.mjs');
       const view=prepare();
       if(!view){busy=false;return;}
       const {plan,frame,figures,draw,sound,unchanged,issue}=view;

@@ -75,6 +75,24 @@ export async function loadPicture(spec,canvas,media){
   }catch(error){draw.close();throw error;}
 }
 
+// Borrow the editor's existing canvas for the duration of a rehearsal.
+export function lendCanvas(dialog,canvas){
+  const original=document.createComment('Stage monitor');
+  const label=canvas.getAttribute('aria-label'),index=canvas.getAttribute('tabindex');
+  const target=dialog.querySelector('[data-ip-stage]');
+  canvas.replaceWith(original);
+  canvas.dataset.ipStage='';
+  canvas.tabIndex=0;
+  canvas.setAttribute('aria-label',target.getAttribute('aria-label'));
+  target.replaceWith(canvas);
+  return ()=>{
+    delete canvas.dataset.ipStage;
+    if(index===null)canvas.removeAttribute('tabindex');else canvas.setAttribute('tabindex',index);
+    if(label===null)canvas.removeAttribute('aria-label');else canvas.setAttribute('aria-label',label);
+    original.replaceWith(canvas);
+  };
+}
+
 export function playPicture(root,spec,draw,sound,session={}){
   const el=k=>root.querySelector('[data-ip-'+k+']');
   const {figures,plan}=spec;
@@ -330,7 +348,7 @@ export function playPicture(root,spec,draw,sound,session={}){
   function close(){
     events.abort();clear();voice.close();draw.close();
   }
-  audition(play);
+  try{audition(play)}catch(error){close();throw error;}
   function observation(){
     const chat=walk?.chat;
     return {slot:play.slot,at:play.at,entry,chosen:walk?.chosen,finished:phase==='done',

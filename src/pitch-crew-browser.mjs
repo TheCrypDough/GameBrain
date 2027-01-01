@@ -15,6 +15,11 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
     </div>
     <div class="lc-pitch-heading"><label for="lc-pitch-question">Your request</label><span data-count></span></div>
     <textarea id="lc-pitch-question" rows="6" dir="auto" aria-describedby="lc-pitch-limit"></textarea>
+    <aside data-new-checks hidden>
+      <strong>More endings tried since your edit</strong>
+      <p>Your wording is unchanged. Check it against the new results before sending.</p>
+      <p class="prose" dir="auto"></p>
+    </aside>
     <p role="status" id="lc-pitch-limit"></p>
     <p>Review the order and models next. You can change the team before you send. Nothing has been sent yet.</p>
     <button type="button" class="action">Review crew</button>`;
@@ -54,6 +59,9 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
   }
   function select(team){
     const {source,drafts}=draft,choice=team.key;
+    const latest=get('[data-new-checks]');
+    latest.hidden=!draft.editSources?.has(choice)||draft.editSources.get(choice)===source;
+    latest.querySelector('.prose').textContent=latest.hidden?'':source;
     draft.choice=choice;
     for(const option of choices.children)option.setAttribute('aria-pressed',String(option.dataset.key===choice));
     get('h3').textContent=team.title;
@@ -75,7 +83,11 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
       begin(team,request,valid,draft===test?test.key:undefined);
     };
   }
-  input.oninput=()=>{draft.drafts.set(draft.choice,input.value);check();};
+  input.oninput=()=>{
+    draft.drafts.set(draft.choice,input.value);
+    draft.editSources?.set(draft.choice,draft.source);
+    check();
+  };
   get('[data-leave-plan]').onclick=()=>dialog.close();
   root.classList.add('lc-can-start');
   const linked=/^#draft\/([a-f0-9-]{36})\/([a-z0-9-]+)$/u.exec(location.hash);
@@ -118,10 +130,15 @@ export function pitchCrew(root,{base,cap,available,begin,notice}){
     current().focus({preventScroll:true});
     current().click();
   }
-  return ({key,source,teams,title,valid})=>{
+  return ({key,source,teams,title,valid,notes})=>{
     if(!available())return false;
     if(loading||!valid()||root.querySelector('dialog[open]'))return;
-    if(test?.key!==key||test.source!==source)test={key,source,drafts:new Map()};
+    if(notes){
+      // Keep notes and edited questions with this one film rehearsal. A
+      // fresh run updates generated text only. The creator owns all edits.
+      test=notes.request??={key,source,drafts:new Map(),editSources:new Map()};
+      test.source=source;
+    }else if(test?.editSources||test?.key!==key||test.source!==source)test={key,source,drafts:new Map()};
     open(test,teams,valid,title);
     return true;
   };
