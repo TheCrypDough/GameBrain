@@ -2,7 +2,7 @@ import {unpack} from '../portable-data.mjs';
 import {viewer} from './renderer.mjs';
 import {course,guidance,playerTake} from './trail.mjs';
 import {movement} from '../rooms/visit-input.mjs';
-import {trek} from './foot.mjs';
+import {trek,rideTo} from './foot.mjs';
 import {compass} from './map.mjs';
 import {fps} from '../scout/plan.mjs';
 
@@ -97,11 +97,12 @@ function begin({title,plan,clues,renderer,degree,axes,credit,rights}){
     if(state.walking){
       $('hint').textContent=hint?.hint??'Explore or watch the film';
       $('arrow').style.transform=`rotate(${hint?.turn??0}deg)`;
-      $('aim').textContent=hint?.near?'Match angle':'Face mark';
+      $('aim').textContent=hint?.link?'Take lift':hint?.near?'Match angle':'Face mark';
       $('capture').disabled=!!hint&&!hint.ready;
       document.body.classList.toggle('ready',!!hint?.ready);
       document.body.classList.toggle('framing',framing);
     }else{
+      $('walk').disabled=!!pose.riding;
       $('frame').textContent=`${frame} / ${end}`;
       $('seek').value=frame;
     }
@@ -199,6 +200,7 @@ function begin({title,plan,clues,renderer,degree,axes,credit,rights}){
   $('next').onclick=()=>hold(path.stops.find(n=>n>frame)??path.stops[1]);
   $('play').onclick=play;
   $('walk').onclick=()=>{
+    if(playing.images[frame].riding)return;
     state.pose={...playing.images[frame]};
     switchMode();
   };
@@ -210,6 +212,10 @@ function begin({title,plan,clues,renderer,degree,axes,credit,rights}){
   $('aim').onclick=()=>{
     if(done())return;
     const hint=target();
+    if(hint.link){
+      state.pose=rideTo(plan.climbs,state.pose,hint.link.to);
+      say('Lift arrived. Match the view.');refresh();return;
+    }
     state.pose.heading=(state.pose.heading+hint.turn+360)%360;
     state.pose.pitch=hint.near?goals[next].pitch:0;
     say('');refresh();

@@ -3,6 +3,7 @@ import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
 import { firstContact } from './foot.mjs';
+import {changing,insertLift,removeLift,levelOf,levelLabel,moveShaft} from './storeys.mjs';
 import { walker,wallDrawing,climbDrawing } from './walk.mjs';
 import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
 import { lighting,receive } from './radiance.mjs';
@@ -171,12 +172,17 @@ function work(file) {
     pause();
     index=indexOfStop;
     map.use(model,plan.stops);
-    by('mark').textContent='Stop '+(index+1);
+    const stop=plan.stops[index],level=levelOf(stop);
+    const floors=new Set(plan.stops.map(levelOf));
+    const exit=plan.stops[index+1],departure=changing(stop,exit);
+    by('mark').textContent='Stop '+(index+1)+(level||floors.size>1?' · '+levelLabel(level):'');
     by('step').textContent='Frame '+path.stops[index];
-    by('stops').replaceChildren(...plan.stops.map((_,i)=>{
+    by('stops').replaceChildren(...plan.stops.map((point,i)=>{
       const b=document.createElement('button');
       b.type='button';b.textContent=i+1;
-      b.setAttribute('aria-label','Stop '+(i+1));
+      const floor=levelLabel(levelOf(point));
+      b.setAttribute('aria-label','Stop '+(i+1)+(floors.size>1?' · '+floor:''));
+      if(floors.size>1)b.title=floor;
       b.setAttribute('aria-pressed',String(i===index));
       b.onclick=()=>{set(i);by('stops').children[i].focus({preventScroll:true});};
       return b;
@@ -191,16 +197,26 @@ function work(file) {
     if(edit){
       by('undo').disabled=!undo.length;
       by('fit').disabled=keyed;
-      by('climbs').hidden=keyed;
-      if(keyed)by('climbs').open=false;
-      by('remove').disabled=keyed||plan.stops.length<=2;
+      by('storeys').hidden=keyed;
+      by('climbs').hidden=keyed||!!level;
+      if(keyed||level)by('climbs').open=false;
+      by('floor-count').textContent=floors.size>1?' · '+floors.size:'';
+      const full=plan.stops.length===8||path.images.length>fps*18;
+      by('add-lift').disabled=keyed||departure||full;
+      by('remove-lift').hidden=!departure;
+      by('remove-lift').disabled=plan.stops.length<=2;
+      by('destination').value=level?'0':'3';
+      by('lift-note').textContent=departure?'Lift to '+levelLabel(levelOf(exit))+' · Move either landing to shift both.':
+        full?'A new ride needs an empty stop and two seconds. Shorten the route to make room.':
+        'Depart from stop '+(index+1)+' · '+levelLabel(level)+'.';
+      by('remove').disabled=keyed||plan.stops.length<=2||departure||changing(plan.stops[index-1],stop);
       by('add').disabled=keyed||plan.stops.length>=8||path.images.length>=fps*20;
       by('submit').disabled=false;
     }
     range.max=path.images.length-1;range.disabled=false;
     by('back').disabled=false;
     by('lite').disabled=by('play').disabled=by('explore').disabled=!ready();
-    walls?.reset(plan);climbs?.reset(plan,index);
+    walls?.reset(plan,index);climbs?.reset(plan,index);
     compare?.update(plan,path,!!undo.length);
     const hit=firstContact(plan,path);
     by('wall-hit').hidden=!hit;
@@ -230,13 +246,18 @@ function work(file) {
   function adjust(values){
     const draft=structuredClone(plan);
     for(const [k,v] of Object.entries(values))scaleOf(draft,k)[k]=v;
-    const realign=(draft.walls?.length||draft.climbs?.length)&&(draft.scale.unit!==plan.scale.unit||draft.scale.axis!==plan.scale.axis);
-    if(realign){delete draft.walls;delete draft.climbs;}
+    if('east' in values||'north' in values)moveShaft(draft.stops,index);
+    const levels=draft.stops.some(p=>p.level);
+    const realign=(draft.walls?.length||draft.climbs?.length||levels)&&(draft.scale.unit!==plan.scale.unit||draft.scale.axis!==plan.scale.axis);
+    if(realign){
+      delete draft.walls;delete draft.climbs;
+      for(const stop of draft.stops)delete stop.level;
+    }
     change(draft);
-    if(realign&&!plan.walls&&!plan.climbs)status('Player walls and climbs cleared for the new alignment. Undo to restore both.');
+    if(realign&&!plan.walls&&!plan.climbs)status(levels?'The new alignment cleared floor connections, walls and climbs. Undo to restore.':'Player walls and climbs cleared for the new alignment. Undo to restore both.');
   }
   by('map').onclick=event=>{
-    const {near,east,north}=map.point(event,plan.stops);
+    const {near,east,north}=map.point(event,plan.stops,index);
     if(walls?.point({east,north})||climbs?.point({east,north}))return;
     if(near>=0)set(near);
     else if(edit&&!plan.track)adjust({east:round(east),north:round(north)});
@@ -265,10 +286,28 @@ function work(file) {
       const next=firstWalk(model.size,false,plan.scale);
       change({...plan,stops:next.stops},0);
     };
+    const lift=remove=>{
+      try{
+        const result=remove?removeLift(plan,index):insertLift(plan,index,by('destination').valueAsNumber);
+        cameraPlan(result);
+        change(result,remove?index:index+1);
+        by('lift-note').textContent=remove?'Removed the ride. Undo restores it.':
+          'Arrived at stop '+(index+1)+' · '+levelLabel(levelOf(plan.stops[index]))+'. Draw walls here or walk from either landing.';
+      }catch(error){by('lift-note').textContent=error.message;}
+    };
+    by('add-lift').onclick=()=>lift(false);
+    by('remove-lift').onclick=()=>lift(true);
     by('add').onclick=()=>{
       const draft=structuredClone(plan);
       const i=Math.min(index,draft.stops.length-2);
       const a=draft.stops[i],b=draft.stops[i+1];
+      if(changing(a,b)){
+        // Extend an arrival instead of splitting a vertical leg.
+        const after=index===i+1;
+        draft.stops.splice(index+(after?1:0),0,{...draft.stops[index],seconds:1});
+        change(draft,after?index+1:index);
+        return;
+      }
       const point=path.images[Math.round((path.stops[i]+path.stops[i+1])/2)];
       const split=Math.max(1,Math.floor(a.seconds/2));
       const seconds=Math.max(1,a.seconds-split);

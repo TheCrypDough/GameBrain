@@ -3873,7 +3873,17 @@ Pause at a doorway and choose **Walk from here**. The camera becomes your starti
 * **Bring an angle back.** In a draft the first view is marked for you. Move, press **Mark view** and repeat up to eight views in all. **Use … views as path** puts them in the editor two seconds apart, with handheld motion off. You can adjust timing, undo the replacement or save for a separate review. The camera interpolates between marks. It can cut across a corner even when you walked around it.
 * **Ask camera and gameplay** appears on saved passes with walls or climbs. It opens a private Canvas draft for camera, controls, gameplay and playability. They get timing, speed, counts and the first contact frame when present. Keep the scan, wall coordinates and review notes private. A saved take opens for rehearsal. Choose **Edit a copy** to change it.
 
-Up to twelve climbs carry into the film, foot cues, camera frames and offline game. The original scan stays intact. The floor has one height at each point, so it cannot stack a walkable bridge over a road. An unmarked scan stays level. You still decide which surfaces are safe to cross.
+Up to twelve climbs carry into the film, foot cues, camera frames and offline game. The original scan stays intact. A slope belongs to ground level. For two rooms at the same map position, connect separate floors. An unmarked scan stays level. You still decide which surfaces are safe to cross.
+
+#### Connect floors in a scan
+
+Choose a capture with both rooms. Check the scale against a known length. Place a stop at a lift, open **Connect floors** and enter the destination elevation in metres relative to ground. Use 3.2 for an upper floor 3.2 m above ground, a negative value for a basement, or 0 to return. Leave 2 m between marked floors. Choose **Add lift ride**. It uses one stop and two seconds from the eight-stop, twenty-second pass. The two marks share a position. Move one and both move. The camera glides between them without footsteps.
+
+The stops after arrival follow the new floor until the next lift. Select a numbered stop to change which floor the map shows. Draw walls separately on each floor. **Clear walls** affects that floor alone. At the departure stop use **Remove ride** to rejoin the route. If that would leave walls on an unused floor, clear them first. **Undo** restores the earlier edit. A scale or up-axis change clears floor connections together with walls and climbs.
+
+Use **Walk from here** on a landing, or approach the amber square. Choose **Lift to** the destination. Editing a walk marks both ends together. Undo the ride as one mark. In **Find the shot**, capture the departure view and choose **Take lift**. Match the new view after arrival. A view on the wrong floor never scores, even at the same coordinates. **Reset** brings you back to the last mark. Take control on a floor after the ride ends.
+
+A lift describes a connection you know exists. It cannot create missing interior imagery, cut a hole through a ceiling or reconstruct a shaft. Mark boundaries yourself. Check the ride and both directions before sharing.
 
 #### Find the shot
 

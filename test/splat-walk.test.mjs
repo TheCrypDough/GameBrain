@@ -26,6 +26,67 @@ test('player walls are optional, bounded and leave existing film frames unchange
   assert.deepEqual(firstContact(walled,{images:[p.images[0],p.images.at(-1)]}),{id:1,frame:1});
 });
 
+
+test('two rooms at the same coordinates have separate walls, goals and silent lift travel',async()=>{
+  const {insertLift,removeLift,readLevel,moveShaft}=await import('../src/splats/storeys.mjs');
+  const {course,guidance,playerTake}=await import('../src/splats/trail.mjs');
+  const {cameraReturn}=await import('../src/splats/plan.mjs');
+  for(const bad of [false,null,2.567,1.9,-501,'2'])assert.throws(()=>readLevel(bad));
+  const p=route(solid),copy=structuredClone(p);
+  const up=cameraPlan(insertLift(p,0,3.2));
+  assert.deepEqual(p,copy);
+  assert.deepEqual(removeLift(up,0),p);
+  assert.deepEqual(cameraPlan(up),up);
+  assert.throws(()=>cameraPlan({...up,stops:up.stops.map((s,i)=>i===1?{...s,east:5}:s)}),/lift/);
+  const shifted=structuredClone(up);
+  shifted.stops[1].east=4;
+  moveShaft(shifted.stops,1);
+  assert.deepEqual(cameraPlan(shifted).stops.map(s=>s.east),[4,4,0]);
+  const trip=course(up),{path,goals,world}=trip;
+  assert.equal(path.images[0].up,1.65);
+  assert.ok(Math.abs(path.images[24].up-3.25)<1e-6);
+  assert.ok(Math.abs(goals[1].up-4.85)<1e-6);
+  assert.ok(path.contacts.every(c=>c.frame>48));
+  assert.equal(path.images[24].riding,true);
+  assert.throws(()=>onFoot(up,path.images[24]),/arrive/);
+  const advice=guidance(world,goals[0],goals[1]);
+  assert.equal(advice.ready,false);
+  assert.ok(advice.link);
+  assert.throws(()=>playerTake(trip,[goals[0],goals[0],goals[2]]),/Match/);
+  const walk=onFoot(up,goals[0]);
+  const link=walk.lifts()[0];
+  assert.ok(walk.advance({forward:5,right:0})<2);
+  assert.throws(()=>walk.ride(link),/closer/);
+  walk.reset();
+  walk.ride(link);
+  assert.equal(walk.views.length,2);
+  assert.equal(guidance(world,walk.state.pose,goals[1]).ready,true);
+  assert.ok(Math.abs(walk.advance({forward:4,right:0})-4)<1e-6);
+  walk.remember();
+  const replay=walk.draft();
+  assert.equal(replay.hit,null);
+  assert.deepEqual(replay.next.stops.map(m=>m.level??0),[0,3.2,3.2]);
+  walk.undo();walk.undo();
+  assert.equal(walk.views.length,1);
+  assert.deepEqual(walk.state.pose,{...goals[0],surface:'wood'});
+  const upperWall={...up,walls:[...solid,[...solid[0],3.2]]};
+  assert.equal(firstContact(upperWall,preview(upperWall)).id,2);
+  assert.throws(()=>course(upperWall),/wall/);
+  const locked={...up,walls:[[0,-2,1,-2,3.2]]};
+  assert.equal(onFoot(locked,goals[0]).lifts().length,0);
+  assert.throws(()=>removeLift(locked,0),/walls/);
+  const input={format:'gamebrain.scan-camera.v1',fps:24,source:'1'.repeat(64),
+    frames:path.images.map(p=>[p.east,p.north,p.up,p.heading,p.pitch,p.fov])};
+  const returned=cameraReturn(up,input,input.source);
+  assert.ok(returned.stops.every(s=>Math.abs(s.height-1.65)<1e-6));
+  assert.deepEqual(preview(returned).images,path.images);
+  input.frames[24][0]=1;
+  assert.throws(()=>cameraReturn(up,input,input.source),/vertical/);
+  const basement=cameraPlan(insertLift(up,2,-3));
+  assert.deepEqual(basement.stops.map(s=>s.level??0),[0,3.2,3.2,-3]);
+  assert.ok(preview(basement).images.at(-1).up<0);
+});
+
 test('a step from a film cannot jump a wall, can pass a doorway and leaves the exact camera alone',()=>{
   const plan=route(solid),path=preview(plan),entry=path.images[0];
   const f=onFoot(plan,entry);

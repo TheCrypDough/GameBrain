@@ -1,4 +1,5 @@
 import { playerClimbs,ground } from './grade.mjs';
+import {levelOf,levelLabel,onLevel} from './storeys.mjs';
 import { movement } from '../rooms/visit-input.mjs';
 import { onFoot } from './foot.mjs';
 import { compass } from './map.mjs';
@@ -10,7 +11,31 @@ export function walker({by,edit,lens,draw,finish,failed}) {
   const tracker=compass(by('tracker'));
   const message=text=>{by('guide').textContent=text;};
   const focus=()=>stage.focus({preventScroll:true});
-  let trip,snapshot,request,last;
+  let trip,snapshot,request,last,connections;
+  const ride=by('ride');
+  function lifts(){
+    const links=trip.lifts();
+    if(connections?.length===links.length&&links.every((link,i)=>link===connections[i]))return;
+    connections=links;
+    ride.hidden=!links.length;
+    const seen=new Set();
+    ride.replaceChildren(...links.flatMap(link=>{
+      const label=levelLabel(levelOf(link.to));
+      if(seen.has(label))return [];
+      seen.add(label);
+      const button=document.createElement('button');
+      button.type='button';button.textContent='Lift to '+label;
+      button.onclick=()=>{
+        stop();
+        try{
+          trip.ride(link,edit);marks();refresh();
+          message('Arrived · '+label+(edit?' · Both landings marked.':''));
+        }catch(error){message(error.message);}
+        focus();
+      };
+      return [button];
+    }));
+  }
   const state={get walking(){return !!trip;},get pose(){return trip.state.pose;}};
   const input=movement(by,state,{within:panel,refresh,pause:stop,reset});
   function stop(){
@@ -32,8 +57,9 @@ export function walker({by,edit,lens,draw,finish,failed}) {
     const p=state.pose;
     try{draw(p);}catch(error){close();failed(error.message);return;}
     by('direction').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(p.heading/45)%8]+' · '+Math.round(p.heading)%360+'°';
+    lifts();
     by('room-readout').textContent=`E ${p.east.toFixed(2)} · N ${p.north.toFixed(2)} · tilt ${Math.round(p.pitch)}°`+
-      (snapshot.plan.climbs?.length?' · floor +'+ground(snapshot.plan.climbs,p.east,p.north).toFixed(2)+' m':'');
+      (p.level?' · Floor '+levelLabel(p.level):snapshot.plan.climbs?.length?' · floor +'+ground(snapshot.plan.climbs,p.east,p.north).toFixed(2)+' m':'');
     tracker(snapshot.plan,snapshot.path,p,edit?trip.views:[]);
     if(move.active)refresh();
   }
@@ -58,10 +84,12 @@ export function walker({by,edit,lens,draw,finish,failed}) {
   function open(options) {
     const {plan,path,frame}=options;
     trip=onFoot(plan,path.images[frame]);
-    snapshot={plan,path,frame};
+    snapshot={plan,path,frame};connections=null;
+    ride.replaceChildren();ride.hidden=true;
     by('return').textContent='Back to frame '+frame;
     const count=plan.walls?.length??0;
-    const barrier=count?'Only the teal walls block movement.':'No walls drawn. You can pass through scenery.';
+    const barrier=(count?'Only the teal walls block movement.':'No walls drawn. You can pass through scenery.')+
+      (plan.stops.some(m=>m.level)?' Amber squares mark lifts. Approach to ride.':'');
     by('foot-note').textContent=(plan.climbs?.length?'Violet arrows point uphill.':`Level walk at ${state.pose.up.toFixed(2)} m.`)+
       ` ${barrier} Range ±500 m per axis.`;
     message(edit?'Start marked. Move to your next view.':'Explore freely. Edit a copy to mark new views.');
@@ -111,15 +139,19 @@ export function wallDrawing({by,place,redraw}) {
   const box=by('walls'),help=by('help'),normal=help.textContent;
   const east=by('wall-east'),north=by('wall-north');
   const message=text=>{by('wall-instruction').textContent=text;};
-  let anchor,lines;
+  let anchor,lines,m,other;
   function setAnchor(point) {
     anchor=point;
     by('wall-point').textContent=point?'Finish wall':'Start wall';
     by('wall-cancel').hidden=!point;
     message(point?'Start at '+point.east+' east, '+point.north+' north. Choose the other end.':'Choose the first end.');
   }
-  function reset(plan) {
-    lines=plan.walls??[];
+  function reset(plan,index) {
+    m=levelOf(plan.stops[index]);
+    lines=onLevel(plan.walls,m);
+    other=(plan.walls??[]).filter(line=>(line[4]??0)!==m);
+    by('wall-floor').hidden=!plan.stops.some(p=>p.level)&&!other.length;
+    by('wall-floor').textContent='Editing '+levelLabel(m)+' only · '+other.length+' walls on other floors.';
     setAnchor(null);
     by('wall-total').textContent=lines.length?'· '+lines.length:'';
     by('wall-pop').disabled=by('wall-clear').disabled=!lines.length;
@@ -134,15 +166,15 @@ export function wallDrawing({by,place,redraw}) {
     if(!anchor){setAnchor({east:x,north:y});redraw();return true;}
     try{
       const length=Math.hypot(x-anchor.east,y-anchor.north);
-      place([...lines,[anchor.east,anchor.north,x,y]]);
+      place([...other,...lines,[anchor.east,anchor.north,x,y,...(m?[m]:[])]]);
       message('Wall '+lines.length+' · '+length.toFixed(2)+' m. Choose another start or close this panel.');
     }catch(error){message(error.message);}
     return true;
   }
   by('wall-point').onclick=()=>point({east:east.valueAsNumber,north:north.valueAsNumber});
   by('wall-cancel').onclick=()=>{setAnchor(null);redraw();};
-  by('wall-pop').onclick=()=>place(lines.slice(0,-1));
-  by('wall-clear').onclick=()=>place([]);
+  by('wall-pop').onclick=()=>place([...other,...lines.slice(0,-1)]);
+  by('wall-clear').onclick=()=>place(other);
   box.ontoggle=()=>{
     if(box.open)by('climbs').open=false;
     if(!by('climbs').open)help.textContent=box.open?'Drawing player walls · tap two ends.':normal;

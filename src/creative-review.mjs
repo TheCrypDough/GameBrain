@@ -79,7 +79,10 @@ const types={
         `${report.visible} of ${report.count} splats in the picture set`,
         `${report.contacts} foot cues · peak speed ${report.peak.toFixed(2)} m/s`];
       const climbs=plan.climbs??[];
-      if(climbs.length||plan.walls?.length){
+      const levels=new Set(plan.stops.map(m=>m.level??0));
+      const lifts=plan.stops.filter((m,i)=>i&&(m.level??0)!==(plan.stops[i-1].level??0)).length;
+      if(lifts)assembly.push(levels.size+' floors · '+lifts+' lift rides · Check walls and view matching on each floor.');
+      if(lifts||climbs.length||plan.walls?.length){
         if(climbs.length){
           const sets=climbs.filter(c=>c.steps).length;
           assembly.push(sets+' stair flights · '+(climbs.length-sets)+' smooth slopes');
@@ -88,7 +91,7 @@ const types={
         if(plan.walls?.length)assembly.push(plan.walls.length+' player wall'+(plan.walls.length===1?'':'s')+' · '+
           (blocked?'first contact at frame '+blocked.frame:'no contact along this camera path'));
         return {title:'Splat camera',version,assembly,
-          question:`A private camera pass with a handoff to play.\n${assembly.join('\n')}\nBlender Camera and Shots Specialist, pick a frame to step in. Controls Designer, explain how to check direction on touch and keyboard. Gameplay Designer, ${climbs.length?'check both directions on the climb and one landing or edge for a sudden change in height.':'propose a route through a doorway and one way to test getting stuck.'} Playability Specialist, compare watching the approach and skipping straight to control. You have timing and counts only. Suggest checks the creator can run. Leave the cut unchanged.`,
+          question:`A private camera pass with a handoff to play.\n${assembly.join('\n')}\nBlender Camera and Shots Specialist, pick a frame to step in. Controls Designer, explain how to check direction on touch and keyboard. Gameplay Designer, ${lifts?'check the departure and arrival separately. Try matching the view from the wrong floor.':climbs.length?'check both directions on the climb and one landing or edge for a sudden change in height.':'propose a route through a doorway and one way to test getting stuck.'} Playability Specialist, compare watching the approach and skipping straight to control. You have timing and counts only. Suggest checks the creator can run. Leave the cut unchanged.`,
           crew:['blender-camera-and-shots-specialist','controls-designer','gameplay-designer','playability-specialist'],
           link:'/splats/'+id,reopen:'Open camera review',
           disclosure:'The draft includes timing, speed, counts and the first contact frame if present. The scan, coordinates, walls, dimensions, names and notes stay private.'};

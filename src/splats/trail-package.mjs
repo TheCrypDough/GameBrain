@@ -8,7 +8,7 @@ import {aligned} from './align.mjs';
 import {lighting} from './radiance.mjs';
 import {course} from './trail.mjs';
 
-const modules=['trail-player','trail','foot','plan','grade','align','map','renderer'].map(name=>'splats/'+name+'.mjs')
+const modules=['trail-player','trail','foot','plan','grade','storeys','align','map','renderer'].map(name=>'splats/'+name+'.mjs')
   .concat('portable-data.mjs','scout/plan.mjs','rooms/navigation.mjs','rooms/geometry.mjs','rooms/visit-input.mjs');
 const hash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 const cleanCode=code=>code.replace(/\r\n?/gu,'\n');

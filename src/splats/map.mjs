@@ -1,4 +1,26 @@
 import {profile,ground} from './grade.mjs';
+import {landings,levelLabel,levelOf,onLevel} from './storeys.mjs';
+
+function levelPath(ctx,project,plan,path,m,anchor){
+  let begin=true;
+  ctx.beginPath();ctx.lineWidth=5;ctx.strokeStyle='#ffd18a';
+  for(const p of path.images){
+    if(p.riding||m!==levelOf(p)){begin=true;continue;}
+    if(begin)ctx.moveTo(...project(p));else ctx.lineTo(...project(p));
+    begin=false;
+  }
+  ctx.stroke();
+  if(!m)slopes(ctx,project,plan.climbs);
+  segments(ctx,project,onLevel(plan.walls,m),anchor);
+  for(const {a,b} of landings(plan.stops)){
+    if(m!==levelOf(a)&&m!==levelOf(b))continue;
+    const [x,y]=project(m===levelOf(a)?a:b);
+    ctx.fillStyle='#ffc673';ctx.fillRect(x-27,y-27,54,54);
+    ctx.fillStyle='#392920';ctx.fillRect(x-21,y-21,42,42);
+    ctx.fillStyle='#ffdc96';ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText((m===levelOf(a)?levelOf(b):levelOf(a))>m?'↑':'↓',x,y);
+  }
+}
 
 function slopes(ctx,project,climbs=[]){
   if(!climbs.length)return;
@@ -49,7 +71,8 @@ export function compass(canvas) {
   const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas,s=w/14;
   const original=canvas.getAttribute('aria-label');
   return function show(plan,path,p,views) {
-    if(plan.climbs?.length)canvas.setAttribute('aria-label','North up. Ground +'+ground(plan.climbs,p.east,p.north).toFixed(2)+' m. Violet arrows point uphill.');
+    if(p.level)canvas.setAttribute('aria-label','North up. Floor '+levelLabel(p.level)+'. Amber squares mark lifts.');
+    else if(plan.climbs?.length)canvas.setAttribute('aria-label','North up. Ground +'+ground(plan.climbs,p.east,p.north).toFixed(2)+' m. Violet arrows point uphill.');
     else if(original)canvas.setAttribute('aria-label',original);
     const xy=pt=>[w/2+(pt.east-p.east)*s,h/2-(pt.north-p.north)*s];
     ctx.fillStyle='#0b1221';ctx.fillRect(0,0,w,h);
@@ -59,13 +82,9 @@ export function compass(canvas) {
       ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.moveTo(0,y);ctx.lineTo(w,y);
     }
     ctx.stroke();
-    ctx.beginPath();ctx.lineWidth=5;ctx.strokeStyle='#ffd18a';
-    for(const image of path.images)ctx.lineTo(...xy(image));
-    ctx.stroke();
-    slopes(ctx,xy,plan.climbs);
-    segments(ctx,xy,plan.walls);
+    levelPath(ctx,xy,plan,path,levelOf(p));
     ctx.fillStyle='#fff2cf';ctx.textAlign='center';ctx.font='bold 39px sans-serif';
-    for(const v of views){ctx.beginPath();ctx.arc(...xy(v),10,0,Math.PI*2);ctx.fill();}
+    for(const v of views){if(levelOf(v)!==levelOf(p))continue;ctx.beginPath();ctx.arc(...xy(v),10,0,Math.PI*2);ctx.fill();}
     ctx.save();ctx.translate(w/2,h/2);ctx.rotate(p.heading*Math.PI/180);
     ctx.fillStyle='#87fbef';ctx.lineWidth=6;ctx.strokeStyle='#001c21';
     ctx.beginPath();ctx.moveTo(0,-37);ctx.lineTo(25,23);ctx.lineTo(0,13);ctx.lineTo(-25,23);
@@ -113,15 +132,13 @@ export function mapView(canvas) {
     const fov=pose.fov*Math.PI/360;
     ctx.beginPath();ctx.moveTo(u,v);ctx.arc(u,v,135,r-fov,r+fov);ctx.closePath();
     ctx.fillStyle='#ffd98538';ctx.fill();
-    ctx.lineWidth=5;ctx.lineCap='round';ctx.strokeStyle='#ffd18a';
-    ctx.beginPath();
-    for(const p of path.images)ctx.lineTo(...project(p));
-    ctx.stroke();
-    slopes(ctx,project,plan.climbs);
-    segments(ctx,project,plan.walls,anchor);
+    ctx.lineCap='round';
+    const level=levelOf(plan.stops[index]);
+    levelPath(ctx,project,plan,path,level,anchor);
     ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     for(let j=1;j<=plan.stops.length;j++){
       const i=(j+index)%plan.stops.length;
+      if(levelOf(plan.stops[i])!==level)continue;
       const [x,y]=project(plan.stops[i]);
       ctx.beginPath();ctx.arc(x,y,22,0,2*Math.PI);
       ctx.fillStyle=i===index?'#ffcf81':'#f3f2ea';ctx.fill();
@@ -132,11 +149,12 @@ export function mapView(canvas) {
       ctx.beginPath();ctx.arc(u,v,8,0,2*Math.PI);ctx.fillStyle='#04ffe2';ctx.fill();ctx.stroke();
     }
   }
-  function point(event,marks){
+  function point(event,marks,index){
     const b=canvas.getBoundingClientRect();
     const x=(event.clientX-b.left)*w/b.width,y=(event.clientY-b.top)*h/b.height;
     let near=-1,distance=26;
     marks.forEach((p,i)=>{
+      if(levelOf(p)!==levelOf(marks[index]))return;
       const [a,b]=project(p),d=Math.hypot(x-a,y-b);
       if(d<distance){near=i;distance=d;}
     });

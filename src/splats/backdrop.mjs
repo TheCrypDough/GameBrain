@@ -31,7 +31,7 @@ export function startingView(pose,projection,climbs){
   const lens=Math.max(14,Math.min(200,Math.round(18/Math.tan(pose.fov*Math.PI/360))));
   const sphere=projection==='sphere';
   const tilt=sphere?Math.min(45,Math.max(-45,Math.round(-pose.pitch))):0;
-  const eye=pose.up-ground(climbs,pose.east,pose.north);
+  const eye=pose.up-(pose.level??ground(climbs,pose.east,pose.north));
   const distance=1.7*1.45*lens/20.25;
   const target=sphere?Math.asin(Math.max(-1,Math.min(1,(eye-1.7*.59)/distance))):-pose.pitch*Math.PI/180;
   const height=target>.123?'high':target<-.0395?'low':'eye';
