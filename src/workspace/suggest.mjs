@@ -1,3 +1,4 @@
+import {technologyWords} from './technical-crews.mjs';
 import {styleTeams,styleRoles} from './style-teams.mjs';
 import {genreTeams,genreRoles} from './genre-teams.mjs';
 import {shotIntent,formatHints,positivePitch} from './screen.mjs';
@@ -109,7 +110,10 @@ export function pitchSuggestion(value,media,key){
   if(key!==null&&!workflows.has(key))throw new StudioError('Choose a production workflow.');
   const text=value.trim();
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
-  const requested=[...namedLeads,...matches];
+  const products=technologyWords(text);
+  const explicit=products===text?matches:matchBrief(products).matches;
+  const requested=[...namedLeads,...matches.filter(id=>!groupIds.has(workflows.get(id)?.group)||explicit.includes(id))];
+  const hardware=tokens(products);
   const input=tokens(text),positive=tokens(formatHints(positivePitch(text)));
   const shot=shotIntent(positivePitch(text));
   const ranked=index.map(row=>{
@@ -118,7 +122,7 @@ export function pitchSuggestion(value,media,key){
     // Several matching menu items are a stronger clue than a single
     // generic term such as "gameplay" in a request about cloth movement.
     const matched=row.options.length&&!key?menuHints(text,row.options).length:0;
-    return {key:row.w.key,points:score(row,genreRoles.has(row.w.key)||styleRoles.has(row.w.key)||['cel','sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
+    return {key:row.w.key,points:score(row,groupIds.has(row.w.group)?hardware:genreRoles.has(row.w.key)||styleRoles.has(row.w.key)||['cel','sprites','duet'].includes(row.w.key)?positive:input,requested,split,media)+(matched>1?Math.min(matched,4)*7:0)};
   })
     .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
   const primary=key??ranked[0]?.key??'spark';

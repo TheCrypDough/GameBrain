@@ -7,6 +7,7 @@ import {briefLimit,pitchSuggestion} from './suggest.mjs';
 import {pictureKinds,separatePieces,suggestOutputs} from '../production/plan.mjs';
 import {startingFormat} from './paths.mjs';
 import {destinations} from './directory.mjs';
+import {technicalStarts} from './technical-crews.mjs';
 
 const projectTypes={mmo:'online',ar:'spatial',vr:'spatial',interactive:'play',ad:'campaign',
   trailer:'campaign',book:'fiction',animation:'cel',feature:'staging',stopmotion:'miniature',adaptation:'adaptation'};
@@ -129,12 +130,14 @@ export function openingStarts(brief,media){
   }
 }
 
-export function crewPreview(brief,media,base,e){
+export function crewPreview(brief,media,base,e,draftId){
   const crews=openingStarts(brief,media);
   if(!crews.length)return '';
-  if(crews.length===1)return suggestion(crews[0],base,e);
+  const checks=draftId?technicalStarts(brief,media,crews):[];
+  const options={draftId,checks};
+  if(crews.length===1)return suggestion(crews[0],base,e,options);
   const [current,...more]=crews;
-  const show=crew=>suggestion({...crew,compare:true,extras:crew.extras.filter(key=>!crews.some(c=>c.key===key))},base,e);
+  const show=crew=>suggestion({...crew,compare:true,extras:crew.extras.filter(key=>!crews.some(c=>c.key===key))},base,e,options);
   return `<div class="idea-choices" data-idea-choices>
     <div role="group" aria-label="Where to start" hidden><span>Start with</span>
       ${crews.map(c=>`<button type="button" aria-pressed="${c===current}" data-idea-start="${e(c.key)}">${e(c.label)}</button>`).join('')}
@@ -144,7 +147,8 @@ export function crewPreview(brief,media,base,e){
   </div>`;
 }
 
-function suggestion(crew,base,e){
+function suggestion(crew,base,e,{draftId,checks}){
+  const draft=key=>base+'/canvas#draft/'+draftId+'/'+encodeURIComponent(key);
   const link=key=>base+'/workspace?idea=1'+(crew.excerpt||crew.keepTeam&&key===crew.key?'':'&amp;job='+encodeURIComponent(key));
   return `<section class="idea-starting" data-idea-team aria-label="Local crew suggestion">
     <div>
@@ -159,12 +163,14 @@ function suggestion(crew,base,e){
     </div>
     <div class="idea-first-actions">
       <a class="action" data-idea-crew href="${link(crew.key)}">${crew.excerpt?'Choose a pitch excerpt':'Review this crew'} →</a>
+      ${draftId&&!crew.excerpt?`<a data-idea-chat href="${e(draft(crew.key))}">Draft on Canvas</a>`:''}
       <a data-idea-editor href="${base}/${e(crew.path)}">${e(crew.open)}</a>
       ${crew.stage&&crew.path!==crew.stagePath?`<a data-idea-stage href="${base}/${e(crew.stagePath)}">Block a scene in 3D</a>`:''}
       <a data-idea-lineup href="${base}/workspace/lineups?idea=1">Plan the full team</a>
       <small>${crew.excerpt?'Select what to share first.':'Nothing has been sent.'}</small>
     </div>
-    ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Related crews</span>
+    ${(crew.extras.length||checks.length)&&!crew.excerpt?`<nav aria-label="Other crews"><span>Related crews</span>
+      ${checks.map(c=>`<a data-idea-targets href="${e(draft(c.key))}">Check ${e(c.title)}</a>`).join('')}
       ${crew.extras.map(key=>`<a href="${link(key)}">${e(workflows.get(key).title)}</a>`).join('')}</nav>`:''}
   </section>`;
 }

@@ -9,6 +9,50 @@ import {stageStart} from '../src/figure/pitch.mjs';
 import {openingCrew,openingStarts} from '../src/workspace/opening-crew.mjs';
 import {levelStart} from '../src/levels/pitch.mjs';
 import {suggest} from '../src/workspace/suggest.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {findSpecialist} from '../src/specialist-roster.mjs';
+import {technicalStarts} from '../src/workspace/technical-crews.mjs';
+
+test('technical checks use the requested engines and devices without replacing genre seats',()=>{
+  const technical=brief=>technicalStarts(brief,'content',openingStarts(brief,'content'));
+  const ids=brief=>technical(brief).flatMap(row=>row.members.map(m=>m.id));
+  const online='Build an MMORPG in Unreal 5.9 for Steam, PC and Android';
+  const [crew]=technical(online);
+  assert.equal(crew.leadId,'engineering-lead');
+  assert.equal(openingCrew(online,'content').members[0].id,'mmorpg-specialist');
+  assert.deepEqual(ids(online),['unreal-specialist','steam-release-specialist','android-release-specialist',
+    'desktop-release-specialist','documentation-researcher','test-engineer']);
+  assert.deepEqual(ids('Make a side-scroller in Godot 4.8 for mobile Android and iOS').slice(0,3),
+    ['godot-specialist','android-release-specialist','ios-release-specialist']);
+  assert.deepEqual(ids('An RPG in our private engine for Omarchy').slice(0,2),
+    ['custom-engine-specialist','linux-release-specialist']);
+  assert.deepEqual(ids('Make an AR experience in Three.js for iOS').slice(0,2),['three-js-specialist','ios-release-specialist']);
+  const many=technical('A platformer in Unity for iOS Android Steam Windows Linux macOS PlayStation 5 Xbox Switch 2 and web.');
+  assert.equal(many.length,2);
+  assert.ok(many.every(team=>team.members.length<=6&&team.members.length>=2&&team.members.every(m=>m.job&&m.name)));
+  assert.equal(many.flatMap(c=>c.members).filter(m=>m.id.endsWith('-release-specialist')).length,10);
+  assert.equal(many[1].leadId,'release-distribution-lead');
+  for(const body of ['A game about an android using a steam engine.','A game about two sisters fighting for unity.',
+    'A game where you switch weapons and open the windows.','A cartoon film about a platformer on Android.']){
+    assert.equal(technical(body).length,0,body);
+    assert.ok(openingCrew(body,'content').members.every(m=>!/^(android|steam|unity|nintendo-switch|windows)-/u.test(m.id)),body);
+  }
+  assert.ok(!ids('An RPG made in Godot for Linux. No Android.').includes('android-release-specialist'));
+  const except='Make an RPG in Godot for Linux. Do not involve the Engineering Lead or Project Lead';
+  assert.equal(technical(except+'.')[0].leadId,'producer-coordinator');
+  assert.equal(technical(except+' or Producer.').length,0);
+});
+
+test('each engine and platform named alongside a genre has a specialist in reach',()=>{
+  for(const [id,job] of workflows){
+    if(!['Engines','Platforms'].includes(job.group))continue;
+    const product=findSpecialist(id).name.replace(/(?: Release)? Specialist$/u,'');
+    const brief='A side-scroller '+(job.group==='Engines'?'using ':'for ')+product+'.';
+    const starts=openingStarts(brief,'content');
+    const all=[...starts,...technicalStarts(brief,'content',starts)];
+    assert.ok(all.some(team=>team.members.some(person=>person.id===id)),brief);
+  }
+});
 
 test('a creative starting point keeps technical and release crews in reach',()=>{
   for(const [brief,key,extra] of [

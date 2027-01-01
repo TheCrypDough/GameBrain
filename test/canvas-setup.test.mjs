@@ -134,6 +134,39 @@ for(const mode of ['mission','yolo'])test('keep an unsent Canvas draft through '
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
+test('from the pitch review the actual engine and target crew without altering the project', {skip:!chrome},async t=>{
+  const host=await setup(t),{s,cookie}=host;
+  const brief='Build an MMORPG in Unreal 5.9 for Steam, PC and Android';
+  const p=s.exploreIdea({requestId:randomUUID(),brief});
+  const base=new URL(host.base).origin+'/studio/projects/'+p;
+  const page=await (await host.launch()).newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(4400);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url());});
+  await page.goto(base+'/idea');
+  await page.locator('[data-idea-targets]').tap();
+  const dialog=page.getByRole('dialog',{name:'Draft for a crew'});
+  await dialog.waitFor();
+  assert.equal(page.url(),base+'/canvas');
+  assert.match(await dialog.locator('h3').textContent(),/Unreal · Steam · Android · Desktop/);
+  assert.ok((await dialog.locator('textarea').inputValue()).startsWith(brief));
+  assert.equal(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+  await dialog.locator('[data-key=online]').tap();
+  assert.equal(await dialog.locator('li strong').first().textContent(),'MMORPG Specialist');
+  await dialog.getByText('Cancel',{exact:true}).tap();
+  assert.equal(s.missions.scope(p),undefined);
+  await page.goBack();
+  await page.locator('[data-idea-chat]').tap();
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('[data-key=online]').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(writes,[]);
+  assert.equal(s.missions.list(p).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 const idea='A book, an animated film and a playable game set in a mountain town that floods every night.';
 test('draft from one pitch, change the crew and review the actual ordered mission on a phone',
   {skip:!chrome,timeout:30000},async t=>{
