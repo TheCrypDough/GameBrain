@@ -1319,6 +1319,10 @@
     ['Try both openings', 'Read the line. Skip the film. Can you tell what the choice costs before you reveal the words from your pitch? Try the other opening and see which clue helps.', '[data-openings]:not([hidden])'],
     ['Test one moment', 'Try the same moment on the page, on camera and under player control. Pick one detail the audience should understand in every version.', '.idea-demo a, [data-shared-plan] .action'],
     ['Bring in the leads', 'You can add one specialist before the first discussion. Check the team and models. A shared rule stays private unless you put it in your team note.', '#idea-discussion'], scope]);
+  else if (find('[data-idea-choices]')) add('Choose where to start', [
+    ['Compare crews', 'Switch between the pieces of your pitch. Open a lead’s name to see who would take each job and how to tell if the first change worked.', '[data-idea-choices] [role=group]'],
+    ['Try it by hand', 'Open the suggested editor to try the idea yourself, or Review this crew to edit the assignments. Neither action runs the team.', '[data-idea-current] .idea-first-actions'],
+    ['Keep the bigger plan', 'The first task is just a starting point. Use Production plan to keep the other pieces and give each a test.', '.idea-room a[href$="/production"]']]);
   else if (find('#idea-direction')) add('Choose a format', [
     ['Who controls the moment?', 'Imagine the same turning point twice. In the film you choose when to reveal the secret. In the game the player chooses whether to open the letter. Which version gives the feeling you want?', '#idea-direction'],
     scope, team]);

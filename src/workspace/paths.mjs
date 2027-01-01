@@ -1,7 +1,7 @@
 import {styleCues} from './style-teams.mjs';
 import {genres} from './genre-teams.mjs';
 import {shotIntent,formatHints,positivePitch} from './screen.mjs';
-import {formats,pictureKinds,suggestOutputs} from '../production/plan.mjs';
+import {formats,pictureKinds,separatePieces,suggestOutputs} from '../production/plan.mjs';
 
 // These are editable work orders. The selected format never changes the
 // project, chooses a provider or authorizes publication.
@@ -36,7 +36,7 @@ export const stepLimit=32;
 export function startingFormat(brief,fallback){
   const words=formatHints(positivePitch(brief));
   const kinds=suggestOutputs(words,'content').map(row=>row.kind);
-  if(kinds.some(k=>pictureKinds.includes(k))&&kinds.some(k=>['game','mmo','ar','vr'].includes(k))){
+  if(!separatePieces(brief)&&kinds.some(k=>pictureKinds.includes(k))&&kinds.some(k=>['game','mmo','ar','vr'].includes(k))){
     return kinds.includes('book')?'adaptation':'filmgame';
   }
   const first=kinds[0];

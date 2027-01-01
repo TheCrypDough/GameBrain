@@ -57,6 +57,15 @@ const unique=list=>[...new Set(list.filter(Boolean))];
 
 // Specify a medium only for a requested picture. A cartoon platformer
 // is a game. A platformer plus a cartoon short calls for two crews.
+// A creator can group unrelated work without adapting one story into
+// another. Do not infer that from a story about a separated character or
+// from the phrases “independent film” and “standalone version” alone.
+export function separatePieces(brief){
+  const words=positivePitch(brief);
+  return /\b(?:unrelated|separate) (?:[\w-]+ ){0,2}(?:books?|novels?|films?|movies?|shorts?|games?|platformers?|RPGs?|series|pieces?|projects?|productions?|stories|works?|versions?|adventures?)\b/iu.test(words)||
+    /\bindependent (?:projects|stories|productions|pieces|works)\b|\b(?:keep|make) (?:these|them|the stories|the projects) (?:completely )?(?:separate|independent)\b|\b(?:are|remain|stay) unrelated\b/iu.test(words);
+}
+
 export const pictureKinds=['film','animation','feature','stopmotion'];
 const animationTypes=[
   ['stopmotion',/\b(?:stop[- ]?motion|claymation|puppet animation)\b/iu],
@@ -82,7 +91,7 @@ function picture(text){
 function startsPiece(tail){
   const title=tail.replace(/^\s*(?:(?:and|plus|then)\s+){0,2}(?:(?:make|create|cut|produce|build|animate|plan|include|add)\s+)?/iu,'')
     .replace(/^(?:(?:an?|the|my|our|its|their|that|this)\s+)?/iu,'')
-    .replace(/^(?:(?:\d+[- ]second|interactive|feature|standalone|playable|vertical|short|social|TV|stylized|futuristic|photorealistic|realistic|companion|launch|promo|official|theatrical)\s+){1,3}/iu,'');
+    .replace(/^(?:(?:\d+[- ]second|interactive|feature|standalone|separate|independent|playable|vertical|short|social|TV|stylized|futuristic|photorealistic|realistic|companion|launch|promo|official|theatrical)\s+){1,3}/iu,'');
   if(/^(?:(?:3[ -]?d|2[ -]?d|anime|cartoon|stop[- ]?motion) )?(?:animated |cartoon |anime )?(?:characters?|sprites?|icons?|assets?|textures?|avatars?|heroes?|costumes?|objects?|backgrounds?|cutscenes?)\b/iu.test(title))return false;
   if(/^(?:books?|novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|virtual reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?|video games?|animation|music video)\b/iu.test(title))return true;
   if(/^(?:iOS|Android|PC|desktop|mobile|browser|console|web)\s+(?:game|platformer|RPG|shooter)\b/iu.test(title))return true;
@@ -102,7 +111,21 @@ function portions(vision){
     }
     parts.push(phrase.slice(from));
   }
-  return parts;
+  // “An animated film. Make it anime.” refines the film already in
+  // the pitch. Keep an independently requested short or series separate.
+  const grouped=[];
+  let film=-1;
+  for(const part of parts){
+    if(film>=0&&/^\s*(?:make|draw|animate|render) (?:it|the film|the movie) (?:in |as )?(?:an? )?(?:anime|cartoon|hand[- ]drawn|3d animat\w*|stop[- ]?motion)\b/iu.test(part)&&
+      !commercial.test(part)&&!gameWords.test(part)&&!/\b(?:short|another|separate)\b/iu.test(part)){
+      grouped[film]+='. '+part.trim();
+      continue;
+    }
+    if(/\b(?:animated (?:film|movie)|film|movie)\b/iu.test(part)&&!commercial.test(part)&&!gameWords.test(part))film=grouped.length;
+    else if(gameWords.test(part)||commercial.test(part))film=-1;
+    grouped.push(part);
+  }
+  return grouped;
 }
 function kinds(text){
   text=formatHints(text);

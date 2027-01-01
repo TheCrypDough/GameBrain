@@ -32,7 +32,7 @@ test('a first scene receives only stage controls, including pose timing independ
     assert.ok(crew.stage);
     assert.ok(!crew.extras.includes('shooter'));
   }
-  assert.equal(openingCrew('A film about lights and a game about shadows.','content').key,'adaptation');
+  assert.equal(openingCrew('A film about lights and a game about shadows.','content').key,'board');
   assert.equal(stageStart({body:'A 3D animated short at eight poses per second.'},'content').plan.style.step,3);
   const {plan}=stageStart({body:brief},'content');
   assert.equal(plan.style.step,3);
@@ -41,7 +41,7 @@ test('a first scene receives only stage controls, including pose timing independ
   assert.deepEqual(plan.shots.map(s=>s.frames),[48,48,48]);
   assert.equal(plan.shots.at(-1).size,'close');
   assert.equal(plan.shots.at(-1).view,'b');
-  assert.equal(openingCrew('A game and a film in one world.','content').key,'adaptation');
+  assert.equal(openingCrew('A game and a film in one world.','content').key,'lore');
   assert.throws(()=>stageStart({body:'Build a platformer in Unreal.'},'content'),/Choose a film/);
 });
 

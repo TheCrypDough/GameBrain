@@ -124,6 +124,9 @@ test('drawn, 3D and miniature films keep their own crews across game and marketi
   assert.deepEqual(kinds('Make a cartoon film then cut its official trailer.'),['animation','trailer']);
   assert.deepEqual(kinds('A 3D animated feature and its companion game.'),['feature','game']);
   assert.deepEqual(kinds('A book about an anime artist.'),['book']);
+  assert.deepEqual(kinds('A game and an animated film about a city. Make it an anime adventure. Launch a teaser.'),['game','animation','trailer']);
+  assert.deepEqual(kinds('A film and a separate anime short.'),['film','animation']);
+  assert.deepEqual(kinds('A film. Make it a cartoon game.'),['film','game']);
   assert.deepEqual(kinds('A claymation short and a TV ad.'),['stopmotion','ad']);
   assert.deepEqual(kinds('A game with a 3D animated character.'),['game']);
   assert.deepEqual(kinds('A stop motion scene about a game.'),['stopmotion']);

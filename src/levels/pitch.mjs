@@ -1,4 +1,4 @@
-import {openingCrew,positivePitch} from '../workspace/opening-crew.mjs';
+import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
 import {levelKind} from './kinds.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
@@ -62,8 +62,8 @@ const hints={
   ]
 };
 export function levelStart(idea,media){
-  const crew=openingCrew(idea?.body,media);
-  if(!crew?.level)throw new StudioError('Choose a level from this project’s idea.');
+  const crew=openingStarts(idea?.body,media).find(c=>c.level);
+  if(!crew)throw new StudioError('Choose a level from this project’s idea.');
   return levelSetup(crew.key,idea.body);
 }
 export function levelSetup(genre,brief){

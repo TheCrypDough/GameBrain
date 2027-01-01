@@ -4,7 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
-import {openingCrew} from '../src/workspace/opening-crew.mjs';
+import {drawnStart} from '../src/cels/pitch.mjs';
+import {stageStart} from '../src/figure/pitch.mjs';
+import {openingCrew,openingStarts} from '../src/workspace/opening-crew.mjs';
 import {levelStart} from '../src/levels/pitch.mjs';
 import {suggest} from '../src/workspace/suggest.mjs';
 
@@ -13,7 +15,7 @@ test('a creative starting point keeps technical and release crews in reach',()=>
     ['A cartoon platformer in Godot for Steam.','scroll','godot-specialist'],
     ['Make a fantasy MMORPG. Release on Android.','online','android-release-specialist'],
     ['A playable film in Unreal where the player can skip ahead.','play','unreal-specialist'],
-    ['A film and a game in a shared world.','adaptation'],
+    ['A film and a game in a shared world.','lore'],
     ['Not a platformer. Make a stealth game in Godot.','stealth','godot-specialist'],
     ['An anime about a shy gull.','cel'],
     ['A 3D animated short with a chase.','staging'],
@@ -38,6 +40,30 @@ test('a creative starting point keeps technical and release crews in reach',()=>
   const long='Make a platformer about a sunken town. '+'Old buildings. '.repeat(45);
   assert.equal(openingCrew(long,'content').excerpt,true);
   assert.throws(()=>suggest(long,'content',null),/420/);
+});
+
+test('the first choice matches the medium and keeps a private start for the other pieces',()=>{
+  const options=body=>openingStarts(body,'content').map(o=>o.key);
+  const body='A game and an animated film about a city. Make it an anime adventure with a playable opening. Launch a teaser.';
+  assert.deepEqual(options(body),['takeover','design','cel','trailer']);
+  assert.deepEqual(options('A standalone film and a separate platformer.'),['board','scroll']);
+  assert.deepEqual(options('A documentary about a platformer.'),['board']);
+  assert.deepEqual(options('A film about an RPG.'),['board']);
+  assert.deepEqual(options('An ad for a stealth game.'),['campaign']);
+  assert.deepEqual(options('A movie and a game in one world.'),['lore','board','design','takeover']);
+  assert.deepEqual(options('A book. A separate film. A separate game.'),['fiction','board','design']);
+  assert.deepEqual(options('A game, a book and a film. Keep the projects separate.'),['design','fiction','board']);
+  assert.deepEqual(options('A book, an anime film and a game.'),['adaptation','fiction','cel','design','takeover']);
+  assert.equal(options('A film and a game. '+'A new location. '.repeat(30)).length,1);
+  assert.equal(levelStart({body:'A 3D animated short and a stealth game in a museum.'},'content').genre,'stealth');
+  assert.match(drawnStart({body},'content').review,/job=cel/);
+  const duet=drawnStart({body:'A short animated scene with two cartoon characters. A Godot platformer on Android.'},'content');
+  assert.equal(duet.review,'workspace?idea=1');
+  assert.equal(suggest('A short animated scene with two cartoon characters. A Godot platformer on Android.','content',null).key,'duet');
+  const idea={body:'A book, an anime film and a game.'};
+  assert.throws(()=>stageStart(idea,'content','1'),/Choose a film/);
+  assert.throws(()=>stageStart(idea,'content','unlisted'),/Choose a film/);
+  assert.match(stageStart(idea,'content','takeover').review,/job=takeover/);
 });
 
 test('named controls can start levels without releasing any words from the original pitch',()=>{
@@ -108,5 +134,42 @@ test('start a suggested crew, review a different one and open a level with the i
   for(const path of ['/levels?idea=0','/levels?idea=1&genre=life','/workspace?idea=1&job=unknown','/workspace?idea=1&person=animator']){
     assert.equal((await fetch(base+path,{headers})).status,400,path);
   }
+  const pitch='A game and an animated film about a mountain city. Make it an anime adventure with a playable opening. Launch a short teaser.';
+  const city=s.exploreIdea({requestId:randomUUID(),brief:pitch});
+  const idea=origin+'/studio/projects/'+city+'/idea';
+  await page.setViewportSize({width:320,height:780});
+  await page.goto(idea);
+  const writes=[];
+  page.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==origin)writes.push(r);});
+  const buttons=page.getByRole('group',{name:'Where to start'});
+  assert.equal(await buttons.locator('button').count(),4);
+  const rule=page.locator('[name=rule]');
+  await rule.fill('Unsaved secret warning.');
+  await start.locator('summary').tap();
+  for(const [job,target] of [['design','story-lab/moment#opening'],['cel','cels?idea=1'],['trailer','marketing'],['takeover','film-stage?idea=1']]){
+    const button=buttons.locator('[data-idea-start="'+job+'"]');
+    await button.tap();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    assert.equal(await buttons.locator('[aria-pressed=true]').count(),1);
+    const to=await start.locator('[data-idea-editor]').getAttribute('href');
+    const crew=await start.locator('[data-idea-crew]').getAttribute('href');
+    assert.equal(to,'/studio/projects/'+city+'/'+target);
+    assert.equal((await page.request.get(origin+to)).status(),200,job);
+    const draft=await (await page.request.get(origin+crew)).text();
+    assert.ok(draft.includes('data-ws-job="'+job+'"'),job);
+    assert.ok(!draft.includes('Unsaved secret warning.'));
+    assert.equal(await rule.inputValue(),'Unsaved secret warning.');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  }
+  assert.ok(await start.locator('details').evaluate(d=>d.open));
+  assert.deepEqual(writes,[]);
+  assert.equal(s.missions.list(city,5).length,0);
+  assert.equal(s.studioIdea(city).body,pitch);
+  const duo=s.exploreIdea({requestId:randomUUID(),brief:'A short animated scene with two cartoon characters. A Godot platformer on Android.'});
+  const combo='/studio/projects/'+duo+'/';
+  for(const dest of ['levels?idea=1','cels?idea=1','film-stage?idea=takeover']){
+    assert.equal((await page.request.get(origin+combo+dest)).status(),200,dest);
+  }
+  assert.equal((await page.request.get(origin+combo+'film-stage?idea=unknown')).status(),400);
   assert.deepEqual(errors,[]);
 });
