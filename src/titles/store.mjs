@@ -99,7 +99,16 @@ export function openingTitles(db,write,project,library,levels,art){
         return item?[{role,...item}]:[];
       });
   }
-  return {open,validate,keep,missing,choices(p){
+  // Only the Studio build record links the playable bytes to the source.
+  function games(p,id,label=null){
+    return db.prepare(`SELECT r.id,r.label,b.build ->> '$.files[0].sha256' AS sha256
+      FROM revision r JOIN revision_web_build b ON b.revision_id=r.id
+      JOIN opening_title t ON t.id=b.build->>'$.openingGame.id' AND t.proof=b.build->>'$.openingGame.proof'
+      WHERE r.project_id=? AND t.project_id=r.project_id AND t.id=?
+        AND b.build->>'$.provenance.source'='title-game' AND (? IS NULL OR r.label=?)
+      ORDER BY r.rowid DESC LIMIT 8`).all(p,id,label,label);
+  }
+  return {open,validate,keep,missing,games,choices(p){
     project(p);
     const movies=db.prepare('SELECT v.id,v.label,a.title '+movieChoice+' ORDER BY p.rowid DESC').all(p);
     const games=db.prepare(`SELECT id,genre,version,settings->>'$.title' AS title FROM level_take

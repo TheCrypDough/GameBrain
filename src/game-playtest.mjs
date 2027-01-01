@@ -95,12 +95,73 @@ const cut = exercise('Play through the cut', ['editor', 'playable-film-assembly-
 
 // This help also travels to every recipient, including the final planner.
 // Use known Studio controls even when a later handoff contains bad advice.
+export const openingControls = 'Play starts the level. Menu appears above the level. End run and return to title restarts the file and discards the run. No menu action changes settings.';
+const firstInput={
+  scroll:'Press Jump and watch for takeoff.',
+  stealth:'Press Decoy and watch for a reaction.',
+  shooter:'Press Pulse and check where it lands.',
+  quest:'Choose Explore in 3D and see how your view changes.',
+  voxel:'Use Rotate view right and watch the island turn.',
+  life:'Select Next hour and check the Daybook.'
+};
+// Let the lead decide which observation would answer the creator's
+// question, without inventing a different goal or game system.
+const openingRoles=['menu-and-hud-specialist','onboarding-designer','playability-specialist'];
+export function openingLead(work){
+  const review=work?.canvasSource?.revisionReview;
+  const crew=work?.crew;
+  const genre=review?.openingGenre;
+  if(review?.playtest!=='opening'||!Object.hasOwn(firstInput,genre)||!Array.isArray(crew)||
+    crew.length!==openingRoles.length||!crew.every((role,i)=>role===openingRoles[i]))return;
+  const action=firstInput[genre].replace(/\.$/u,'');
+  const options=[
+    ['Find out whether a new player can choose Play without prompting.',
+      'Ask what the player expects to happen when they choose Play.'],
+    ['Check what the player predicts before this move — '+action+'.',
+      'Observe the first sign that this action worked — '+action+'.'],
+    ['Compare hesitation before the first move on each run.',
+      'Watch whether a player can repeat the first move after returning to the title.']
+  ];
+  const directions=Object.fromEntries(crew.map((name,i)=>[name,options[i]]));
+  return {directions,format:{type:'object',additionalProperties:false,required:crew,properties:
+    Object.fromEntries(crew.map(id=>[id,{type:'string',enum:directions[id]}]))},
+    validate(items){
+      if(items.length!==crew.length||items.some(({id,assignment},i)=>id!==crew[i]||!options[i].includes(assignment)))
+        throw Error('Choose one available first-move check for each specialist.');
+    }};
+}
+
+// The worker receives the real input again at the point of handoff.
+// A lead cannot replace a game control with its own imagined one.
+export function firstDecision(genre,role){
+  if(!Object.hasOwn(firstInput,genre))return null;
+  const action=firstInput[genre];
+  if(role==='menu-and-hud-specialist')return {
+    sequence:['Look at the title.','Choose Play.'],
+    focus:'Stay on the title screen. Only Play can start play. No level actions are visible yet. Ask how the player recognizes Play. Stop there.'
+  };
+  const decisions={
+    'onboarding-designer':'The level has already started. Ask what the player predicts the level control does, then what actually happened.',
+    'playability-specialist':'Compare hesitation when repeating the same level action across two separate runs.'
+  };
+  return {sequence:['Choose Play on the title. The title disappears. The level is now running.',action,
+    'End the run via Menu.','Choose Play again on the title. Only now can the player repeat the action.',action],
+    focus:decisions[role]??'Menu and HUD checks starting. Onboarding checks the game action. Playability checks repeating that action.'};
+}
 export const scanControls = 'Face mark turns toward the next location and levels the view. Walk until it says Match angle. Drag the view or press I to tilt up and K to tilt down. Follow the Up or Down hint until View matched appears, then choose Capture. Match angle lines up the camera automatically. The game is silent.';
 
 // Give each department a separate decision. A chain of the same walkthrough
 // three times leaves the person testing the game with no useful comparison.
-export function playtestGuidance(kind, role) {
+export function playtestGuidance(kind, role, genre) {
   if (!kind) return '';
+  if (kind === 'opening') {
+    const focus=firstDecision(genre,role);
+    return ' Use only the controls named in this first-decision exercise. '+openingControls+
+      ' You have no picture or results. Never guess colors, button positions, scores or resources. '+
+      (focus?'Test only these steps in this order. '+focus.sequence.join(' ')+' '+focus.focus:'')+
+      (role?' Stay within this one decision. Write a short question and one observable check. Two sentences.':
+        ' Keep starting the level and taking the first in-game action distinct. Include the actual game control by name.');
+  }
   const controls = kind === 'scan' ? ' Use these actual controls for Find the shot. ' + scanControls +
     ' Face mark is a movement button. There is no face tracking. Never guess a tilt or add hardware, objects or sounds.' : '';
   const focus = role === 'playability-specialist' ? 'Give just one observable difference between the two attempts and what that difference would mean.'
@@ -117,6 +178,18 @@ export function gamePlaytest(db, projectId, revisionId, web) {
   if (web.cinematic) return cut;
   if (web.storyPaths) return story;
   const source = web.provenance?.source;
+  if (source === 'title-game' && web.openingGame) {
+    const title = db.prepare(`SELECT length(trim(t.design->>'$.help'))>0 AS help,l.genre
+      FROM opening_title t JOIN revision r ON r.project_id=t.project_id
+      JOIN level_take l ON l.id=t.design->>'$.target' AND l.project_id=t.project_id
+      WHERE r.id=? AND t.project_id=? AND t.id=? AND t.proof=? AND t.design->>'$.kind'='game'`)
+      .get(revisionId, projectId, web.openingGame.id, web.openingGame.proof);
+    if (!title || !Object.hasOwn(firstInput,title.genre)) return;
+    const second=title.help?'Read Controls before trying again.':'Try again without help.';
+    return {openingGenre:title.genre,...exercise('Try the first decision', ['menu-and-hud-specialist','onboarding-designer'],
+      'Choose Play. '+firstInput[title.genre]+' Open Menu above the level, then End run and return to title. '+second,
+      'What did you try first? What was easier or harder on the second run?')};
+  }
   if (typeof source === 'string' && Object.hasOwn(packages, source)) return packages[source];
   const link = db.prepare(`SELECT 'level' AS origin, t.genre AS topic FROM level_build b JOIN level_take t ON t.id=b.take
       WHERE b.revision_id=$revision AND t.project_id=$project

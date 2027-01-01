@@ -40,7 +40,7 @@ export function levelOpening(design,bytes){
       play.onclick=()=>{
         document.querySelector('.op-menu').remove();
         document.getElementById('op-level').hidden=false;
-        document.getElementById('op-again').onclick=()=>location.reload();
+        document.getElementById('op-again').onclick=()=>window.location.reload();
         start();
       };
     });

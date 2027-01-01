@@ -10,11 +10,16 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {recipe,exposures,reveal,moves,durations} from '../src/titles/motion.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {studioLead} from '../src/lead-review.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {png} from '../src/frames/pixels.mjs';
+import {openingLead} from '../src/game-playtest.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
 import {initial} from '../src/levels/track.mjs';
 import {first,readDesign,width,height} from '../src/titles/model.mjs';
 
@@ -28,10 +33,13 @@ async function sandbox(t){
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   return dir;
 }
-async function host(t,render=false){
+async function host(t,render=false,canvas=false){
   const dir=await sandbox(t);
   const filmPrinter=render?createFilmPrinter({enabled:true,scratchRoot:join(dir,'worker'),browser}):null;
-  const ctx=await studio(t,{filmPrinter,libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const runner={async listAgents(){return [specialistConsultant,studioLead];},validateTask(){}};
+  const webBuilds=canvas?createWebBuilds({storageDirectory:join(dir,'web')}):undefined;
+  const ctx=await studio(t,{filmPrinter,runner,webBuilds,missionDispatch:false,libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  if(canvas)ctx.p=ctx.store.createProject({title:'Private game',creator:'Author',media:'game',description:'Secret idea.'});
   const {store,p,origin,accessKey}=ctx;
   const root='/studio/projects/'+p,path=root+'/titles';
   const cookie=(await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},redirect:'manual',
@@ -186,6 +194,101 @@ test('phone edit, saved pixels, changed credits and offline level launch with a 
     await ui.locator('#op-start').waitFor();
     assert.deepEqual(errors,[]);
   });
+
+test('play the titled build on Canvas, draft a first-decision review and download exactly what the player saw',
+  {skip:!browser,timeout:50000},async t=>{
+    const ctx=await host(t,false,true);
+    const {ui,ot,save,errors}=await device(t,ctx);
+    const {store,p,other,dir,send,level,path,root,origin}=ctx;
+    store.missions.saveScope(p,{workspace:dir,agentIds:[specialistConsultant.id,studioLead.id],actions:['plan'],mode:'mission'});
+    await ui.goto(origin+path+'?level='+level.id);
+    await ui.fill('[name=title]','Keep the high ground');
+    await ui.locator('#ot-t2').tap();
+    await ui.fill('[name=help]','Arrows walk and space jumps.');
+    await ui.fill('[name=credit]','A completely separate credit');
+    const saved=await save();
+    const url=path+'/'+saved.id;
+    const raw=await (await send(url+'/start.html')).text();
+    const label='Private title release';
+    assert.equal((await send(url+'/canvas')).status,405);
+    assert.equal((await send(url.replace(p,other)+'/canvas',{label})).status,404);
+    assert.equal((await send(url+'/canvas',{label:'   '})).status,400);
+    await ot('label').fill(label);
+    await ot('build').tap();
+    await ui.waitForURL('**/canvas?revision=*');
+    const id=new URL(ui.url()).searchParams.get('revision');
+    const player=ui.frameLocator('iframe.web-player');
+    await player.locator('#op-start').tap();
+    await player.locator('#op-level').waitFor();
+    await player.locator('.op-return summary').tap();
+    await player.locator('#op-again').tap();
+    await player.locator('#op-start').waitFor();
+    assert.equal(store.titles.games(p,saved.id)[0].id,id);
+    assert.equal(store.levels.built(p,level.id),null);
+    assert.equal((await (await send(url+'/canvas',{label})).json()).id,id);
+    assert.equal(store.titles.games(p,saved.id).length,1);
+    assert.throws(()=>store.publish(p,id),/acceptance/);
+    const review=ui.locator('[data-crew-review]');
+    await review.locator(':scope > summary').tap();
+    assert.match(await review.innerText(),/Press Jump and watch for takeoff.*Read Controls before trying again/);
+    await review.getByLabel(/What did you try first/).fill('I was unsure what the first move should be.');
+    await review.getByRole('button',{name:'Draft team review'}).tap();
+    await review.getByText(/Approve the draft to start/).waitFor();
+    const team=store.missions.revisionCrew.resolve(p,id,'web');
+    assert.deepEqual(team.roles,['menu-and-hud-specialist','onboarding-designer','playability-specialist']);
+    const [draft]=store.missions.list(p),task=store.missions.details(p,draft.id);
+    assert.equal(task.state,'draft');
+    assert.equal(task.canvasReference.revisionId,id);
+    assert.equal(task.tasks.length,5);
+    assert.doesNotMatch(JSON.stringify(task.tasks),/Keep the high ground|Arrows walk|A completely separate credit/u);
+    const html=await (await send(root+'/revisions/'+id+'/play/export?format=html')).text();
+    assert.ok(raw===html);
+    for(const str of [label,id,p,level.id,saved.id,saved.proof,saved.picture.id])assert.equal(html.includes(str),false);
+    await ui.goto(origin+root);
+    await ui.getByRole('link',{name:'Open the source title'}).tap();
+    await ui.waitForURL(origin+url);
+    await ui.getByRole('link',{name:'Play '+label}).waitFor();
+    assert.deepEqual(errors,[]);
+    store.library.unpin(p,saved.picture.id);
+    assert.equal((await send(url+'/canvas',{label:'New'})).status,409);
+    assert.ok(await (await send(root+'/revisions/'+id+'/play/export?format=html')).text()===html);
+  });
+
+test('the crew gets an actual first control from each of six exported game types', {skip:!browser,timeout:75000},async t=>{
+  const ctx=await host(t,false,true);
+  const {ui,errors}=await device(t,ctx);
+  for(const [genre,button,term] of [
+    ['scroll','[data-lv-pad=jump]','Jump'],['stealth','[data-lv-pad=decoy]','Decoy'],
+    ['shooter','[data-rg-pulse]','Pulse'],['life','[data-life-step]','Next hour'],
+    ['voxel','[data-vx-right]','Rotate view right'],['quest','[data-q-view]','Explore in 3D']
+  ]){
+    const data=levelKind(genre).initial;
+    const level=ctx.store.levels.save(ctx.p,{id:uuid(),previous:null,copied:null,workflow:null,data,sources:[]});
+    const id=uuid(),design={...card,kind:'game',target:level.id};
+    assert.equal((await ctx.post({id,parent:null,design})).status,201,genre);
+    const reply=await ctx.send(ctx.path+'/'+id+'/canvas',{label:genre});
+    assert.equal(reply.status,201,genre);
+    const revision=(await reply.json()).id;
+    const crew=ctx.store.missions.revisionCrew.resolve(ctx.p,revision,'web');
+    assert.ok(crew.goal.includes(term),crew.goal);
+    const reviewer=openingLead({crew:crew.roles,canvasSource:{revisionReview:{
+      playtest:crew.playtest,openingGenre:crew.openingGenre}}});
+    const assignments=crew.roles.map(id=>({id,assignment:reviewer.directions[id][0]}));
+    assert.ok(assignments[1].assignment.includes(term));
+    reviewer.validate(assignments);
+    assignments[2].assignment='Count remaining resources.';
+    assert.throws(()=>reviewer.validate(assignments),/first-move/);
+    assert.match(crew.goal,/Try again without help/);
+    await ui.goto(ctx.origin+ctx.root+'/canvas?revision='+revision);
+    const player=ui.frameLocator('iframe.web-player');
+    await player.locator('#op-start').tap();
+    await player.locator(button).tap();
+    await player.locator('.op-return summary').tap();
+    await player.locator('#op-again').tap();
+    await player.locator('#op-start').waitFor();
+  }
+  assert.deepEqual(errors,[]);
+});
 
 async function fixtureMovie({dir,store,p}){
   const id=uuid(),file=join(dir,id);

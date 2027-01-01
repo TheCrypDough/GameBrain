@@ -2506,7 +2506,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const openingTitle=path.match(titlePath);
         if(openingTitle){
           back='/studio/projects/'+openingTitle[1];
-          return await serveTitles(openingTitle,{store,libraryFiles,filmPrinter,formData,request,response,query:url.searchParams,page,
+          return await serveTitles(openingTitle,{store,libraryFiles,webBuilds,filmPrinter,formData,request,response,query:url.searchParams,page,
             render:openingTitlePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

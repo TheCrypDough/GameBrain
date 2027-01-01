@@ -1,6 +1,6 @@
 import {titleMovie} from './movie-route.mjs';
-import {randomUUID} from 'node:crypto';
-import {StudioError} from '../studio-fields.mjs';
+import {createHash,randomUUID} from 'node:crypto';
+import {StudioError,required} from '../studio-fields.mjs';
 import {readMultipartForm} from '../multipart-form.mjs';
 import {png} from '../frames/pixels.mjs';
 import {readArtwork} from '../motion/artwork.mjs';
@@ -8,13 +8,36 @@ import {platformHTML,readyCourse} from '../levels/route.mjs';
 import {width,height,first,uid,uuid} from './model.mjs';
 import {levelOpening,filmOpening} from './player.mjs';
 
-export const titlePath=new RegExp('^/studio/projects/('+uid+')/titles(?:/('+uid+')(?:/(start[.]html)|/motion/([a-z]{1,12})/([0-9]))?)?$','u');
+export const titlePath=new RegExp('^/studio/projects/('+uid+')/titles(?:/('+uid+')(?:/(start[.]html|canvas)|/motion/([a-z]{1,12})/([0-9]))?)?$','u');
 const invalid=()=>{throw new StudioError('Open a title in this project.');};
 
-async function download(tools,p,saved,active){
+async function saveGame(tools,p,saved,html,label,verify){
+  const {response,store,libraryFiles,webBuilds,reply}=tools;
+  const content=Buffer.from(html);
+  const [prior]=store.titles.games(p,saved.id,label);
+  if(prior){
+    if(prior.sha256!==createHash('sha256').update(content).digest('hex'))
+      throw new StudioError('That name holds an earlier build. Use a different name to keep the new one.',409);
+    await webBuilds.verify(store.revisionWebBuild(p,prior.id).build);
+    verify();
+    return reply(response,{id:prior.id});
+  }
+  const id=await webBuilds.assemble([{path:'index.html',content}],async build=>{
+    await libraryFiles.verify(saved.picture);
+    if(saved.still)await libraryFiles.verify(saved.still);
+    verify();
+    return store.addRevision(p,{label,destination:'browser',
+      notes:'Title Studio · Opening '+saved.number+'. Try Play, then end the run from Menu. Check the first decision and the return to the title.'},
+      null,null,{...build,openingGame:{id:saved.id,proof:saved.proof},
+        provenance:{source:'title-game',engine:'browser',version:1,offlineHtml:true}});
+  });
+  return reply(response,{id},201);
+}
+
+async function download(tools,p,saved,active,label=null){
   const {response,store,libraryFiles}=tools;
   const {design,film}=saved;
-  if(design.kind==='card')invalid();
+  if(design.kind==='card'||label&&design.kind!=='game')invalid();
   const bytes=await libraryFiles.readImage(saved.picture);
   if(saved.still)await libraryFiles.verify(saved.still);
   const verify=()=>{
@@ -31,6 +54,7 @@ async function download(tools,p,saved,active){
   const take=await readyCourse(store,p,design.target,libraryFiles,active);
   const html=await platformHTML(take.data,take.art,take.sounds,take.playHints,take.color,levelOpening(design,bytes));
   verify();
+  if(label)return saveGame(tools,p,saved,html,label,verify);
   response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':Buffer.byteLength(html),
     'Content-Disposition':'attachment; filename="GameBrain-title-game.html"','Content-Security-Policy':"sandbox; default-src 'none'"});
   return response.end(html);
@@ -74,6 +98,15 @@ export async function serveTitles([,p,id,standalone,move,length],tools){
     });
     return reply(response,{id:data.id},201);
   }
+  if(standalone==='canvas'){
+    if(request.method!=='POST'||query.size)throw new StudioError('Use Save game to Canvas on a saved opening.',405);
+    if(!tools.webBuilds)throw new StudioError('Enable browser builds on the Studio host.',409);
+    const input=await tools.formData(request,1024,['label']);
+    if(!input.label.isWellFormed()||/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input.label))invalid();
+    const label=required(input.label,'Revision name',80);
+    active();
+    return download(tools,p,book.open(p,id),active,label);
+  }
   if(request.method!=='GET')throw new StudioError('Save a new opening from Title Studio.',405);
   if(id&&query.size)invalid();
   if(id){
@@ -109,5 +142,6 @@ export async function serveTitles([,p,id,standalone,move,length],tools){
   const name=store.production.workingTitle(p)?.value||project.title;
   const motion=saved?{available:!!(tools.filmPrinter?.ready&&tools.filmPrinter.title),
     clips:store.titleMovies.all(p,id).map(({id,asset,move,seconds,pinned,cut,lead})=>({id,asset,move,seconds,pinned,cut,lead}))}:null;
-  return page(response,render({project,home,base,design,name,images,saved,motion,next:randomUUID(),...choices}));
+  const builds=tools.webBuilds&&saved?.design.kind==='game'?book.games(p,id):null;
+  return page(response,render({project,home,base,design,name,images,saved,motion,builds,next:randomUUID(),...choices}));
 }

@@ -28,7 +28,23 @@ function motionPanel(){
     <div class="ot-made" data-tm-list hidden><h2>Saved clips</h2><div></div></div>
   </section>`;
 }
-function delivery({saved,base,home},e){
+function gameReview(home,saved,builds,e,media){
+  if(!builds)return '';
+  const label=('Opening '+saved.number+' · '+saved.design.title).slice(0,80).toWellFormed();
+  return `<section class="ot-build" data-ot-game>
+    <h2>Play on Canvas</h2>
+    <p>Keep this version private. Start a run, return to the title, ${['game','film'].includes(media)?'then ask the team about the first decision.':'then compare your first moves.'} Publishing is separate.</p>
+    ${builds.map(b=>`<a href="${home}/canvas?revision=${e(b.id)}">Play ${e(b.label)} →</a>`).join('')}
+    <details ${builds.length?'':'open'}><summary>${builds.length?'Keep another revision':'Private revision'}</summary>
+      <div><label>Revision name<input type="text" maxlength="80" data-ot-label
+        value="${builds.length?'':e(label)}" placeholder="Name this playtest"></label>
+        <button type="button" data-ot-build class="action">Save game to Canvas</button></div>
+      <p role="status" data-ot-message></p>
+    </details>
+  </section>`;
+}
+
+function delivery({saved,base,home,builds,project},e){
   if(!saved)return '';
   const {picture,number,design}=saved;
   const url=base+'/'+saved.id;
@@ -45,6 +61,7 @@ function delivery({saved,base,home},e){
       <button type="button" class="quiet" data-ot-animate>Animate title</button>
       <a href="${home}/art-direction/${picture.id}">Review artwork</a>
     </nav>
+    ${gameReview(home,saved,builds,e,project.media)}
   </section>`;
 }
 export function titleContent(view,e){

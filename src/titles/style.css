@@ -44,6 +44,13 @@
 .ot-export { padding:12px 0; }
 .ot-desk h2 { font-size:1.25rem;margin:0 0 8px; }
 .ot-export nav { margin-top:14px; }
+.ot-build { margin:22px 0 0;border-top:1px solid var(--ot-edge);padding-top:20px; }
+.ot-build summary { min-height:44px;cursor:pointer;padding:12px 0; }
+.ot-build details>div { display:flex;align-items:end;gap:12px;flex-wrap:wrap; }
+.ot-build label { flex:1 1 220px;min-width:0; }
+.ot-build input { display:block;width:100%;margin:6px 0 0;font-size:1rem;min-height:44px; }
+.ot-build>a { display:flex; }
+.ot-build [data-ot-message]:not(:empty){ margin:12px 0;color:#facd8b; }
 .ot-shelf { margin-top:44px;border-block-start:1px solid var(--ot-edge);padding-top:22px; }
 .ot-list { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:0 28px;margin-bottom:10px; }
 .ot-list a { display:grid;gap:5px;padding:16px 0;border-block-end:1px solid var(--ot-edge);text-decoration:none; }

@@ -409,6 +409,7 @@
     ['Give the title room', 'Open Look. Pick a picture, place the title opposite your subject and adjust Shade until the words read at phone size.', '#ot-t1'],
     ['Choose what follows', 'Open Opening. Keep a title card, start an exact saved level or play a pinned MP4 or WebM. Add the controls and credits you want viewers to read.', '#ot-t2'],
     ['Animate the title', 'Open Motion and drag the frame control to see the reveal. Save the design, then make an MP4. Create a new cut with that clip alone or place it before a selected film.', '#ot-t3'],
+    ...(find('[data-ot-build]') ? [['Play the first move', 'Save the titled game to Canvas, then start a run. End it from Menu. Ask the team which parts of the opening prepared you to play.', '[data-ot-build]']] : []),
     ['Try it offline', 'Save a version. Download the game or film with its title, then open the HTML file and test the start button. Each edit saves separately.', '[data-ot-save]'],
   ]);
   if (find('[data-film-stage]')) add('Direct a scene', [

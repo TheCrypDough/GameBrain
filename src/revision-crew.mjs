@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { creativeGuides } from './creative-guide.mjs';
-import { gamePlaytest, scanControls } from './game-playtest.mjs';
+import { gamePlaytest, scanControls, openingControls } from './game-playtest.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -74,7 +74,9 @@ export function createRevisionCrew(db, canvas, playableFilms, canvasOption) {
     // Only offer a different team when no generic review was ever started.
     const generic = identify({ ...crew });
     if (latest(projectId, revisionId, generic.key)) return generic;
-    return identify({ ...crew, ...exercise, playtest: web.provenance?.source === 'scan-game' && !web.cinematic && !web.storyPaths ? 'scan' : 'game' });
+    const type = !web.cinematic && !web.storyPaths && web.provenance?.source;
+    const playtest = type === 'scan-game' ? 'scan' : type === 'title-game' ? 'opening' : 'game';
+    return identify({ ...crew, ...exercise, playtest });
   }
 
   function latest(projectId, revisionId, key, resultId) {
@@ -107,8 +109,10 @@ export function revisionReviewSource(crew, reference, outcome) {
   }
   const mark = outcome ? outcomeLabel(outcome) + ' · ' + outcomeTiming(outcome)
     : time !== null ? (time / 1000).toFixed(3) + ' s' : 'Whole revision';
-  const body = [crew.label, mark, crew.title, crew.goal, crew.check, crew.playtest === 'scan' && scanControls].filter(Boolean).join('\n');
+  const body = [crew.label, mark, crew.title, crew.goal, crew.check, crew.playtest === 'scan' && scanControls,
+    crew.playtest === 'opening' && openingControls].filter(Boolean).join('\n');
   return { kind: 'direct', author: crew.original ? 'Chosen plan' : 'Saved revision', body,
-    revisionReview: { key: crew.key, planId: crew.planId, mark, ...(crew.playtest && { playtest: crew.playtest }) },
+    revisionReview: { key: crew.key, planId: crew.planId, mark, ...(crew.playtest && { playtest: crew.playtest }),
+      ...(crew.openingGenre && { openingGenre: crew.openingGenre }) },
     canvasReference: { ...reference, ...(outcome && { filmOutcome: outcome }) } };
 }
