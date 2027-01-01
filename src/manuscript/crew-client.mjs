@@ -82,6 +82,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     if(brief){
       el('compose').inert=pending;
       el('rewrite').inert=pending;
+      el('paths').inert=pending;
       el('literal').disabled=pending;
       el('alternatives').disabled=pending;
       el('skip').disabled=use.disabled;
@@ -155,6 +156,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     if(film&&listen.value==='alternate')Object.assign(suggested,review.proposal.sound?.other);
     if(brief&&version==='outcomes')return outcomes(suggested);
     if(brief&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
+    if(brief)editor.applyReactions(review,suggested);
     if(!film&&(brief||review.kept)&&el('literal').checked){
       suggested.leftLater=suggested.leftValue;
       suggested.rightLater=suggested.rightValue;
@@ -299,6 +301,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         ' in A, B order before choosing. Each action leads to its exact outcome.':
         el('literal').checked?'Keep the dialogue and actions. Finish on the two exact outcomes.':
         'Try the crew’s clue, dialogue and later scenes. Does each ending honor its outcome?';
+      if(!literal)el('mode-note').textContent+=' Edit either reaction under its action. Your changes stay here until you fill the desk.';
     }
     else if(!script){
       const {start,end}=data.pin;
@@ -342,7 +345,8 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       const cues=[[data.kept?'Your outcome':'Proposed outcome','Value']];
       if(!literal)cues.push(['Now','Reply'],[brief&&el('literal').checked?'Writer’s alternative':'Later','Later']);
       for(const [name,suffix] of cues){
-        part.append(element('small',name),element('p',f[key+suffix]));
+        if(brief&&suffix==='Reply')editor.reaction(part,data,key,'AB'[i],buttons[key]);
+        else part.append(element('small',name),element('p',f[key+suffix]));
       }
       return part;
     }));
@@ -547,6 +551,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   if(reopen)load(reopen,null,true);
   if(desk)return {leaving(){
     return [unsent()?'Your unsent crew brief will be lost.':'',
+      editor?.unfilledReactions()?'Your reaction edits in Full scene will be lost.':'',
       editor?.unfilled()?'Changes in My version will be lost unless you downloaded them.':''].filter(Boolean).join(' ');
   },copy(text,aim='',last,fixed){
     if(pending||desk.readOnly||el('compose').hidden)return false;
