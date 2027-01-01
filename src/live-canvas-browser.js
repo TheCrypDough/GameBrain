@@ -947,17 +947,40 @@ if(focusDialog&&focusForm){
   const fields=focusForm.elements;
   const leave=focusDialog.querySelector('[data-leave-review]');
   const read=focusDialog.querySelector('[data-read-brief]');
-  const showHistory=()=>{
-    const full=fields.group.value==='roundtable';
+  const pick=find('[data-head-pick]');
+  const preset=pick.querySelector('[data-review-preset]');
+  const details=pick.querySelector('[data-head-details]');
+  const seats=Array.from(pick.querySelectorAll('[data-head]'));
+  const count=find('[data-review-count]');
+  const selected=()=>seats.filter(seat=>seat.checked);
+  const fillSelection=ids=>{
+    const roles=ids??preset.selectedOptions[0].dataset.roles?.split(',')??[];
+    for(const seat of seats)seat.checked=roles.includes(seat.value);
+  };
+  const updateTeam=()=>{
+    const full=fields.group.value==='roundtable',invited=fields.group.value==='invited';
+    const choices=selected();
+    pick.hidden=!invited;
+    fields.reviewHeads.disabled=!invited;
+    fields.reviewHeads.value=choices.map(seat=>seat.value).join(',');
+    pick.querySelector('[data-head-summary]').textContent=choices.map(seat=>seat.dataset.head).join(' · ');
+    const members=full?Number(count.dataset.total):Number(count.dataset.leadsSize)+(invited?1+choices.length:0);
+    find('[data-submit-review]').disabled=invited&&!choices.length;
+    count.textContent=invited&&!choices.length?'Select at least one department.':
+      members+' contributors · One planning assignment each';
     find('[data-with-history]').hidden=!full;
     fields.reviewHistory.disabled=!full;
     if(!full)fields.reviewHistory.checked=false;
   };
-  focusForm.addEventListener('change',showHistory);
   focusDialog.addEventListener('cancel',event=>{if(leave.disabled)event.preventDefault();});
-  focusForm.addEventListener('input',()=>{
+  focusForm.addEventListener('input',event=>{
+    if(event.target===preset){
+      fillSelection();
+      details.open=preset.value==='custom';
+    }else if(event.target.matches('[data-head]'))preset.value='custom';
+    if(event.target.tagName!=='TEXTAREA')updateTeam();
     focusDrafts.set(focusKey(),{goal:fields.reviewGoal.value,guard:fields.reviewGuard.value,
-      group:fields.group.value,include:fields.group.value==='roundtable'&&fields.reviewHistory.checked});
+      group:fields.group.value,include:fields.reviewHistory.checked,preset:preset.value,heads:selected().map(seat=>seat.value)});
   });
   leave.onclick=()=>focusDialog.close('cancel');
   posts.addEventListener('click',event=>{
@@ -970,12 +993,18 @@ if(focusDialog&&focusForm){
     const draft=focusDrafts.get(focusKey());
     fields.reviewGoal.value=draft?.goal??'';
     fields.reviewGuard.value=draft?.guard??'';
-    fields.group[roundtable&&draft?.group==='roundtable'?1:0].checked=true;
-    const full=find('[data-full-review]');
-    full.hidden=!roundtable;
-    full.querySelector('input').disabled=!roundtable;
+    for(const radio of fields.group){
+      if(radio.value){
+        radio.closest('label').hidden=!roundtable;
+        radio.disabled=!roundtable;
+      }
+      radio.checked=radio.value===(roundtable?draft?.group??'':'');
+    }
+    preset.value=draft?.preset??'picture';
+    fillSelection(draft?.heads);
+    details.open=preset.value==='custom';
     fields.reviewHistory.checked=Boolean(draft?.include);
-    showHistory();
+    updateTeam();
     const body=tools.closest('[data-post]')?.querySelector('[data-brief-body]')?.textContent;
     read.hidden=!body;
     read.open=false;
@@ -983,7 +1012,7 @@ if(focusDialog&&focusForm){
     find('[data-review-mode]').textContent=yolo?'Scoped YOLO · Starts immediately using your assigned models.':
       'Mission approval · You review the draft before anyone starts.';
     find('[data-submit-review]').textContent=yolo?'Run review · Scoped YOLO':'Draft focused review';
-    focusForm.querySelector('[role=status]').textContent='';
+    focusForm.querySelector('[data-focus-status]').textContent='';
     focusDialog.returnValue='';
     focusDialog.showModal();
     focusDialog.scrollTop=0;

@@ -6916,9 +6916,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ORDER BY rowid DESC LIMIT 3`
         ).all(projectId, briefId).reverse().map(post => post.body.slice(0, 380)) : [];
         const draft = create(projectId, { briefId, title: priorWork ? 'Production debrief' : matrix ? 'Release candidate roundtable' : recipes ? 'Production roundtable' :
-          roundtable ? 'Project lead roundtable' : 'Review the next milestone', goal: priorWork?.snapshot.question ??
+          reviewFocus?.departments ? 'Department review' : roundtable ? 'Project lead roundtable' : 'Review the next milestone', goal: priorWork?.snapshot.question ??
           'Review the owner brief and propose two next missions with scoped assignments, tradeoffs and a recommended direction.' });
-        for (const [index, role] of reviewTeam(roundtable).entries()) {
+        for (const [index, role] of reviewTeam(roundtable, reviewFocus).entries()) {
           const readsReports = role.id === studioLead.id || role.roleId === projectLeadId;
           const settings = consultations.taskSettings(projectId, role.roleId ?? role.guideRoleId);
           const focusMethod = reviewFocus && role.nominate && focusedDepartment(role.roleId);

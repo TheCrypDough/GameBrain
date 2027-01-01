@@ -344,6 +344,13 @@ details.lc-crew { padding-block: 0 4px; }
   border:1px solid #747973;border-radius:8px;color:var(--ink);background:#121614;resize:vertical;font:inherit}
 .lc-focus textarea::placeholder {color:#a5afa9}
 .lc-focus [data-review-mode] {color:var(--mint)}
+.lc-focus [data-head-pick] {border-left:2px solid var(--mint);padding-left:14px;margin:10px 0 16px}
+.lc-focus [data-head-pick] select {width:100%;min-height:44px;padding:6px 8px;font-size:1rem}
+.lc-focus [data-head-pick] label {align-items:flex-start;min-height:44px}
+.lc-focus [data-head-pick] label[for] {min-height:0}
+.lc-focus [data-head-summary] {color:#c5d0c9}
+.lc-focus [data-review-count] {font-weight:650;color:var(--ink)}
+.lc-focus [data-submit-review]:disabled {cursor:default}
 .lc-focus .prose {max-height:24dvh;overflow:auto;overflow-wrap:anywhere}
 .lc-focus [role=status] {color:#f9d89e}
 .lc-focus [role=status]:empty {display:none}

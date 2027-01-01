@@ -10792,6 +10792,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       <h1>${e(mission.title)}</h1>
       ${reviewFocus?`<div class="mission-focus"><section data-review-focus><h2>Audience experience</h2><p class="prose">${e(reviewFocus.goal)}</p>
         ${reviewFocus.guard?`<p class="prose"><strong>Keep</strong> · ${e(reviewFocus.guard)}</p>`:''}
+        ${reviewFocus.departments?`<details><summary>Review team · ${mission.tasks.length}</summary>
+          <ol>${mission.tasks.map(task=>`<li><a href="#task-${e(task.id)}">${e(task.specialist)}</a></li>`).join('')}</ol></details>`:''}
         <details><summary>Shared context</summary><p>${reviewFocus.history==='earlier'?'Includes up to three earlier briefs.':'Earlier briefs excluded.'} Project context, design, recent decisions and any linked version details and browser checks can still inform this review.</p></details></section>${audienceReview(mission.tasks)}</div>`:''}
       ${mission.meetingRoom?`<a class="action" data-meeting-room href="${projectPath(project.id)}/workspace/${e(mission.meetingRoom)}?room=${e(mission.id)}">Open Studio conversation →</a>`:''}
       ${mission.draftReview?missionCritique(mission.draftReview,projectPath(project.id),e):''}

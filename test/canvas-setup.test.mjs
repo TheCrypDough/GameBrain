@@ -4,7 +4,7 @@ import {realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
-import {studioLead,leadReviewTeam,roundtableTeam,focusedDepartment} from '../src/lead-review.mjs';
+import {studioLead,leadReviewTeam,roundtableTeam,reviewInvitations,focusedDepartment} from '../src/lead-review.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
 import {createMissionWorker} from '../src/mission-worker.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -179,6 +179,89 @@ test('a focused review freezes owner intent and excludes prior briefs unless the
   }
 });
 
+test('department invitations keep a complete leadership chain and cannot fall back to a full meeting',async t=>{
+  const room=await reviewSetup(t),{s,p,base,cookie}=room;
+  const {scopeId}=await (await save(room,permission)).json();
+  s.postBrief(p,{id:randomUUID(),brief:'Unrelated experiment.'});
+  const briefId=s.postBrief(p,{id:randomUUID(),brief:'When should control come back?'});
+  const submit=fields=>fetch(base+'/missions/lead-review',{method:'POST',redirect:'manual',
+    headers:{cookie,origin:new URL(base).origin,accept:'application/json'},body:new URLSearchParams(fields)});
+  const form={briefId,expectedScopeId:scopeId,group:'invited',reviewGoal:'Make the player turn.',reviewHistory:'current'};
+  for(const heads of [undefined,'','qa-playtest-lead,qa-playtest-lead','qa-playtest-lead,project-lead',
+    'npc-writer','main-studio-agent','unknown','producer-coordinator','qa-playtest-lead,']){
+    assert.equal((await submit({...form,...(heads!==undefined&&{reviewHeads:heads})})).status,400);
+  }
+  const valid={...form,reviewHeads:'qa-playtest-lead,game-systems-lead'};
+  for(const changes of [{group:'roundtable'},{group:'production-roundtable'},{reviewHistory:'earlier'},{reviewGoal:''}]){
+    assert.equal((await submit({...valid,...changes})).status,400);
+  }
+  assert.equal((await submit([...Object.entries(valid),['group','roundtable']])).status,400);
+  assert.equal((await submit({...valid,expectedScopeId:randomUUID()})).status,409);
+  assert.equal(s.missions.list(p).length,0);
+  assert.equal(reviewInvitations.length,6);
+  for(const [,label,...ids] of reviewInvitations){
+    const response=await submit({...form,reviewHeads:ids.toReversed().join(',')});
+    assert.equal(response.status,201,label);
+    const mission=s.missions.details(p,(await response.json()).id);
+    assert.equal(mission.title,'Department review');
+    assert.equal(mission.state,'draft');
+    const team=roundtableTeam.filter(role=>!role.nominate||ids.includes(role.roleId));
+    assert.equal(team.length,4+ids.length);
+    assert.deepEqual(mission.tasks.map(t=>t.specialist),team.map(role=>role.name));
+    const reviews=mission.tasks.map(t=>JSON.parse(t.input).leadReview);
+    assert.deepEqual(reviews.map(r=>r.priorReports),team.map((_,i)=>i<team.length-2?0:i));
+    for(const review of reviews){
+      assert.deepEqual(review.ownerContext,[]);
+      assert.deepEqual(review.reviewFocus.departments,team.filter(r=>r.nominate).map(r=>r.roleId));
+    }
+  }
+});
+
+test('choose a starting team, customize and reopen it on a phone without sending earlier briefs',
+  {skip:!chrome,timeout:35000},async t=>{
+    const room=await reviewSetup(t),{base,s,p,cookie}=room;
+    await save(room,permission);
+    const id=s.postBrief(p,{id:randomUUID(),brief:'Where will the player look?'});
+    const page=await (await room.launch()).newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+    page.setDefaultTimeout(6000);
+    await page.goto(base+'/canvas');
+    const button=page.locator('[data-post="brief-'+id+'"] [data-frame-review]');
+    const modal=page.locator('[data-focus-review]'),choose=modal.locator('[data-review-preset]');
+    const count=modal.locator('[data-review-count]'),submit=modal.locator('[data-submit-review]');
+    await button.tap();
+    await modal.locator('[name=reviewGoal]').fill('Find the opening after the cut.');
+    await modal.locator('[value=roundtable]').check();
+    await modal.locator('[name=reviewHistory]').check();
+    await modal.locator('[value=invited]').check();
+    assert.match(await count.innerText(),/^7 contributors/);
+    await choose.selectOption('control');
+    assert.match(await count.innerText(),/^8 contributors/);
+    await choose.selectOption('custom');
+    assert.ok(await submit.isDisabled());
+    const qa=modal.locator('[value=qa-playtest-lead]');
+    await qa.check();
+    await modal.locator('[value=game-systems-lead]').check();
+    assert.match(await count.innerText(),/^6 contributors/);
+    assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await modal.locator('[data-leave-review]').tap();
+    await button.tap();
+    assert.equal(await choose.inputValue(),'custom');
+    assert.equal(await qa.isChecked(),true);
+    const wait=page.waitForResponse(res=>res.url()===base+'/missions/lead-review');
+    await submit.tap();
+    const response=await wait;
+    assert.equal(response.status(),201,await response.text());
+    const fields=new URLSearchParams(response.request().postData());
+    assert.equal(fields.get('group'),'invited');
+    assert.equal(fields.get('reviewHistory'),'current');
+    assert.equal(fields.get('reviewHeads'),'game-systems-lead,qa-playtest-lead');
+    const details=s.missions.details(p,(await response.json()).id);
+    assert.equal(details.tasks.length,6);
+    assert.equal(details.state,'draft');
+  });
+
 test('a focused roundtable sends a blind question separately from its prediction and defers unused nominees',async t=>{
   const room=await reviewSetup(t),{base,cookie,s,p}=room;
   const {scopeId}=await (await save(room,{...permission,mode:'yolo'})).json();
@@ -250,7 +333,7 @@ test('a phone keeps the focus separate by brief and scope and submits only the c
     const modal=page.locator('[data-focus-review]'),submit=modal.locator('[data-submit-review]');
     const goal=modal.locator('[name=reviewGoal]'),history=modal.locator('[name=reviewHistory]');
     await open(id);
-    await modal.locator('summary').tap();
+    await modal.locator('[data-read-brief] summary').tap();
     assert.match(await modal.innerText(),/follow the rider/);
     await goal.fill('Let the viewer hesitate.');
     await modal.locator('[name=reviewGuard]').fill('Keep the rider in sight.');

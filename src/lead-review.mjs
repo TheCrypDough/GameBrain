@@ -43,17 +43,34 @@ export const roundtableTeam = [...leadReviewTeam.slice(0, -1),
   { ...studioLead, instructions: 'Use the owner brief and the roundtable reports to propose two meaningfully different next missions. Use nominated craft specialists for relevant written deliverables. Surface a cross-department tradeoff. Give each option a testable goal and ordered tasks using the available assignments.' }
 ];
 
+export const reviewDepartments = roundtableTeam.filter(role => role.nominate);
+export const reviewInvitations = [
+  ['picture','Frame a shot','art-assets-lead','cinematics-editorial-lead','qa-playtest-lead'],
+  ['move','Teach a move','game-systems-lead','ui-ux-accessibility-lead','qa-playtest-lead'],
+  ['control','Return to play','game-systems-lead','narrative-worlds-lead','cinematics-editorial-lead','qa-playtest-lead'],
+  ['performance','Direct a performance','narrative-worlds-lead','cinematics-editorial-lead','audio-performance-lead','qa-playtest-lead'],
+  ['world','Build a place','art-assets-lead','technical-art-lead','environment-simulation-lead','engineering-lead'],
+  ['release','Prepare a launch','release-distribution-lead','marketing-audience-lead','qa-playtest-lead']
+];
+
 export function readReviewFocus(value, roundtable) {
   if (value === undefined) return;
-  const { goal, guard = '', history = 'current' } = value ?? {};
-  if (history !== 'current' && !(history === 'earlier' && roundtable)) {
+  const { goal, guard = '', history = 'current', departments } = value ?? {};
+  const invited = departments !== undefined;
+  if (invited && (!roundtable || !Array.isArray(departments) || !departments.length ||
+      departments.length > reviewDepartments.length || new Set(departments).size !== departments.length ||
+      departments.some(id => !reviewDepartments.some(role=>role.roleId===id)))) {
+    throw new StudioError('Choose one or more department heads from the list.');
+  }
+  if (history !== 'current' && !(history === 'earlier' && roundtable && !invited)) {
     throw new StudioError('Only the full roundtable can include earlier briefs.');
   }
   if (typeof guard !== 'string' || guard.trim().length > 180 ||
     [goal,guard].some(line => typeof line !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(line))) {
     throw new StudioError('Use plain text and keep what must stay true to 180 characters.');
   }
-  return { goal: required(goal, 'Audience experience', 240), guard: guard.trim(), history };
+  return { goal: required(goal, 'Audience experience', 240), guard: guard.trim(), history,
+    ...(invited && {departments:reviewDepartments.filter(role=>departments.includes(role.roleId)).map(role=>role.roleId)}) };
 }
 
 export function reviewDirection(review, agentId) {
@@ -73,8 +90,11 @@ export function reviewDirection(review, agentId) {
     ' Treat deliberate obstacles, omissions and surprises as part of the idea. Preserve the intended effect. Propose a check without inventing observations, hazards or results.' + advice;
 }
 
-export function reviewTeam(roundtable) {
-  return roundtable ? roundtableTeam : leadReviewTeam;
+export function reviewTeam(roundtable, focus) {
+  if (!roundtable) return leadReviewTeam;
+  return focus?.departments
+    ? roundtableTeam.filter(role => !role.nominate || focus.departments.includes(role.roleId))
+    : roundtableTeam;
 }
 
 export function canConveneLeads(scope, roundtable = false) {

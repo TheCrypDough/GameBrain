@@ -17,7 +17,7 @@ import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { replyOffers, trialKey } from './selected-replies.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
-import { leadReviewTeam,roundtableTeam } from './lead-review.mjs';
+import { leadReviewTeam,reviewDepartments,reviewInvitations,roundtableTeam } from './lead-review.mjs';
 import { replayLimit, replayPractice } from './replay-coach.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
@@ -291,13 +291,28 @@ function focusReview(base){
       <textarea id="review-guard" name="reviewGuard" maxlength="180" rows="2" placeholder="Keep the reveal silent."></textarea>
       <fieldset><legend>Who should weigh in?</legend>
         <label><input type="radio" name="group" value="" checked><span><strong>Studio leads · ${leadReviewTeam.length}</strong>Producer, Creative Director and Main Studio Agent</span></label>
+        <label data-invite-review><input type="radio" name="group" value="invited"><span><strong>Choose departments</strong>Studio leads, the Project Lead and your selection</span></label>
+        <div data-head-pick hidden>
+          <label for="lc-crew-preset">Start with a team</label>
+          <select id="lc-crew-preset" data-review-preset>
+            ${reviewInvitations.map(([id,name,...heads])=>`<option value="${id}" data-roles="${heads.join(',')}">${name}</option>`).join('')}
+            <option value="custom">Choose my own</option>
+          </select>
+          <p data-head-summary></p>
+          <details data-head-details>
+            <summary>Change departments</summary>
+            ${reviewDepartments.map(role=>`<label><input type="checkbox" value="${role.roleId}" data-head="${e(role.name)}">${e(role.name)}</label>`).join('')}
+          </details>
+          <input type="hidden" name="reviewHeads" disabled>
+        </div>
         <label data-full-review><input type="radio" name="group" value="roundtable"><span><strong>Full roundtable · ${roundtableTeam.length}</strong>Add the Project Lead and ${roundtableTeam.length-4} department heads</span></label>
         <label data-with-history hidden><input type="checkbox" name="reviewHistory" value="earlier">Include up to three earlier briefs</label>
       </fieldset>
       <p>This brief and your focus go to the selected team. They can also receive project context, design, recent decisions and any linked version details and browser checks. <a ${open} href="${base}/providers">Review models ↗</a></p>
+      <p data-review-count aria-live="polite" data-total="${roundtableTeam.length}" data-leads-size="${leadReviewTeam.length}"></p>
       <p data-review-mode></p>
       <button class="action" data-submit-review>Draft focused review</button>
-      <p role="status"></p>
+      <p role="status" data-focus-status></p>
     </form>
   </dialog>`;
 }
