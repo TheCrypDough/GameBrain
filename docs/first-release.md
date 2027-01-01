@@ -221,7 +221,19 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 4. Open the corresponding creative tool. Return to the saved workflow for recent linked missions and notes. Open a task for its status and reply. **Save decision** records your observation and an optional revision, independently of review or release approval. Choose a follow-up to link the next workflow. A private result stays out of the next request. Pick a team or a person under **Next step**. Under **Bring work forward** choose up to six fields from earlier proposals. Check the exact text in the message preview. Everyone in the new assignment sees those fields. The saved step keeps the source links and the version of each field you chose. **Edit a copy** keeps that selection, which you can clear. A new follow-up starts empty.
 5. For independent review open the councils on a particular revision. Use the original version for comparisons. Creator decisions remain separate from agent suggestions.
 
-From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
+### Find the right tool and crew
+
+Open **Find in project** on a signed-in project page, or press Ctrl K (Command K on a Mac). Describe a goal in your own words. For example, try “turn a chapter into a film” or “I want a character who remembers me”. When Studio recognizes a goal, you get a question to consider and up to three starting points.
+
+* **Open tool** takes you into the editor. A host without the matching tool can still offer the team.
+* **Plan with crew** opens the matching team and its editable steps. A smaller job offers **Try workflow**.
+* **Meet specialist** opens one person’s role, method and assignment options.
+
+Use **Guide → Ask for help** to see the same first step beside local lessons. Choose **Find people for this question** to prepare a draft. Opening a result keeps the search private and starts no agent work. New tabs preserve your current editor by default.
+
+The suggestions use local vocabulary. If a sentence has several goals, try them individually. You can search directly with `@` for a person, `>` for a workflow or `#` for a tool.
+
+From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
 
 ### Direct an audition
 

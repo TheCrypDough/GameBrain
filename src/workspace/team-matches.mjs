@@ -68,7 +68,7 @@ const goals={
 };
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const namedTeams=[...genreTeams,...styleTeams];
-const phrases=[...namedTeams.map(({key,terms})=>[key,terms]),
+export const phrases=[...namedTeams.map(({key,terms})=>[key,terms]),
   ...Object.entries(goals).map(([key,v])=>[key,v.split('|')])];
 const game=new Set(['game','ar','vr','mmo']);
 const film=new Set(['film','feature','animation','stopmotion','series','interactive','short']);
