@@ -76,6 +76,49 @@ function record({root,path,files,shot,sets,selected,rows,available},e){
     </form></details>`;
 }
 
+function comparisonTools(){
+  return `<div class="tk-view" data-view-tools hidden>
+    <div role="group" aria-label="Compare pictures" class="tk-modes">
+      <button type="button" class="quiet" data-look="pair" aria-pressed="true">Pair</button>
+      <button type="button" class="quiet" data-look="wipe" aria-pressed="false">Wipe</button>
+      <button type="button" class="quiet" data-look="blend" aria-pressed="false">Blend</button>
+      <button type="button" class="quiet" data-look="difference" aria-pressed="false">Difference</button>
+    </div>
+    <div data-lens hidden>
+      <div class="tk-line"><small data-mode-tip></small>
+        <button type="button" class="quiet" data-magnify aria-pressed="false">Zoom 2×</button></div>
+      <label class="tk-mix"><span>A</span>
+        <input type="range" data-mix aria-label="Share of take B" value="50" min="0" max="100" step="1">
+        <span>B</span></label>
+      <small data-pan-tip hidden>Tap a detail or use the arrow keys on the picture to move. Press Escape to reset.</small>
+    </div>
+  </div>`;
+}
+
+function timing(){
+  return `<details class="tk-sync" data-sync hidden><summary>Match an action</summary>
+    <p>Find the same moment in each clip, such as the start of a turn. Pause on A’s turn and set A. Scrub to B’s turn and set B.</p>
+    <div class="tk-anchors">
+      ${['A','B'].map((v,i)=>`<div>
+        <label>${v} · seconds from in
+          <input type="number" required min="0" step=".001" data-cue="${i}" inputmode="decimal">
+        </label>
+        <button type="button" class="quiet" data-sync-now="${i}">Set ${v} here</button>
+      </div>`).join('')}
+    </div>
+    <div class="tk-line">
+      <button type="button" class="action" data-align>Line up moments</button>
+      <button type="button" class="quiet" data-unlock>Reset timing</button>
+    </div>
+    <small data-sync-note role="status"></small>
+    <small>Use a saved mark or enter seconds. This alignment is temporary. The clips and saved marks stay as they are.</small>
+  </details>
+  <div class="tk-line" data-pair-link hidden>
+    <button type="button" class="quiet">Copy private comparison link</button>
+    <input hidden readonly type="url" aria-label="Private comparison link">
+  </div>`;
+}
+
 function monitors({rows,available,code},video,e){
   const ready=available?rows.filter(r=>r.pinned):[];
   if(!ready.length)return '';
@@ -83,25 +126,28 @@ function monitors({rows,available,code},video,e){
   const pair=[first,ready.find(r=>r!==first)].filter(Boolean);
   return `<section class="tk-monitors" id="compare" aria-label="Compare takes">
     <h2 class="tk-visually">Compare performances</h2>
+    ${pair.length===2?comparisonTools():''}
     <div class="tk-grid" data-sides="${pair.length}">
       ${pair.map((pick,i)=>`<section class="tk-screen" data-side="${i}">
         <label><b>${i?'B':'A'}</b><select aria-label="Take ${i?'B':'A'}">
           ${i?'<option value="">Solo A</option>':''}${ready.map(r=>option(r.id,'T'+String(r.ordinal).padStart(2,'0')+' · '+r.filename+' · '+r.label,pick.id,e)).join('')}</select></label>
-        <video playsinline preload="metadata" muted aria-label="Take ${i?'B':'A'} preview"></video>
+        <div class="tk-picture"><video playsinline preload="metadata" muted aria-label="Take ${i?'B':'A'} preview"></video></div>
         <div class="tk-line"><button type="button" class="quiet" data-listen aria-pressed="false">Listen to ${i?'B':'A'}</button>
           <a href="#take-${pick.id}" data-review-link>Review this take ↓</a></div>
         <p data-detail></p>
       </section>`).join('')}
+      ${pair.length===2?'<div data-focus-area hidden role="group" aria-label="Zoomed view. Use the arrow keys to move."></div>':''}
     </div>
     <div class="tk-transport">
       <button type="button" class="action" data-play>${pair.length===2?'Play both':'Play take'}</button>
       <input type="range" min="0" value="0" step="1" aria-label="Time from trim in milliseconds" data-scrub>
-      <output data-clock>0.000 s</output>
+      <output data-clock aria-live="off">0.000 s</output>
       <button type="button" class="quiet" data-rewind>Restart</button>
       <div class="tk-line" role="group" aria-label="Fine timing"><button type="button" class="quiet" data-shift="-100">−0.1 s</button>
         <button type="button" class="quiet" data-shift="100">+0.1 s</button></div>
     </div>
     <p class="tk-muted" role="status" data-monitor-status>${code} · Measured from the start of each trim.</p>
+    ${pair.length===2?timing():''}
   </section>`;
 }
 
@@ -117,7 +163,7 @@ function takeCard({root,base,available,current},row,video,e){
     </div>`;
   }
   return `<article id="take-${row.id}" data-take="${row.id}" data-file="${row.pinned&&available?preview(row.asset_id,row.file):''}"
-      data-in="${row.start_ms}" data-out="${row.end_ms}" data-code="${row.slate}">
+      data-in="${row.start_ms}" data-out="${row.end_ms}" data-code="${row.slate}" data-last-mark="${row.mark_ms??''}">
     <header class="tk-line"><h3>${row.slate}</h3>${badge(row,video)}
       ${available&&row.pinned?'<a href="#compare" data-show>Watch ↑</a>':''}</header>
     <p><a href="/studio/library/assets/${row.asset_id}#version-${row.file}">${e(row.filename)} · ${e(row.label)}</a>
@@ -158,6 +204,7 @@ function detail(view,e){
     <h1>${e(shot.title)}</h1><p dir="auto">${e(shot.picture)}</p>
     ${current.version!==board.version?`<p>Logging against v${board.version}. <a href="${root}/content/storyboards/${board.id}/${current.version}#shot-${shot.id}">Check latest board · v${current.version} →</a></p>`:''}
     ${monitors(view,video,e)}
+    <p data-pair-status role="status"></p>
     ${record(view,e)}
     ${rows.length?`<h2>All takes · ${rows.length}</h2><div class="tk-grid tk-cards">${rows.map(row=>takeCard(view,row,video,e)).join('')}</div>`:
       '<p>Start with a short test. Change one gesture or camera angle for take two. You can play them together here.</p>'}`;

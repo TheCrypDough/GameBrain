@@ -1318,6 +1318,9 @@
   if (find('[data-take-log]')) add('Compare performances', [
     ['Start with a test', 'Open a storyboard shot. Pin a short MP4 or WebM to the project. Use Whole clip or give its in and out points in seconds. The shot keeps its code if you move it.', '[data-choose-shot], [data-tk-save], .tk-top'],
     ['Listen for one detail', 'Choose A and B and press Play both. The trims start together. Listen to one side at a time. For a longer take, choose Solo A in B.', '[data-scrub], [data-tk-filter], #log'],
+    ...(find('[data-view-tools]')?[
+      ['Inspect a detail', 'Wipe from one take to the other. Blend the images to see differences in pose. In Difference, unchanged pixels look black. Zoom to inspect a detail.', '[data-view-tools]'],
+      ['Line up an action', 'Set the same gesture on A and B at their own times. Line up moments to play the overlap. Each mark keeps the time of its own take.', '[data-sync] summary']]:[]),
     ['Ask the crew', 'After a decision, ask the Continuity Editor, Asset Librarian and Film Director for a playback check. Check for player control in a game. Include your note only if you choose to.', '.tk-saved a'],
     ['Keep the choice private', 'Mark a moment and save a decision. Placing a keeper creates a new board version. Old takes and reference sets stay available for comparison.', '[data-note], #log, .tk-index']]);
   if (find('[data-asset-book]')) add('Keep assets consistent', [
