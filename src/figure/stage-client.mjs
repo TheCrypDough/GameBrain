@@ -12,6 +12,7 @@ import {voiceDesk} from './stage-voice-client.mjs';
 import {opticsDesk} from './stage-optics-client.mjs';
 import {opticsAt,cutOptics} from './stage-optics.mjs';
 import {detach} from './stage-voice.mjs';
+import {foregroundDesk} from './stage-foreground-client.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
@@ -172,11 +173,34 @@ function showImageState(){
   text.textContent=model.message()||(!wait?'':loading?'Opening the background…':
     'Background unavailable. Pin the original image and reopen, or choose a different set.');
   canvas.hidden=wait||!draw;
+  el('foreground').disabled=canvas.hidden||!!busy||!!cameras.display();
   if(canvas.hidden)el('monitor-labels').hidden=true;
   el('off').hidden=wait||!!draw;
   if(wait)stop();
   return !wait;
 }
+foregroundDesk({
+  el,
+  open(){
+    const image=draw?.artwork();
+    if(!image||plan.plate?.mode!=='flat'||waitingForImage()||cameras.display()||busy)return;
+    stop();availability();
+    return {image,front:plan.plate.front};
+  },
+  preview(front,board){
+    try{
+      draw(frame,{...plan,plate:{...plan.plate,front}},undefined,false,lines.mix()?.mouths);
+      board.width=canvas.width;board.height=canvas.height;
+      board.getContext('2d').drawImage(canvas,0,0);
+    }finally{drawMonitor();}
+  },
+  save(front){
+    change(({plan})=>{
+      if(front.length)plan.plate.front=front;
+      else delete plan.plate.front;
+    });
+  }
+});
 function imageControls(){
   const info=plan.plate;
   el('plan="set"').querySelector('[value="photo"]').disabled=!info;
@@ -187,9 +211,11 @@ function imageControls(){
   const sphere=info.mode==='sphere';
   el('projection').value=info.mode;
   el('flat').hidden=sphere;
+  el('foreground').textContent=info.front?'Edit foreground · '+info.front.length:'Trace foreground';
   el('sphere').hidden=!sphere;
   el('notes').textContent=sphere?'Use a 2:1 equirectangular image. The view turns with the camera. Walking forward will not reveal new geometry.':
     'This image stays framed behind the cast. Zoom in to leave room for cropping. Try deep focus to keep details sharp.';
+  if(sphere&&info.front)el('notes').textContent+=' Your foreground shapes return in Framed still.';
   for(const node of all('adjust')){
     const key=node.dataset.fsAdjust;
     node.value=info[key];

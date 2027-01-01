@@ -213,6 +213,78 @@ def cameras(scene, data):
             last = orientation
 
 
+def foreground(scene, picture, paths, scale, offset):
+    """Pack just the traced pixels at the camera gate, above the render."""
+    import numpy as np
+
+    width, height = scene.render.resolution_x, scene.render.resolution_y
+    source_w, source_h = picture.size
+    pixels = np.empty(source_w * source_h * 4, dtype=np.float32)
+    picture.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(source_h, source_w, 4)
+    output = np.zeros((height, width, 4), dtype=np.float32)
+    # Blender's first row is at the bottom. The outlines start at the top.
+    u = ((np.arange(width) + .5) / width * scale[0] + offset[0])
+    v = ((np.arange(height) + .5) / height * scale[1] + offset[1])
+    fx = np.clip(u * source_w - .5, 0, source_w - 1)
+    i = fx.astype(int)
+    j = np.minimum(i + 1, source_w - 1)
+    a = (fx - i)[:, None]
+    for row, t in enumerate(v):
+        y = (1 - t) * 10000
+        covered = np.zeros(width, dtype=bool)
+        for contour in paths:
+            # Use half-open edges so a corner contributes once.
+            hits = []
+            for k, (x1, y1) in enumerate(contour):
+                x2, y2 = contour[k - 1]
+                if (y1 > y) != (y2 > y):
+                    hits.append((x1 + (x2 - x1) * (y - y1) / (y2 - y1)) / 10000)
+            cols = np.searchsorted(u, sorted(hits))
+            for left, right in zip(cols[::2], cols[1::2]):
+                covered[left:right] = True
+        if not covered.any():
+            continue
+        fy = max(0, min(source_h - 1, t * source_h - .5))
+        lo = math.floor(fy)
+        hi = min(lo + 1, source_h - 1)
+        f = fy - lo
+        bottom = pixels[lo, i] * (1 - a) + pixels[lo, j] * a
+        top = pixels[hi, i] * (1 - a) + pixels[hi, j] * a
+        output[row, covered] = bottom[covered] * (1 - f) + top[covered] * f
+    image = bpy.data.images.new("Foreground", width=width, height=height, alpha=True)
+    image.pixels.foreach_set(output.ravel())
+    image.update()
+    image.pack()
+    if hasattr(scene, "compositor_effects") or hasattr(scene, "compositing_node_group"):
+        tree = bpy.data.node_groups.new("Foreground", "CompositorNodeTree")
+        tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        if hasattr(scene, "compositor_effects"):
+            effect = scene.compositor_effects.new("Foreground")
+            effect.node_group = tree
+            effect.enable_for_render = True
+        else:
+            scene.compositing_node_group = tree
+        target = tree.nodes.new("NodeGroupOutput")
+    else:
+        scene.use_nodes = True
+        tree = scene.node_tree
+        tree.nodes.clear()
+        target = tree.nodes.new("CompositorNodeComposite")
+    render = tree.nodes.new("CompositorNodeRLayers")
+    plate = tree.nodes.new("CompositorNodeImage")
+    plate.image = image
+    over = tree.nodes.new("CompositorNodeAlphaOver")
+    render.location = (-530, 200)
+    plate.location = (-530, -160)
+    over.location = (-200, 100)
+    target.location = (120, 100)
+    inputs = [socket for socket in over.inputs if socket.type == "RGBA"]
+    tree.links.new(render.outputs["Image"], inputs[0])
+    tree.links.new(plate.outputs["Image"], inputs[1])
+    tree.links.new(over.outputs["Image"], target.inputs[0])
+
+
 def background(scene, folder, data, utility):
     plate = data["plan"]["plate"]
     image = bpy.data.images.load("//" + media(folder, data["files"]["plate"], "png").as_posix())
@@ -240,6 +312,8 @@ def background(scene, folder, data, utility):
         move.inputs["Scale"].default_value = (w, h, 1)
         move.inputs["Location"].default_value = ((1 - w) * (.5 + .005 * plate["x"]),
                                                 (1 - h) * (.5 + .005 * plate["y"]), 0)
+        if plate.get("front"):
+            foreground(scene, image, plate["front"], (w, h), move.inputs["Location"].default_value)
     art.image = image
     link(move.outputs["Vector"], art.inputs["Vector"])
     link(art.outputs["Color"], lamp.inputs["Color"])

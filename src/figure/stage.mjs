@@ -15,17 +15,49 @@ export const plateModes={flat:'Framed still',sphere:'360° panorama'};
 export function plateFor(version){
   return {version,mode:'flat',zoom:110,x:0,y:0,heading:0,tilt:0,shadow:40};
 }
+// Coordinates run across and down the original image, in 1/10000 steps.
+// Keep one unambiguous contour per shape for all three renderers.
+const turn=([x,y],[a,b],[u,v])=>(a-x)*(v-y)-(b-y)*(u-x);
+function meets(a,b,c,d){
+  for(let i=0;i<2;i++){
+    if(Math.max(a[i],b[i])<Math.min(c[i],d[i])||Math.max(c[i],d[i])<Math.min(a[i],b[i]))return false;
+  }
+  return Math.sign(turn(a,b,c))*Math.sign(turn(a,b,d))<=0&&Math.sign(turn(c,d,a))*Math.sign(turn(c,d,b))<=0;
+}
+export function outline(points){
+  if(!Array.isArray(points)||points.length<3||points.length>32||
+    !points.every(p=>Array.isArray(p)&&p.length===2&&integer(p[0],0,10000)&&integer(p[1],0,10000)))
+    throw Error('Use 3 to 32 points inside the picture.');
+  let area=0;
+  const n=points.length;
+  for(let i=0;i<n;i++){
+    const a=points[i],b=points[(i+1)%n],c=points[(i+2)%n];
+    area+=a[0]*b[1]-a[1]*b[0];
+    if(a[0]===b[0]&&a[1]===b[1]||turn(a,b,c)===0&&
+      (b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])<0)
+      throw Error('Move the point away from the previous edge.');
+    for(let j=i+2;j<n;j++){
+      if(i===0&&j===n-1)continue;
+      if(meets(a,b,points[j],points[(j+1)%n]))throw Error('Keep the outline from crossing itself.');
+    }
+  }
+  if(!area)throw Error('Outline an area with at least three corners.');
+  return points.map(([x,y])=>[x,y]);
+}
+
 export function readPlate(plate){
-  if(!keys(plate,['version','mode','zoom','x','y','heading','tilt','shadow'])||
+  const front=plate&&Object.hasOwn(plate,'front');
+  if(!keys(plate,['version','mode','zoom','x','y','heading','tilt','shadow',...(front?['front']:[])])||
     typeof plate.version!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(plate.version)||
     !valid(plateModes,plate.mode)||!integer(plate.zoom,100,300)||
     !integer(plate.x,-100,100)||!integer(plate.y,-100,100)||!integer(plate.heading,-180,180)||
     !integer(plate.tilt,-45,45)||!integer(plate.shadow,0,90))
       throw new Error('Check the pinned image, framing and shadow.');
-  return {version:plate.version,...plateSettings(plate)};
+  if(front&&(!Array.isArray(plate.front)||!plate.front.length||plate.front.length>6))throw Error('Keep up to six foreground shapes.');
+  return {version:plate.version,...plateSettings(plate),...(front&&{front:plate.front.map(outline)})};
 }
-export function plateSettings({mode,zoom,x,y,heading,tilt,shadow}){
-  return {mode,zoom,x,y,heading,tilt,shadow};
+export function plateSettings({mode,zoom,x,y,heading,tilt,shadow,front}){
+  return {mode,zoom,x,y,heading,tilt,shadow,...(mode==='flat'&&front&&{front})};
 }
 
 export function pieceFor(version){

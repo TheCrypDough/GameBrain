@@ -571,6 +571,12 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+#### Put a performer behind a foreground object
+
+With **Framed still** selected, open **Trace foreground**. Tap around a rail or counter. Drag a corner to refine it. Use **See with cast** to check the current shot, then **Apply foreground**. Switch shapes by number, clear a shape or undo the whole edit. You can use up to six separate outlines of 3–32 points. The keyboard instructions are inside the tool.
+
+The outlines follow the full picture through a crop. They are hidden in 360° mode. They cover the cast in the movie, but disappear during player control so you can see your character and the choices. A closing shot restores them. A branch with no closing shot keeps the player view. This is a cutout from one still. Check the edges after changing the lens or framing. Moving objects and a camera travelling behind them need separate geometry.
+
 ### Change the lens or dolly zoom
 
 In **Film stage → Camera**, choose a **Lens** or open **Dial in a lens** for any whole millimetre from 14 to 200. Pause on a face and watch what happens to the background.
@@ -3766,7 +3772,7 @@ In **Splat camera**, open an approved pass. Scrub to a frame and choose **Bring 
 
 Confirm your rights to the background and choose **Pin and open Film stage**. This uses the private Library and the host’s local browser renderer. The JPEG keeps the source credit, terms, camera version and frame number. Repeating the same request reuses a matching pinned image. A hold during rendering stops the save.
 
-The new draft starts with one fixed shot, a lens close to the source and an approximate camera height. For a panorama, check the horizon under **Set & light**. Tilt compensation stops at 45°. Look at the feet and the contact shadow. Check the actor against a known door or step before trusting scale. Both backgrounds are pictures. They cannot hide an actor behind a pillar or reveal new surfaces as the camera moves. Keep the original scan for walking and new viewpoints. Choose **Save scene** separately.
+The new draft starts with one fixed shot, a lens close to the source and an approximate camera height. For a panorama, check the horizon under **Set & light**. Tilt compensation stops at 45°. Look at the feet and the contact shadow. Check the actor against a known door or step before trusting scale. Both backgrounds are pictures. For a fixed view, [trace the pillar](#put-a-performer-behind-a-foreground-object) to place it in front of the actor. Neither background reveals new surfaces as the camera moves. Keep the original scan for walking and new viewpoints. Choose **Save scene** separately.
 
 #### Walk out of the shot
 
