@@ -1,3 +1,4 @@
+import {lensOptions} from './stage-optics.mjs';
 import {attention} from './stage-focus.mjs';
 import {views,sizes,heights,lights,moves,focusModes} from './stage.mjs';
 
@@ -9,7 +10,7 @@ export const cameraShapes={
 const choices={
   view:views,size:sizes,height:heights,
   yaw:{'-24':'-24','-12':'-12',0:'0',12:'12',24:'24'},
-  lens:{28:'28',40:'40',65:'65',85:'85'},move:moves,light:lights,focus:{...focusModes,...attention},
+  lens:lensOptions,move:moves,light:lights,focus:{...focusModes,...attention},
   frames:Object.fromEntries([3,6,12,18,24,30,36,42,48,60,72,96,120,144,192,240].map(n=>[n,String(n)]))
 };
 function option(key,label,why){

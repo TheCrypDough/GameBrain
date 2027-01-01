@@ -263,6 +263,34 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
               ${select('shot','lens','Lens',lenses)}
               ${select('shot','focus','Focus',focusModes)}
             </div>
+            <div data-fs-optics class="fs-optics">
+              <div class="fs-pair">
+                <label>As the lens changes
+                  <select data-fs-distance>
+                    <option value="frame">Keep framing</option>
+                    <option value="distance">Keep distance</option>
+                  </select>
+                </label>
+                <label>End lens
+                  <select data-fs-end-lens>
+                    <option value="">No zoom</option>
+                    ${options(lenses)}
+                  </select>
+                </label>
+              </div>
+              <p><strong data-fs-lens-now></strong> <span data-fs-lens-tip></span></p>
+              <div data-fs-lens-part hidden>
+                <p>This shot uses part of the original camera move. Both lens values refer to the full move.</p>
+                <button type="button" data-fs-whole-move>Fit full move to this shot</button>
+              </div>
+              <details>
+                <summary>Dial in a lens · 14–200 mm</summary>
+                <div class="fs-pair">
+                  <label>Start (mm)<input type="number" inputmode="numeric" data-fs-mm min="14" max="200" step="1" required></label>
+                  <label>End (mm)<input type="number" inputmode="numeric" data-fs-end-mm min="14" max="200" step="1" placeholder="No zoom"></label>
+                </div>
+              </details>
+            </div>
             <div data-fs-blender-track hidden>
               <strong>Blender camera</strong>
               <p>Position, rotation, lens and focus follow the returned motion. Changing the length retimes it.</p>

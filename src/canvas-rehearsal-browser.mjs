@@ -107,7 +107,7 @@ export function firstRehearsal(root,base,prepare){
     offer(info,'Ask about this level',()=>info.games[info.genre]+' rehearsal · '+(labels.join(' / ')||'Default settings')+'. '+info.tryIt);
   }
   async function showFilm(info,current){
-    const [{setup},{stageTime,views,sizes,moves,heights,focusModes}]=await Promise.all([import('./figure/stage-frame.mjs'),import('./figure/stage.mjs')]);
+    const [{setup},{stageTime,views,sizes,moves,heights,focusModes,lensCue,opticsAt}]=await Promise.all([import('./figure/stage-frame.mjs'),import('./figure/stage.mjs')]);
     if(current!==session)return;
     const {frames,fps,shots}=stageTime(info.plan),canvas=document.createElement('canvas');
     canvas.setAttribute('aria-label','Silent staging test with stand-ins');
@@ -157,7 +157,7 @@ export function firstRehearsal(root,base,prepare){
         'Camera rehearsal. Frame '+(frame+1)+' of '+frames+' at '+fps+' fps. Shot '+(index+1)+' starts on frame '+(start+1)+'.',
         'Zero-based offsets · scene '+frame+', shot '+(frame-start)+'.',
         info.labels.join(' · '),
-        [views[shot.view],sizes[shot.size],moves[shot.move],heights[shot.height],shot.lens+' mm',focusModes[shot.focus]].join(' · ')
+        [views[shot.view],sizes[shot.size],moves[shot.move],heights[shot.height],lensCue(shot)+(shot.endLens?' ('+opticsAt(shot,frame-start).mm.toFixed(1)+' mm here)':''),focusModes[shot.focus]].join(' · ')
       ].join('\n');
     });
   }

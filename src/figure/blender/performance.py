@@ -200,7 +200,7 @@ def cameras(scene, data):
             camera.rotation_quaternion = orientation
             camera.keyframe_insert("location", frame=frame + 1)
             camera.keyframe_insert("rotation_quaternion", frame=frame + 1)
-            if "track" in plan:
+            if "track" in plan or "endLens" in plan:
                 lens.lens = 10.125 / math.tan(math.radians(point[7]) * .5)
                 lens.keyframe_insert("lens", frame=frame + 1)
             if "track" in plan or "pull" in plan:

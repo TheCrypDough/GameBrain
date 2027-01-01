@@ -1,8 +1,8 @@
 import {stageSuggestions} from './pitch.mjs';
-import {sizes,heights,lenses,moves,focusModes,sets,lights} from './stage.mjs';
+import {sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
 import {stageStyles} from './stage-style.mjs';
 
-const names={size:sizes,height:heights,lens:lenses,move:moves,focus:focusModes,style:stageStyles,light:lights,set:sets};
+const names={size:sizes,height:heights,move:moves,focus:focusModes,style:stageStyles,light:lights,set:sets};
 
 // Only fixed controls enter the preview. Never interpolate a model's words
 // into a selector, a camera value, a saved stage or a provider request.
@@ -11,11 +11,19 @@ export function canvasDirection({lines,frame},e){
     const choices=stageSuggestions(line);
     function options(scene){
       const buttons=choices.filter(([key])=>['set','light'].includes(key)===scene).map(([key,value])=>
-        `<button type="button" data-fs-try="${key}" data-option="${value}" aria-pressed="false">${e(names[key][value])}</button>`);
+        `<button type="button" data-fs-try="${key}" data-option="${value}" aria-pressed="false">${e(key==='lens'?value+' mm':names[key][value])}</button>`);
       return !buttons.length?'':`<div class="fs-try-options"><small>${scene?'Whole scene':'Current shot'}</small>${buttons.join('')}</div>`;
     }
     return `<article data-fs-suggestion${index?' hidden':''}>
       <p dir="auto">${e(line)}</p>
+      ${choices.some(([key])=>key==='lens')?`<label>Try a lens
+        <select data-fs-lens-trial>
+          <option value="frame">Keep framing</option>
+          <option value="distance">Keep distance</option>
+          <option value="zoom">Zoom to this lens</option>
+          <option value="dolly">Dolly zoom to this lens</option>
+        </select>
+      </label>`:''}
       ${choices.length?options(false)+options(true):'<small>No setting matched. Keep this line in view as you direct.</small>'}
     </article>`;
   });

@@ -571,6 +571,18 @@ A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds tota
 
 On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
 
+### Change the lens or dolly zoom
+
+In **Film stage → Camera**, choose a **Lens** or open **Dial in a lens** for any whole millimetre from 14 to 200. Pause on a face and watch what happens to the background.
+
+- **Keep framing** moves the camera as you change the lens. A longer lens brings distant scenery forward while the subject stays about the same size.
+- **Keep distance** uses the camera distance from when you selected it. Try 90 mm after 65 mm for a tighter shot. Framing, subject, angle and movement controls can still move the camera.
+- **End lens** animates the change. Pair it with **Keep framing** for a dolly zoom, or **Keep distance** for an optical zoom. Choose **Locked** to remove any extra push or arc. The reading under the menus shows the current frame.
+
+Try “One continuous 3 second shot with a dolly zoom from 35 mm to 90 mm” in your opening pitch. On Canvas you can also select a specialist’s line, choose **Try in Film stage**, choose how to try a lens and tap its value. **Undo edit** restores the previous move.
+
+**Cut here** keeps the part of the camera move on each side of the cut. **Fit full move to this shot** plays the whole move in the selected part. Your shot list keeps these settings. The MP4, playable scene and engine camera samples use the same lens curve. Blender receives editable lens keys. A camera returned from Blender controls its own lens until you choose **Use Studio camera**.
+
 ### Pull focus from one performer to the other
 
 In **Film stage → Camera**, try a shot with two performers and turn the camera so one is nearer. Under **Focus on a performer**, follow either face or move from A to B or B to A. Mark **Start here** and **Finish here** while scrubbing, or enter shot frames starting at 1. Focus follows moving heads. Keep the distance readout in view while you play. When the faces share a depth, a change of angle is often clearer than more blur.
@@ -5663,7 +5675,7 @@ A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence b
 
 The next specialist is asked to propose one change, name the tradeoff, explain how to compare versions and say what to watch for. You decide whether to try it. An answer is a proposal until you have seen the result in a build or a cut.
 
-**Try in Film stage** puts the selected lines beside a working 3D scene. Choose a line, try a camera move, focus, lens or look on the current shot, then undo to compare. Changing the set or light applies to the whole scene. Try **Moonlit court** or **Midnight rooftop** for night exteriors. Blender and Godot receive the night palette and two editable lights in the courtyard. The stars and moon are part of the browser sky.
+**Try in Film stage** puts the selected lines beside a working 3D scene. When a specialist suggests a lens, [try it at the same distance or animate a dolly zoom](#change-the-lens-or-dolly-zoom). Choose a line, try a camera move, focus, lens or look on the current shot, then undo to compare. Changing the set or light applies to the whole scene. Try **Moonlit court** or **Midnight rooftop** for night exteriors. Blender and Godot receive the night palette and two editable lights in the courtyard. The stars and moon are part of the browser sky.
 
 If the replies came from a Canvas rehearsal, choose the matching editor to return to the original frame and stand-ins or to the original starter level. Direct replies and combinations keep the link even if the pitch changes. Unrelated advice opens on a fresh starting setup. Neither editor sends the quoted words to a model or puts them in the work.
 

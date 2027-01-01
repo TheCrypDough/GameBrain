@@ -225,9 +225,9 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
     }
     await page.close();
   });
-  await t.test('a moonlit court reopens with two editable hanging lanterns',{skip:!executable},async()=>{
+  await t.test('a moonlit court reopens with two editable hanging lanterns and a keyed dolly zoom',{skip:!executable},async()=>{
     const night=s.filmStage.save(p,take,{id:randomUUID(),partner:null,
-      plan:{...coverage(false,'frost'),set:'nightcourt',shots:[shot('stage',12)]}});
+      plan:{...coverage(false,'frost'),set:'nightcourt',shots:[{...shot('stage',13),lens:35,endLens:90}]}});
     const response=await post(entry.replace(id,night)+'?export=blender',{...field,format:'blend'});
     assert.equal(response.status,200,response.ok?'':await response.text());
     const file=join(tmp,'Moonlit.blend');
@@ -238,6 +238,13 @@ lights = [obj for obj in bpy.context.scene.objects if obj.type == "LIGHT" and ob
 assert len(lights) == 2 and all(light.data.energy > 0 for light in lights)
 assert sorted(round(obj.location.x, 2) for obj in lights) == [-2.96, 2.96]
 assert all(round(obj.location.z, 2) == 1.63 for obj in lights)
+scene = bpy.context.scene
+samples = []
+for frame, expected in [(1, 35), (7, 62.5), (13, 90)]:
+    scene.frame_set(frame)
+    assert abs(scene.camera.data.lens - expected) < 0.001
+    samples.append(scene.camera.location.y)
+assert abs(samples[-1] - samples[0]) > 1
 print("Both lanterns present")`;
     const {stdout}=await execute(executable,[...fresh,'--python-expr',proof,'--',file],options);
     assert.match(stdout,/Both lanterns present/u);

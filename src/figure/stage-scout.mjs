@@ -1,3 +1,4 @@
+import {lensCue} from './stage-optics.mjs';
 import {vantagePoints} from './stage-site.mjs';
 import {locationGround,openBearing} from './stage-ground.mjs';
 
@@ -17,7 +18,7 @@ export function scoutBrief({plan,cast},index,note){
     label+' '+(pier?'landing':height+'m')+' '+heading+'°');
   return [
     [land.landform,land.light,land.weather].join(', ')+'. '+cast.length+' on stage.',
-    'Shot '+(index+1)+', '+(shot.track?'Blender camera':shot.lens+' mm')+'. Set at '+vantagePoints[point]+' '+bearing+'°.',
+    'Shot '+(index+1)+', '+(shot.track?'Blender camera':lensCue(shot))+'. Set at '+vantagePoints[point]+' '+bearing+'°.',
     'Height above water and open view from north. '+survey.join(', ')+'.',
     note
   ].filter(Boolean).join(' ');

@@ -11,7 +11,7 @@ import {lighting,moves,timing} from './recipe.mjs';
 import {nightSet,stageLight} from './stage-set.mjs';
 import {stageTime,fps} from './stage.mjs';
 import {filmedAction} from './film-performance.mjs';
-import {frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
+import {stageCamera,frameCamera,mark,modelPlacement,performer} from './stage-blocking.mjs';
 import {spots,radius} from './inside-rules.mjs';
 import {unpackFilm} from './film-media.mjs';
 import {worldGlb,outdoor} from './film-world.mjs';
@@ -56,7 +56,7 @@ async function nativeActor(figure,performance){
 async function blocking({scene,assets},save,model){
   const {figures,plan,mouths,speaking,settings}=scene;
   const {frames,width,height,shots}=stageTime(plan);
-  const world=new T.Scene(),camera=new T.PerspectiveCamera();
+  const world=new T.Scene(),camera=stageCamera(T);
   const pair=figures.length===2,cast=[],players=[],files={};
   const step=plan.style?.step??1;
   for(const [slot,bytes] of assets){
