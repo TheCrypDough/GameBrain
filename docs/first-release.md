@@ -3770,7 +3770,17 @@ Turn one camera pass into a small game. Use the built-in **The Orrery** for a fi
 3. At the finish choose **Compare**. Swap **My take** and **Director** at the same instant. **Next shot** visits each mark. Press Play to see how your off-centre choices change the move. If that path crosses a wall or leaves the walking area, your angles play on the director’s original path. Either film can return to walking at the held frame. Starting over or closing the page clears the player's take.
 4. **Download playable HTML** keeps the title and clues in a single silent game. Open the file in a browser with WebGL 2. No network or Studio account is needed. The game does not change the saved pass. A hold or new review blocks an older form, but cannot recall a copy already downloaded.
 
-The file includes the visible point sample, its directional color when present, camera route, walls, credit, rights, title and clues. A recipient can extract these. Confirm permission before exporting an imported scene. Check that the credit is appropriate to share. The source file, project IDs, library paths and private review stay in Studio. Keep the game private unless cleared for release. A camera path crossing a wall or leaving the 500 m walking area needs a new pass before it can become a game.
+The file includes the visible point sample, its directional color when present, camera route, walls, climbs, credit, rights, title and clues. A recipient can extract these. Confirm permission before exporting an imported scene. Check that the credit is appropriate to share. The source file, project IDs, library paths and private review stay in Studio. Keep the game private unless cleared for release. A camera path crossing a wall or leaving the 500 m walking area needs a new pass before it can become a game.
+
+#### Open a scan camera in Blender
+
+In **Splat camera**, review a saved picture, then open **Continue in Blender**. The Studio host uses its configured Blender executable. Check the frame in both tools before you change it.
+
+1. **Download camera only** gives you a native file with one location, orientation and lens key per frame. Use this to place your own set under a rehearsed move. Leave camera view to see the original path guide. It stays out of renders.
+2. **Download camera and model** uses Blender 5.3 with [Gaussian point clouds](https://docs.blender.org/manual/en/5.3/modeling/point_cloud/properties.html). For an imported scene, confirm permission for this copy. Anyone with the file can extract the visible sample, credits and rights. Only include material you can share. The model follows the pass orientation, scale, floor lift and visibility cutoff. Inspect the first and last stops in Rendered view. Point size, lighting, opacity and exposure can look different in Blender.
+3. Play at 24 fps. Timeline markers identify each stop. The first picture is Blender frame 1. Add one to the Studio frame number to compare. **Foot cues.csv** in Blender’s Text Editor keeps both frame numbers, the foot and the surface. The scene is silent. Camera positions include any climb and handheld movement.
+
+Both files contain precise local positions. The scan source, original centre, wall and climb outlines, project and pass names, private notes and Library identifiers stay in Studio. Use a separate copy for changes. A new hold prevents another export from an older approval.
 
 #### Make a splat from one photograph
 

@@ -111,6 +111,28 @@ function wallControls(edit) {
   <button type="button" data-wall-hit hidden></button>`;
 }
 
+function blenderDesk({base,take,source:{pin},canBlend,notes},e,hidden){
+  const review=notes[0];
+  if(review?.decision!=='approve')return '';
+  return `<details class="gs-more sp-trail" data-blender>
+    <summary>Continue in Blender · v${take.version}</summary>
+    <p>Open an editable camera with ${take.report.frames} keyed frames at 24 fps. Jump between stop markers. Blender starts at frame 1.</p>
+    <strong data-blender-frame></strong>
+    ${canBlend?`<form action="${base}/${take.id}/blender" method="post">
+      ${hidden('digest',take.digest)}${hidden('review',review.id)}
+      <p>The move includes local positions, framing and a silent foot cue sheet. Add your own set or include the visible model. Walls, climb outlines and notes stay in Studio.</p>
+      <div><button name="include" value="camera">Download camera only</button></div>
+    </form>
+    <form action="${base}/${take.id}/blender" method="post">
+      ${hidden('digest',take.digest)}${hidden('review',review.id)}
+      <p>Use Blender 5.3 with Gaussian splats for the model. Anyone with the file can extract ${take.report.visible.toLocaleString('en-US')} points. Colors and edges may differ. Check the opening and last frame in Rendered view.</p>
+      ${pin?`<p>${e(pin.credit)} · ${e(pin.rights)}</p>
+        <label class="gs-confirm"><input type="checkbox" name="permission" value="yes" required>I can include this model and its credit in an editable file.</label>`:''}
+      <div><button name="include" value="model">Download camera and model</button></div>
+    </form>`:`<p>Set GAMEBRAIN_BLENDER to the Blender executable on the Studio host, then restart Studio. The camera path is available separately above.</p>`}
+  </details>`;
+}
+
 function controls({edit,base,take}){
   const ro=edit?'':'readonly';
   const num=(key,title,min,max,step='any')=>`<label>${title}<input type="number" min="${min}" max="${max}" data-key="${key}" step="${step}" required ${ro}></label>`;
@@ -266,6 +288,7 @@ export function splatContent(view,e) {
     ${controls(view)}
     </div>
     ${edit?'':trailForm(view,e)}
+    ${edit?'':blenderDesk(view,e,hidden)}
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>

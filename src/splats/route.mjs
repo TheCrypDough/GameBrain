@@ -10,7 +10,7 @@ import { preview } from './plan.mjs';
 import { playableScan } from './trail-package.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render|game))?)?$`);
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render|game|blender))?)?$`);
 const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
@@ -110,6 +110,10 @@ export async function serveSplats([,p,id,op],tools) {
   }
   if(id==='photo'||id==='import'||id==='points')throw new StudioError('Choose a camera action.',405);
   const take=id&&captures.open(p,id);
+  if(request.method==='POST'&&op==='blender'){
+    if(!tools.scanExport)throw new StudioError('Configure Blender on this Studio host to download a scene.',409);
+    return tools.scanExport(take,tools,verified);
+  }
   if(request.method==='POST'&&op==='game')return playableScan({take,tools,verified});
   if(request.method==='POST'&&op==='review'){
     const fields=await formData(request,8192,['id','previous','digest','decision','frame','note'],['checked']);
@@ -134,7 +138,7 @@ export async function serveSplats([,p,id,op],tools) {
   if(source.pin&&!options.some(v=>v.id===source.key))options.push(source.pin);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
-  return page(response,render({base,take,project,options,source,starter,canImport:!!libraryFiles,
+  return page(response,render({base,take,project,options,source,starter,canImport:!!libraryFiles,canBlend:!!tools.scanExport,
     reconstruction:source.pin?store.library.places.reconstruction.find(p,source.key):null,
     photo:source.pin?store.library.photos.get(p,source.key):null,
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],

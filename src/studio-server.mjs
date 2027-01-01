@@ -2461,7 +2461,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(splatMatch){
           back='/studio/projects/'+splatMatch[1]+'/splats';
           return await serveSplats(splatMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
-            render:splatPage,libraryFiles,filmPrinter,photoWorker,check(){
+            render:splatPage,libraryFiles,filmPrinter,photoWorker,scanExport:layoutExporter?.scan,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

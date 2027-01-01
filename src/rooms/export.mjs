@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { StudioError } from '../studio-fields.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { blenderSceneWriter } from '../blender-scene.mjs';
+import { createScanExporter } from '../splats/blender.mjs';
 import { createMoonExport } from '../moon/export.mjs';
 import { createClockExport } from '../tide-clock/export.mjs';
 import { createPierExport } from '../pier/export.mjs';
@@ -279,5 +280,6 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
   const clock=writer&&createClockExport(executable,scratchRoot,turn);
   const pier=writer&&createPierExport(executable,scratchRoot,turn);
   const moon=writer&&createMoonExport(executable,scratchRoot,turn);
-  return {download,preview,angles,scene,pier,clock,moon,canBlend:!!writer};
+  const scan=writer&&createScanExporter(writer,scratchRoot,turn);
+  return {download,preview,angles,scene,pier,clock,moon,scan,canBlend:!!writer};
 }

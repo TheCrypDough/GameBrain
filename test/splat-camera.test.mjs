@@ -192,12 +192,13 @@ import { tmpdir } from 'node:os';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 
-async function host(t) {
+async function host(t,executable) {
   const dir=await mkdtemp(join(tmpdir(),'gb-splat-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
   const accessKey=randomUUID();
-  const server=createStudioServer({store,libraryFiles,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
+  const layoutExporter=createLayoutExporter({libraryFiles,executable,scratchRoot:join(dir,'export')});
+  const server=createStudioServer({store,libraryFiles,layoutExporter,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');
@@ -288,8 +289,8 @@ test(extension+' · only a verified private pin opens, writes or exports. Missin
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-async function cameraDisplay(t,viewport) {
-  const setup=await host(t);
+async function cameraDisplay(t,viewport,executable) {
+  const setup=await host(t,executable);
   const {origin,accessKey}=setup;
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
@@ -344,6 +345,128 @@ test('a player can direct another take across north, with an angles-only fallbac
     assert.equal(route.goals[1].north,-.4);
   }
 });
+
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createLayoutExporter} from '../src/rooms/export.mjs';
+import {scanSample} from '../src/splats/scan-kit.mjs';
+
+const blender=process.env.GAMEBRAIN_TEST_BLENDER;
+test('an editable scan keeps the display sample, original ellipsoids and directional color without the source origin',async()=>{
+  for(const degree of [0,1,2,3]){
+    const data=await decodeSpz(spzFixture({degree,change:(h,parts)=>{parts[1][2]=0;}}));
+    const scale={axis:'nx',unit:.35,lift:2,alpha:10};
+    const {center,data:visible}=aligned(data.points,scale);
+    const {ply,scan}=scanSample(data,{renderer:degree?3:2,plan:{scale},report:{center,visible:visible.length/16}});
+    const round=decode(ply,'new.ply');
+    assert.equal(round.count,159);
+    assert.equal(round.degree,degree);
+    assert.deepEqual(scan.origin,[0,0,0]);
+    const k=3*(1+degree)**2;
+    for(let j=0;j<round.count;j++){
+      const src=j<2?j:j+1;
+      if(degree){
+        for(let i=0;i<3;i++)close(round.color[j*k+i],data.color[src*k+i],1e-7);
+        assert.deepEqual(round.color.slice(j*k+3,(j+1)*k),data.color.slice(src*k+3,(src+1)*k));
+      }
+      for(let i=0;i<3;i++)close(scan.rows[i].reduce((n,v,t)=>n+v*round.points[14*j+t],0)*scale.unit,visible[16*j+i]);
+      for(let i=3;i<14;i++)close(round.points[j*14+i],data.points[src*14+i]);
+    }
+  }
+});
+
+test('Blender reopens the camera with keyed climbing frames and only the model explicitly selected',
+  {skip:!blender,timeout:180000},async t=>{
+    const {p,base,send,cookie,store,dir}=await host(t,blender);
+    const bytes=spzFixture({degree:3}),form=new FormData();
+    for(const [k,v] of Object.entries({title:'Private master',clear:'yes',credit:'Creator credit',rights:'Owner preview'}))form.set(k,v);
+    form.set('file',new File([bytes],'source.spz'));
+    const response=await send(base+'/import',form,cookie);
+    const key=response.headers.get('location').split('?source=')[1];
+    const {stamp}=store.captures.source(p,key),data=await decodeSpz(bytes);
+    const plan=firstWalk([14,7,14],true);
+    plan.name='Unreleased footage';
+    plan.scale={axis:'z',unit:2,lift:.7,alpha:1};
+    plan.climbs=[{east:2.85,north:-5.28,x:.7,y:-5.31,rise:.5,steps:3,width:2,landing:3}];
+    const take=store.captures.save(p,{id:randomUUID(),key,stamp,latest:'',from:'',permissions:'yes',plan:JSON.stringify(plan)},data);
+    const check={id:randomUUID(),previous:'',decision:'approve',digest:take.digest,checked:'yes',frame:'0',note:'Private review'};
+    const url=base+'/'+take.id+'/blender',fields={include:'camera',digest:take.digest,review:check.id};
+    assert.equal((await send(url,fields,cookie)).status,409);
+    store.captures.review(p,take.id,check);
+    assert.equal((await send(url,fields)).status,401);
+    assert.equal((await send(url,fields,cookie,'https://example.invalid')).status,403);
+    assert.equal((await send(url,{...fields,include:'model'},cookie)).status,400);
+    assert.equal((await send(url,{...fields,include:'all'},cookie)).status,400);
+    assert.equal((await send(url,{...fields,review:randomUUID()},cookie)).status,409);
+    const {images,stops}=preview(plan);
+    const expected=aligned(data.points,plan.scale).data;
+    const first=[expected[0],-expected[2],expected[1]];
+    await writeFile(join(dir,'check.json'),JSON.stringify({images,stops,first}));
+    for(const model of [false,true]){
+      const r=await send(url,model?{...fields,include:'model',permission:'yes'}:fields,cookie);
+      assert.equal(r.status,200);
+      assert.equal(r.headers.get('cache-control'),'no-store');
+      assert.match(r.headers.get('content-disposition'),/Camera-v1\.blend/);
+      const file=Buffer.from(await r.arrayBuffer());
+      for(const word of [key,take.id,check.note,p,plan.name,'Private master',dir,process.env.USERPROFILE,process.env.HOME].filter(v=>v&&v.length>4))
+        for(const path of [word,word.replaceAll('\\','/')])assert.ok(!file.includes(Buffer.from(path)),path);
+      assert.equal(file.includes(Buffer.from('Creator credit')),model);
+      assert.deepEqual(await readdir(join(dir,'export')),[]);
+      const name=join(dir,model?'Full.blend':'Camera.blend');
+      await writeFile(name,file);
+      const code=`import bpy, math, json
+from mathutils import Vector
+s = bpy.context.scene
+d = json.load(open("check.json"))
+c = s.camera
+assert s.render.fps == 24 and (s.frame_start,s.frame_end)==(1,len(d['images']))
+assert sorted(m.frame-1 for m in s.timeline_markers)==d["stops"]
+for i, p in enumerate(d['images']):
+    s.frame_set(i+1)
+    assert (c.location-Vector((p['east'],p['north'],p['up']))).length < .0001
+    b, h = math.radians(p['pitch']), math.radians(p['heading'])
+    expected = Vector((math.cos(b)*math.sin(h), math.cos(b)*math.cos(h), math.sin(b)))
+    assert (c.rotation_quaternion @ Vector((0,0,-1))-expected).length < .0001
+    assert abs(math.degrees(c.data.angle_x)-p['fov']) < .0001
+models = [o for o in s.objects if o.type == 'POINTCLOUD']
+assert len(models) == ${Number(model)}
+if models:
+    obj = models[0]
+    assert obj.data.type == "GAUSSIAN_SPLAT" and len(obj.data.points) == 160
+    assert (obj.matrix_world @ obj.data.points[0].co - Vector(d['first'])).length < .0001
+assert "Studio frame" in bpy.data.texts["Foot cues.csv"].as_string()
+print("Scan camera reopened")`;
+      const result=await promisify(execFile)(blender,['--background','--factory-startup','--disable-autoexec',
+        name,'--python-exit-code','1','--python-expr',code],{cwd:dir,windowsHide:true,timeout:60000});
+      assert.match(result.stdout,/Scan camera reopened/);
+    }
+    store.captures.review(p,take.id,{...check,id:randomUUID(),previous:check.id,decision:'hold'});
+    assert.equal((await send(url,fields,cookie)).status,409);
+  });
+
+test('the practice camera opens the model export from an approved picture on a phone',
+  {skip:!chrome||!blender,timeout:135000},async t=>{
+    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:320,height:720},blender);
+    const {key,stamp}=store.captures.source(p,'orrery');
+    const plan=firstWalk([14,7,14],true);
+    const take=store.captures.save(p,{id:randomUUID(),key,stamp,latest:'',from:'',plan:JSON.stringify(plan)},decode(orrery(),'test.splat'));
+    const link=origin+base+'/'+take.id;
+    await page.goto(link);
+    assert.equal(await by('blender').count(),0);
+    store.captures.review(p,take.id,{id:randomUUID(),previous:'',decision:'approve',digest:take.digest,checked:'yes',frame:'127',note:'Hold the cut'});
+    await page.goto(link+'?frame=127');
+    const desk=by('blender');
+    await desk.locator('summary').tap();
+    await by('blender-frame').filter({hasText:'Studio frame 127 → Blender frame 128'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout:120000}),desk.locator('[value=model]').tap({timeout:120000})]);
+    assert.equal(file.suggestedFilename(),'Camera-v1.blend');
+    const bytes=await readFile(await file.path());
+    assert.equal(bytes.toString('ascii',0,7),'BLENDER');
+    assert.ok(bytes.includes(Buffer.from('The Orrery')));
+    assert.equal(await by('frame').inputValue(),'127');
+    assert.deepEqual(errors,[]);
+  });
 
 test('a portable SPZ game takes one reviewed pin, excludes private words and stops on a later hold',async t=>{
   const {p,base,send,cookie,store}=await host(t);

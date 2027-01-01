@@ -1204,7 +1204,13 @@
     find('[data-splats] [data-walls]') ?
       ['Leave a gap', 'After checking scale, draw two walls on the map with a metre between them. Walk through in both directions. Only the teal walls stop you.', '[data-splats] [data-walls]'] :
       ['Keep this pass', 'Try approaching from a different frame. To mark views or draw player walls, edit a copy. Your saved picture keeps its own decision.', '[data-splats] [data-verdict]'],
+    ...(find('[data-splats] [data-climbs]') ? [
+      ['Climb a step', 'Try a rise of 0.6 m with four steps over at least 1.2 m. Tap the bottom, then the top. Walk both ways. Draw walls along ledges.', '[data-splats] [data-climbs]']
+    ] : []),
     ['Check the turn', 'In a draft, mark views before and after the corner. Try the new path and check where the camera cuts across a wall. You can undo the move.', '[data-splats] [data-map]']]);
+  if (find('[data-splats] [data-blender]')) add('Continue in Blender', [
+    ['Choose what travels', 'Use just the camera to add your own set. Include the visible scan only if you can share the points and credit. The camera starts at Blender frame 1.', '[data-splats] [data-blender]'],
+    ['Check the camera', 'Compare a stop with the same frame in Blender. Use the same lens and composition before changing the shot.', '[data-splats] [data-frame]']]);
   if (find('[data-scout]')) add('Scout a location', [
     ['See the whole route', 'Preview the move. Pause at a turn and choose Step into this frame. If the ground is clear, look around on foot, then return to the same frame.', '[data-scout] [data-play]'],
     ['Get to ground level', 'Choose a numbered stop on open ground, then Walk here. The first-person view can reveal a wall a flying camera misses.', '[data-scout] [data-walk]'],
