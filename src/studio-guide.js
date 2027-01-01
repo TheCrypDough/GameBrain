@@ -1211,6 +1211,9 @@
   if (find('[data-splats] [data-blender]')) add('Continue in Blender', [
     ['Choose what travels', 'Use just the camera to add your own set. Include the visible scan only if you can share the points and credit. The camera starts at Blender frame 1.', '[data-splats] [data-blender]'],
     ['Check the camera', 'Compare a stop with the same frame in Blender. Use the same lens and composition before changing the shot.', '[data-splats] [data-frame]']]);
+  if (find('[data-splats] [data-load-camera]')) add('Compare a Blender move', [
+    ['Read a camera file', 'Choose the Scan camera JSON from this exact pass. It replaces the draft camera. Undo is available.', '[data-splats] [data-load-camera]'],
+    ['Check one frame', 'Try First change, then Original and Blender. Compare how far the camera moved with how much the field of view changed. Keep your preferred move in a new pass.', '[data-splats] [data-view]']]);
   if (find('[data-scout]')) add('Scout a location', [
     ['See the whole route', 'Preview the move. Pause at a turn and choose Step into this frame. If the ground is clear, look around on foot, then return to the same frame.', '[data-scout] [data-play]'],
     ['Get to ground level', 'Choose a numbered stop on open ground, then Walk here. The first-person view can reveal a wall a flying camera misses.', '[data-scout] [data-walk]'],

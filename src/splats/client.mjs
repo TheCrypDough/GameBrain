@@ -7,6 +7,7 @@ import { walker,wallDrawing,climbDrawing } from './walk.mjs';
 import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
 import { lighting,receive } from './radiance.mjs';
 import { viewer } from './renderer.mjs';
+import { cameraComparison } from './camera-return.mjs';
 import { mapView } from './map.mjs';
 
 const root=document.querySelector('[data-splats]');
@@ -27,9 +28,10 @@ function work(file) {
   let plan=cameraPlan(info.plan??firstWalk(model.size,key==='orrery'));
   let path=preview(plan),frame=info.frame,index=path.images[frame].leg;
   let start=null,request,undo=[],drag;
-  let gpu,error,sound,walkerUI;
+  let gpu,error,sound,walkerUI,compare;
   const lens=by('view'),range=by('frame'),map=mapView(by('map'));
   const fields=[...root.querySelectorAll('[data-key]')];
+  const reopen=by('camera-reopen');
   const note=by('note'),permission=by('checked'),nativeFrame=by('blender-frame');
   const approve=note?.querySelector('[value=approve]'),hold=note?.querySelector('[value=hold]');
   const ready=()=>!!gpu&&!error;
@@ -69,7 +71,9 @@ function work(file) {
   }
   function picture(f){
     frame=clamp(f,0,path.images.length-1);
-    const pose=path.images[frame];
+    const pose=(compare?.before?compare.original:path).images[frame];
+    compare?.frame(frame);
+    if(reopen)reopen.search='?frame='+frame;
     if(ready()){
       try{gpu.draw(pose);}catch(e){dropped(e.message);}
     }
@@ -120,7 +124,8 @@ function work(file) {
     if(ready()&&start===null)status(draft?'Draft uses 640 × 360 for smoother playback.':'Inspect the same points at 960 × 540.');
   };
   function showMap(){
-    map.show(plan,path,index,frame,walls?.anchor()??climbs?.anchor());
+    if(compare?.before)map.show(compare.base,compare.original,index,frame);
+    else map.show(plan,path,index,frame,walls?.anchor()??climbs?.anchor());
   }
   const walls=edit?wallDrawing({by,place:lines=>change({...plan,walls:playerWalls(lines)},index,true,frame),
     redraw:()=>{pause();showMap();}}):null;
@@ -138,7 +143,7 @@ function work(file) {
   });
   by('explore').onclick=()=>{
     pause();
-    if(!ready())return;
+    if(!ready()||compare?.before)return;
     try{walkerUI.open({plan,path,frame});}
     catch(error){status(error.message);}
   };
@@ -168,21 +173,27 @@ function work(file) {
       b.onclick=()=>{set(i);by('stops').children[i].focus({preventScroll:true});};
       return b;
     }));
+    const keyed=!!plan.track;
     for(const field of fields){
       const k=field.dataset.key;
       field.value=scaleOf(plan,k)[k];
-      if(['seconds','surface'].includes(k))field.disabled=!edit||index===plan.stops.length-1;
+      if(edit)field.disabled=keyed&&!['exposure','stride','surface'].includes(k);
+      if(['seconds','surface'].includes(k)&&(!edit||index===plan.stops.length-1))field.disabled=true;
     }
     if(edit){
       by('undo').disabled=!undo.length;
-      by('remove').disabled=plan.stops.length<=2;
-      by('add').disabled=plan.stops.length>=8||path.images.length>=fps*20;
+      by('fit').disabled=keyed;
+      by('climbs').hidden=keyed;
+      if(keyed)by('climbs').open=false;
+      by('remove').disabled=keyed||plan.stops.length<=2;
+      by('add').disabled=keyed||plan.stops.length>=8||path.images.length>=fps*20;
       by('submit').disabled=false;
     }
     range.max=path.images.length-1;range.disabled=false;
     by('back').disabled=false;
     by('lite').disabled=by('play').disabled=by('explore').disabled=!ready();
     walls?.reset(plan);climbs?.reset(plan,index);
+    compare?.update(plan,path,!!undo.length);
     const hit=firstContact(plan,path);
     by('wall-hit').hidden=!hit;
     if(hit){
@@ -191,7 +202,7 @@ function work(file) {
     }
     metrics();
     picture(at??path.stops[index]);
-    if(ready())status(edit?'Move a stop on the map or drag this view to aim.':'Scrub to a frame, then write a note to hold or approve this version.');
+    if(ready())status(edit?(keyed?'Blender move. Use stops only to reshape the path here.':'Move a stop on the map or drag this view to aim.'):'Scrub to a frame, then write a note to hold or approve this version.');
   }
   function change(draft,to=index,remember=true,at) {
     try{
@@ -220,9 +231,18 @@ function work(file) {
     const {near,east,north}=map.point(event,plan.stops);
     if(walls?.point({east,north})||climbs?.point({east,north}))return;
     if(near>=0)set(near);
-    else if(edit)adjust({east:round(east),north:round(north)});
+    else if(edit&&!plan.track)adjust({east:round(east),north:round(north)});
   };
   if(edit){
+    if(by('return-camera'))compare=cameraComparison({by,base:info.plan,match:info.match,read:()=>plan,
+      replace:next=>change(next,index,true,frame),seek,
+      switchView:()=>{
+        pause();
+        map.use(model,(compare.before?compare.base:plan).stops);
+        by('explore').disabled=!ready()||compare.before;
+        picture(frame);
+        status(compare.before?'Original framing. Switch to Blender to walk or save.':'Blender framing. Check the whole move before saving.');
+      }});
     by('title').value=plan.name;
     by('title').disabled=false;
     for(const field of fields)field.onchange=()=>{
@@ -255,7 +275,7 @@ function work(file) {
       change(draft,Math.min(index,draft.stops.length-1));
     };
     lens.onkeydown=e=>{
-      if(lens.inert)return;
+      if(lens.inert||plan.track)return;
       if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
       e.preventDefault();
       const m=plan.stops[index];
@@ -263,7 +283,7 @@ function work(file) {
         pitch:clamp(m.pitch+(e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0),-85,85)});
     };
     lens.onpointerdown=e=>{
-      if(lens.inert||!e.isPrimary||e.button!==0)return;
+      if(lens.inert||plan.track||!e.isPrimary||e.button!==0)return;
       set(index);
       lens.setPointerCapture(e.pointerId);
       drag={x:e.clientX,y:e.clientY,stop:plan.stops[index],id:e.pointerId};
@@ -279,6 +299,7 @@ function work(file) {
     };
     lens.onlostpointercapture=()=>{drag=null;};
     by('save').onsubmit=e=>{
+      if(compare?.before){e.preventDefault();status('Switch to Blender before saving.');return;}
       pause();
       try{
         const clean=cameraPlan({...plan,name:by('title').value});

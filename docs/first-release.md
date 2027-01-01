@@ -3782,6 +3782,15 @@ In **Splat camera**, review a saved picture, then open **Continue in Blender**. 
 
 Both files contain precise local positions. The scan source, original centre, wall and climb outlines, project and pass names, private notes and Library identifiers stay in Studio. Use a separate copy for changes. A new hold prevents another export from an older approval.
 
+#### Compare a scan camera from Blender
+
+1. Use the native camera from the approved scan pass. In Blender, move the camera, key the location, rotation or lens and scrub a few frames either side. A key on every frame lets you change one instant. Moving several keys together in the Dope Sheet or Graph Editor makes a longer change.
+2. Save your copy. In the **Text Editor** of a trusted Studio export, inspect **Return scan camera.py** and use **Alt-P**. It writes a small **Scan camera.json** beside the saved project. A second export chooses a new name. Keep automatic execution off. The helper takes the evaluated camera at every frame, the frame rate and a code for the original pass. It leaves the model, background, textures, notes, filenames and credits out.
+3. From **Continue in Blender**, choose **Compare the move in a copy**. Select that JSON. Studio checks the pass, timing and camera limits locally. Import replaces the draft move. **Original** and **Blender** show the same instant. **First change** jumps to the earliest difference greater than 1 mm or 0.01 degrees. Undo backs out. Checks bind the return to a pass, without claiming who made the edit.
+4. Keep every frame for the film and playable walk, or choose **Use stops only** to edit the path in Studio. That choice rebuilds motion between the stop frames, rounds angles and applies Studio’s stop limits. Undo restores the complete track. A new path from **Mark view** also replaces the move. Watch the foot cues and check walls again. Save a new pass and review it before export.
+
+Use a single perspective camera, square pixels, 16 by 9 at 24 fps and the original timing. Keep the horizontal field of view between 25° and 100°, pitch within 89° and the camera at least 25 cm above the marked floor. Turn off lens shift and depth of field and remove roll. Studio keeps the original alignment and climbs, recalculates footsteps and avoids adding handheld motion twice.
+
 #### Make a splat from one photograph
 
 Open **Make from a photo** in **Splat camera**. Choose a file or a pinned image. Start with a still frame with a clear foreground, middle and distance. Supply the author and terms for each input. Remove private metadata before uploading. Studio retains original bytes, which can include camera coordinates. The optional host process runs offline.

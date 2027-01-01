@@ -148,6 +148,17 @@ test('frame numbers, footsteps and the picture use one calibrated clock, even wh
 
 import { openStudio } from '../src/studio-store.mjs';
 import { randomUUID } from 'node:crypto';
+// Compare the rendered pixels without the browser's scaling, clock overlay
+// or focus effects. A failed comparison reports only two short values.
+const pictureHash=locator=>locator.evaluate(async canvas=>{
+  // Offline take switches schedule a draw for the next paint.
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const gl=canvas.getContext('webgl2');
+  const pixels=new Uint8Array(canvas.width*canvas.height*4);
+  gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  const digest=await crypto.subtle.digest('SHA-256',pixels);
+  return Array.from(new Uint8Array(digest)).join('.');
+});
 import { studioWorkReview } from '../src/creative-review.mjs';
 import { orrery } from '../src/splats/example.mjs';
 const project=(s,media)=>s.createProject({media,title:'Observatory',description:'The night shift',creator:'Studio'});
@@ -349,7 +360,42 @@ test('a player can direct another take across north, with an angles-only fallbac
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createLayoutExporter} from '../src/rooms/export.mjs';
-import {scanSample} from '../src/splats/scan-kit.mjs';
+import {cameraMatch,scanSample} from '../src/splats/scan-kit.mjs';
+import {cameraReturn} from '../src/splats/plan.mjs';
+import {onFoot} from '../src/splats/foot.mjs';
+
+test('a returned camera must match the approved parent, timing, alignment and floor',()=>{
+  const store=openStudio(':memory:');
+  try{
+    const p=project(store,'game'),s=store.captures,src=s.source(p,'orrery');
+    const data=decode(orrery(),'scene.splat');
+    const fields={id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
+      plan:JSON.stringify(firstWalk([14,7,14],true))};
+    const saved=s.save(p,fields,data),source=cameraMatch(saved);
+    const frames=preview(saved.plan).images.map(a=>[a.east,a.north,a.up,a.heading,a.pitch,a.fov]);
+    const payload={format:'gamebrain.scan-camera.v1',fps:24,frames,source};
+    for(const bad of [{frames:null},{frames:frames.slice(1)},{fps:30},{source:'a'.repeat(64)},{format:'unknown'}])
+      assert.throws(()=>cameraReturn(saved.plan,{...payload,...bad},source));
+    for(const row of [null,[],[0,1,-1,0,0,65],[NaN,1,1,0,0,65],[0,1,1,0,0,65,7],[0,1,1,0,90,65],[0,1,1,0,0,101]])
+      assert.throws(()=>cameraReturn(saved.plan,{...payload,frames:[row,...frames.slice(1)]},source));
+    const proposal=cameraReturn(saved.plan,payload,source);
+    const apply=(plan,from=saved.id)=>s.save(p,{...fields,from,id:randomUUID(),latest:saved.id,plan:JSON.stringify(plan)},data);
+    assert.throws(()=>apply(proposal),/approval/);
+    const approved={id:randomUUID(),previous:'',digest:saved.digest,checked:'yes',frame:'127',note:'Check',decision:'approve'};
+    s.review(p,saved.id,approved);
+    assert.throws(()=>apply(proposal,''),/approval/);
+    assert.throws(()=>apply({...proposal,scale:{...proposal.scale,unit:2}}),/approval/);
+    assert.throws(()=>apply({...proposal,track:{...proposal.track,source:'c'.repeat(64)}}),/approval/);
+    const stops=structuredClone(proposal.stops);stops[0].seconds++;stops[1].seconds--;
+    assert.throws(()=>apply({...proposal,stops}),/approval/);
+    const trip=onFoot(proposal,preview(proposal).images[127]);
+    trip.advance({forward:.2,right:0});
+    trip.remember();
+    assert.ok(!trip.draft().next.track);
+    s.review(p,saved.id,{...approved,id:randomUUID(),previous:approved.id,decision:'hold'});
+    assert.throws(()=>apply(proposal),/approval/);
+  }finally{store.close();}
+});
 
 const blender=process.env.GAMEBRAIN_TEST_BLENDER;
 test('an editable scan keeps the display sample, original ellipsoids and directional color without the source origin',async()=>{
@@ -444,9 +490,9 @@ print("Scan camera reopened")`;
     assert.equal((await send(url,fields,cookie)).status,409);
   });
 
-test('the practice camera opens the model export from an approved picture on a phone',
+test('the practice camera opens the native model on a phone and brings back an edit between stops',
   {skip:!chrome||!blender,timeout:135000},async t=>{
-    const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:320,height:720},blender);
+    const {origin,base,p,store,page,errors,by,dir}=await cameraDisplay(t,{width:320,height:720},blender);
     const {key,stamp}=store.captures.source(p,'orrery');
     const plan=firstWalk([14,7,14],true);
     const take=store.captures.save(p,{id:randomUUID(),key,stamp,latest:'',from:'',plan:JSON.stringify(plan)},decode(orrery(),'test.splat'));
@@ -465,6 +511,88 @@ test('the practice camera opens the model export from an approved picture on a p
     assert.equal(bytes.toString('ascii',0,7),'BLENDER');
     assert.ok(bytes.includes(Buffer.from('The Orrery')));
     assert.equal(await by('frame').inputValue(),'127');
+    // Edit a frame between stops in the downloaded project. Run the same
+    // bundled camera helper as the creator, with auto-execution disabled.
+    const moved=join(dir,'New filename.blend');
+    await writeFile(moved,bytes);
+    const code=`import bpy, math
+s = bpy.context.scene
+c = s.camera
+s.frame_set(128)
+c.location.x += 0.75
+c.keyframe_insert(data_path="location", frame=128)
+c.data.angle_x = math.radians(49.25)
+c.data.keyframe_insert(data_path="lens", frame=128)
+script = bpy.data.texts["Return scan camera.py"]
+assert not script.use_module
+for _ in range(2):
+    exec(script.as_string(), {"__name__": "__main__"})
+    assert s.frame_current == 128
+`;
+    await promisify(execFile)(blender,['--background','--factory-startup','--disable-autoexec',
+      moved,'--python-exit-code','1','--python-expr',code],{cwd:dir,windowsHide:true,timeout:60000});
+    const json=await readFile(join(dir,'Scan camera.json'),'utf8');
+    assert.equal(json,await readFile(join(dir,'Scan camera-002.json'),'utf8'));
+    const incoming=JSON.parse(json),path=preview(plan);
+    assert.equal(incoming.frames.length,288);
+    for(const [f,[east,north,up,heading,pitch,fov]] of incoming.frames.entries()){
+      const original=path.images[f];
+      close(east,original.east+(f===127?.75:0));
+      close(north,original.north);close(up,original.up);
+      close(heading,original.heading,.0001);close(pitch,original.pitch,.0001);
+      close(fov,f===127?49.25:original.fov,.0001);
+    }
+    await by('camera-reopen').tap();
+    const input=by('camera-file');
+    await page.waitForFunction(()=>!document.querySelector('[data-camera-file]')?.disabled);
+    assert.equal(await by('frame').inputValue(),'127');
+    await input.setInputFiles({name:'other.json',mimeType:'application/json',buffer:Buffer.from(json.replace(incoming.source,'0'.repeat(64)))});
+    await by('camera-status').filter({hasText:'exact Studio pass'}).waitFor();
+    await input.setInputFiles(join(dir,'Scan camera.json'));
+    await by('camera-status').filter({hasText:'frame 127'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    assert.equal(await by('key=heading').isDisabled(),true);
+    const sample=()=>pictureHash(by('view'));
+    assert.match(await by('frame-change').innerText(),/Moved 0.75 m.*49.25°/u);
+    const visible=await page.evaluate(()=>{
+      const y=k=>document.querySelector('[data-splats] [data-'+k+']').getBoundingClientRect();
+      return y('view').top>=-1&&y('first-change').bottom<innerHeight;
+    });
+    assert.ok(visible);
+    const altered=await sample();
+    await by('before-camera').tap();
+    assert.equal(await by('submit').isDisabled(),true);
+    assert.equal(await by('explore').isDisabled(),true);
+    assert.notDeepEqual(await sample(),altered);
+    await by('frame').fill('0');
+    await by('first-change').tap();
+    assert.equal(await by('frame').inputValue(),'127');
+    await by('after-camera').tap();
+    assert.deepEqual(await sample(),altered);
+    await by('unpack-camera').tap();
+    assert.equal(await by('key=heading').isDisabled(),false);
+    await by('undo').tap();
+    assert.deepEqual(await sample(),altered);
+    await by('submit').tap();
+    await by('note').waitFor();
+    const next=store.captures.open(p,store.captures.list(p)[0].id);
+    assert.equal(next.parent,take.id);
+    assert.equal(store.captures.notes(p,next.id).length,0);
+    assert.equal(store.captures.open(p,take.id).plan.track,undefined);
+    assert.equal(store.captures.notes(p,take.id)[0].frame,127);
+    const views=course(next.plan);
+    close(views.path.images[127].east,path.images[127].east+.75);
+    const shot=playerTake(views,views.goals);
+    close(shot.images[127].fov,49.25,.0001);
+    store.captures.review(p,next.id,{id:randomUUID(),previous:'',decision:'approve',digest:next.digest,checked:'yes',frame:'127',note:'Check framing'});
+    await page.reload();
+    await by('trail').locator('summary').tap();
+    const [game]=await Promise.all([page.waitForEvent('download'),by('trail').locator('[value=download]').tap()]);
+    const html=await readFile(await game.path(),'utf8');
+    const scene=JSON.parse(Buffer.from(html.split('id="file:settings">')[1].split('</script>')[0],'base64'));
+    assert.deepEqual(scene.plan.track,{frames:incoming.frames});
+    assert.equal(html.includes(incoming.source),false);
+    close(course(scene.plan).path.images[127].east,views.path.images[127].east);
     assert.deepEqual(errors,[]);
   });
 
@@ -571,7 +699,7 @@ test('a phone follows the clues, captures each view and walks out of the exporte
     await at('frame').filter({hasText:'96 / 287'}).waitFor();
     assert.equal(await at('mine').getAttribute('aria-pressed'),'true');
     assert.equal(await at('play').innerText(),'Play');
-    const picture=async()=>at('screen').screenshot();
+    const picture=()=>pictureHash(at('screen'));
     const alternate=await picture();
     await at('original').tap();
     assert.notDeepEqual(await picture(),alternate);

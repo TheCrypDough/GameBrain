@@ -7,6 +7,7 @@ import { decode,fileLimit } from './input.mjs';
 import { decodeSpz } from './spz.mjs';
 import { buildPhoto } from './photo-route.mjs';
 import { preview } from './plan.mjs';
+import { cameraMatch } from './scan-kit.mjs';
 import { playableScan } from './trail-package.mjs';
 
 const uid='[a-f0-9-]{36}';
@@ -103,7 +104,7 @@ export async function serveSplats([,p,id,op],tools) {
     return;
   }
   if(!op&&!id&&request.method==='POST'){
-    const fields=await formData(request,48*1024,formKeys,['permissions']);
+    const fields=await formData(request,160*1024,formKeys,['permissions']);
     const {data}=await verified(fields);
     const take=captures.save(p,fields,data);
     return redirect(response,base+'/'+take.id);
@@ -138,12 +139,14 @@ export async function serveSplats([,p,id,op],tools) {
   if(source.pin&&!options.some(v=>v.id===source.key))options.push(source.pin);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
-  return page(response,render({base,take,project,options,source,starter,canImport:!!libraryFiles,canBlend:!!tools.scanExport,
+  const notes=id?captures.notes(p,id):[];
+  const match=op==='edit'&&notes[0]?.decision==='approve'?cameraMatch(take):undefined;
+  return page(response,render({base,take,match,project,options,source,starter,canImport:!!libraryFiles,canBlend:!!tools.scanExport,
     reconstruction:source.pin?store.library.places.reconstruction.find(p,source.key):null,
     photo:source.pin?store.library.photos.get(p,source.key):null,
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
     versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
     frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),
-    notes:id?captures.notes(p,id):[]}));
+    notes}));
 }

@@ -63,7 +63,8 @@ export async function playableScan({take,tools,verified}){
   // pass title, camera origin, pin, source file, team, IDs and review behind.
   const {stops,motion,stride,exposure,walls,climbs}=plan;
   const settings={
-    title,clues,renderer,plan:{stops,motion,stride,exposure,walls,climbs},
+    title,clues,renderer,plan:{stops,motion,stride,exposure,walls,climbs,
+      ...(plan.track&&{track:{frames:plan.track.frames}})},
     credit:pin?pin.credit:'The Orrery · GameBrain',rights:pin?pin.rights:'Original practice scene.',
     ...(light&&{degree:light.degree,axes:light.axes})
   };
