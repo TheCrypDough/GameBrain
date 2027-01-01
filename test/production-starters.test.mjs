@@ -234,6 +234,8 @@ test('production saves are atomic, stable on retry, isolated by piece and pinned
   assert.equal(work.back(other,'drawing',first.id),null);
   assert.equal(work.list(p,game.id).rows.length,0);
   assert.equal(list().rows[0].title,first.clip.name);
+  assert.deepEqual([...work.atStart(p,plan.id)],[[drawing.id,list().rows[0]]]);
+  assert.equal(work.atStart(other,plan.id).size,0);
   assert.doesNotMatch(await (await send(enter(p,drawing))).text(),/<script>oops/);
   const failed=newDrawing();
   assert.throws(()=>work.keep(p,'drawing',failed,(data,token)=>{
@@ -257,16 +259,19 @@ test('production saves are atomic, stable on retry, isolated by piece and pinned
     {...firstOutput('animation'),source:drawing.id,name:'Alternate'}]});
   const next=fresh.outputs[0];
   assert.equal(work.list(p,next.id).rows.length,24);
+  assert.deepEqual(work.atStart(p,fresh.id).get(next.id),list().rows[0]);
   const current=keep({...newDrawing(),production:next.id}).id;
   assert.ok(work.list(p,next.id).rows[0].href.endsWith(current));
   assert.ok(!list().rows.some(i=>i.href.endsWith(current)));
   assert.equal(work.back(p,'drawing',current).version,2);
   const stale=newDrawing(),child=plans.separate(p,next.id);
+  assert.equal(work.atStart(p,fresh.id).size,0);
   assert.throws(()=>keep(stale));
   assert.equal(work.back(p,'drawing',first.id).piece,null);
   assert.ok((await (await send(enter(p,next))).text()).includes('Original project'));
   assert.equal(keep(stale,child).id,stale.id);
   assert.equal(work.list(p,next.id).rows[0].project,child);
+  assert.deepEqual(work.atStart(p,fresh.id).get(next.id),work.list(p,next.id).rows[0]);
   assert.equal(work.back(child,'drawing',stale.id).link,enter(p,drawing));
 });
 
@@ -278,6 +283,46 @@ function makeLevel(store,p,row,title,previous=null){
   store.production.work.keep(p,'level',payload,(body,token)=>store.levels.save(p,body,token));
   return store.production.work.list(p,row.id).rows[0];
 }
+
+test('saved pieces let a new creator switch editors and resume the exact save on a phone',{skip:!chrome},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const p=store.exploreIdea({requestId:uuid(),brief:'A film, a game and an illustrated book about a missing key.'});
+  const base=origin+'/studio/projects/'+p;
+  const plan=store.production.save(p,shoot()),[game,film,drawing]=plan.outputs;
+  const child=store.production.separate(p,film.id);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  const faults=[];
+  page.on('pageerror',e=>faults.push(e.message));
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(base+'/idea');
+  const choose=row=>page.getByRole('tab',{name:row.name,exact:true});
+  const link=page.locator('[data-piece-go]:visible');
+  const note=page.locator('[name=directionNote]');
+  await note.fill('Keep my unsent direction.');
+  assert.equal(await choose(game).getAttribute('aria-selected'),'true');
+  await choose(game).press('ArrowRight');
+  assert.equal(await link.getAttribute('href'),'/studio/projects/'+child+'/film-stage?startPiece='+film.id);
+  await choose(drawing).tap();
+  assert.equal(await link.getAttribute('href'),'/studio/projects/'+p+'/cels?piece='+drawing.id);
+  assert.equal(await note.inputValue(),'Keep my unsent direction.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await page.getByText('Other crews and rehearsals').tap();
+  assert.ok(await page.locator('[data-idea-team]').isVisible());
+  await choose(game).tap();
+  await link.tap();
+  await page.waitForURL(base+'/levels?piece='+game.id+'&genre=stealth');
+  const kept=makeLevel(store,p,game,'Front <b>door</b>');
+  await page.goto(base+'/idea');
+  assert.equal(await link.getAttribute('href'),kept.href);
+  assert.ok((await page.locator('[data-piece-view]:visible').innerText()).includes('Front <b>door</b>'));
+  await link.tap();
+  await page.waitForURL(origin+kept.href);
+  assert.equal(store.missions.list(p,3).length,0);
+  assert.deepEqual(faults,[]);
+});
 
 test('only linked versions on the same piece can identify a test and an old result keeps its original work',async t=>{
   const {store,p,send}=await studio(t);

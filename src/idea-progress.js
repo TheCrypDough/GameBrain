@@ -197,6 +197,59 @@ offerSuggestions();
 
 // Keep the unsent question, title and any in-progress conversation in place.
 // The server rebuilds the proposed pieces and checks the exact original brief.
+// Each link still jumps to its own editor panel without script. Enhance
+// just this control so a different piece never resets a pitch or rule.
+function choosePiece(section){
+  const picker=section?.querySelector('[data-piece-picker]');
+  if(!picker)return;
+  const tabs=[...picker.querySelectorAll('[data-choose-piece]')];
+  const panels=[...section.querySelectorAll('[data-piece-view]')];
+  if(!tabs.length||tabs.length!==panels.length||tabs.some((tab,i)=>tab.hash!=='#'+panels[i].id))return;
+  function activate(current){
+    tabs.forEach((tab,i)=>{
+      const selected=tab===current;
+      tab.tabIndex=selected?0:-1;
+      tab.setAttribute('aria-selected',String(selected));
+      panels[i].hidden=!selected;
+    });
+  }
+  picker.setAttribute('role','tablist');
+  tabs.forEach((tab,i)=>{
+    tab.parentElement.setAttribute('role','presentation');
+    tab.setAttribute('role','tab');
+    tab.setAttribute('aria-controls',panels[i].id);
+    panels[i].setAttribute('role','tabpanel');
+    tab.addEventListener('click',event=>{
+      if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+      event.preventDefault();
+      activate(tab);
+    });
+    tab.addEventListener('keydown',event=>{
+      if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+      const index=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+        event.key==='ArrowRight'?(i+1)%tabs.length:event.key==='ArrowLeft'?(i+tabs.length-1)%tabs.length:
+        event.key===' '?i:-1;
+      if(index<0)return;
+      event.preventDefault();
+      activate(tabs[index]);
+      tabs[index].focus();
+    });
+  });
+  activate(tabs.find(tab=>tab.hash===location.hash)??tabs.find(tab=>tab.hash==='#make-'+picker.dataset.piecePicker)??tabs[0]);
+  // Once there is a plan, keep the alternate starts accessible without
+  // competing with it. Move the original nodes with their controls intact.
+  const team=document.querySelector('.idea-room > :is([data-idea-choices],[data-idea-team])');
+  const practice=document.querySelector('.idea-room > .idea-demo');
+  if(team||practice){
+    const extra=document.createElement('details');
+    const label=document.createElement('summary');
+    label.textContent=team?'Other crews and rehearsals':'Other rehearsals';
+    extra.className='is-extras';
+    extra.append(label,...[team,practice].filter(Boolean));
+    section.after(extra);
+  }
+}
+choosePiece(document.querySelector('[data-shared-plan]'));
 const shared=document.querySelector('[data-start-together]');
 shared?.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -218,6 +271,7 @@ shared?.addEventListener('submit',async event=>{
     if(!saved||saved.querySelector('form'))throw new Error();
     const inside=shared.contains(document.activeElement)||document.activeElement===document.body;
     shared.closest('[data-shared-plan]').replaceWith(saved);
+    choosePiece(saved);
     if(document.querySelector('#idea-discussion [data-meeting]'))
       saved.querySelector('a[href="#idea-discussion"]').textContent='See discussion';
     offerSuggestions();

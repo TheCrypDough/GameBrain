@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {formats,guideFor,limits,mediaFor,separatePieces,suggestOutputs} from './plan.mjs';
+import {pieceChoices} from './starters.mjs';
 import {storyDuties,threeForms,crossFocus} from './story-meeting.mjs';
 
 const containsBook=rows=>rows.some(row=>row.kind==='book');
@@ -58,7 +59,7 @@ export function firstDiscussion(idea,opening){
 }
 
 export function ideaProduction(idea,saved){
-  if(saved)return eligible(saved.outputs)?{saved,outputs:saved.outputs,separate:saved.outputs.length>1&&separatePieces(saved.vision)}:null;
+  if(saved)return {saved,outputs:saved.outputs,separate:saved.outputs.length>1&&separatePieces(saved.vision)};
   const draft=suggestions(idea);
   return draft?{...draft,id:randomUUID()}:null;
 }
@@ -66,7 +67,7 @@ export function ideaProduction(idea,saved){
 export function kickoffTitle({outputs,separate}){
   if(separate)return 'Which project comes first?';
   if(motion(outputs))return 'What should move first?';
-  if(outputs.length===1)return 'Start your book';
+  if(outputs.length===1)return containsBook(outputs)?'Start your book':'Continue your project';
   return containsBook(outputs)?'Start with one scene':'What connects these pieces?';
 }
 
@@ -82,12 +83,11 @@ function advice(rows){
   return 'Start with the moment that matters most. Test what changes when the audience meets it in each format.';
 }
 
-function piece(row,base,saved,e){
+function piece(row,saved,e){
   const label=e(row.name);
   const specifics=[...new Set([row.tool,row.target,row.channel].filter(Boolean))];
-  const path=saved?`${base}/production/${saved.id}/${row.id}`:'';
   return `<li>
-    ${saved?`<a href="${path}">${label}</a>`:`<strong>${label}</strong>`}
+    ${saved?`<a id="choose-${row.id}" href="#make-${row.id}" data-choose-piece>${label}</a>`:`<strong>${label}</strong>`}
     ${specifics.length?`<small>${specifics.map(e).join(' · ')}</small>`:''}</li>`;
 }
 
@@ -103,28 +103,59 @@ function crews(rows,base,saved,e){
     }).join('')}</ol></details>`;
 }
 
-export function sharedPanel(base,plan,e,discussion){
+function startPiece(row,base,saved,latest,e){
+  const home=row.project?'/studio/projects/'+row.project:base;
+  const plan=base+'/production/'+saved.id+'/'+row.id;
+  const book=row.kind==='book',other=row.kind==='other';
+  const setup=book||other?null:pieceChoices(saved,row)[0];
+  const open=book?home+'/manuscript':other?plan:home+setup.path;
+  const label=book?'Open manuscript':other?'Open piece plan':'Open '+setup.label;
+  const direction={
+    ar:'Try the action on a flat screen first. Check tracking later on your device.',
+    vr:'Start on a flat screen. Test reach and comfort later in your headset.',
+    mmo:'Try one player’s route here. Test two connected players in Shared world.',
+    interactive:'Block the scene, then choose Try a choice to play both paths.',
+    stopmotion:'Try the timing with stand-ins. Use Light table for physical frames.'
+  }[row.kind]??guideFor(row).first;
+  const go=latest?latest.href:open;
+  const editor=latest&&{level:'Level Studio',drawing:'Cel Studio',scene:'Film stage'}[latest.kind];
+  return `<section class="is-make" data-piece-view id="make-${row.id}" aria-labelledby="choose-${row.id}">
+    ${latest?`<h2>${e(latest.title)}</h2>
+      <p>${e(latest.label)} · ${e(latest.detail)} · Plan v${latest.planVersion}</p>`:
+      `<p>${e(direction)}</p>${setup?`<small>${e(setup.summary)}</small>`:''}`}
+    <div class="is-actions">
+      <a class="action" data-piece-go href="${e(go)}">${latest?'Resume in '+editor:label}<span aria-hidden="true"> →</span></a>
+      ${!other||latest?`<a href="${plan}">View piece plan</a>`:''}
+    </div>
+    <a class="is-question" href="${base}/canvas?studioWork=delivery.${row.id}">Draft a question for this crew</a>
+  </section>`;
+}
+
+export function sharedPanel(base,plan,e,discussion,recent=new Map()){
   const {outputs,saved}=plan;
   const book=containsBook(outputs);
   const rule=sharedRule(saved)?.body;
   const bookRow=outputs.find(row=>row.kind==='book');
   const target=bookRow?.project?'/studio/projects/'+bookRow.project:base;
-  const main=book?`<a class="action" href="${target}/manuscript">Open manuscript</a>`:
-    `<a class="action" href="${base}/production">Open production plan</a>`;
+  const first=recent.keys().next().value??outputs[0].id;
   return `<section class="idea-shared" id="shared-plan" data-shared-plan aria-label="Project formats">
     <div class="is-heading"><span>${saved?'Production plan · v'+saved.version:'Suggested formats'}</span>
       <a href="${base}/production${saved?'/edit':''}">${saved?'Edit plan':'Adjust formats'}</a></div>
     <div class="is-brief">
-      <ul>${outputs.map(row=>piece(row,base,saved,e)).join('')}</ul>
+      <ul${saved?` data-piece-picker="${first}" aria-label="Choose a piece"`:''}>${outputs.map(row=>piece(row,saved,e)).join('')}</ul>
       ${rule?`<div class="is-rule"><strong>${outputs.length>1?'Keep in every version':book?'Keep in the book':'Keep in every shot'}</strong>
         <p class="prose" data-shared-rule>${e(rule)}</p></div>`:''}
       ${saved?'':`<p>${e(plan.separate?'Choose a first project. Each piece can have its own story, crew and release.':advice(outputs))}</p>`}
       ${crews(outputs,base,saved,e)}
     </div>
     ${saved?
-      `<div class="is-actions">${main}
-          ${outputs.length>1?`<a href="${base}/story-lab/moment">Rehearse one scene</a>`:''}
-          <a href="#idea-discussion">${discussion}</a></div>`:
+      `<div class="is-direct">
+          ${outputs.map(row=>startPiece(row,base,saved,recent.get(row.id),e)).join('')}
+          <div class="is-more">
+            ${outputs.length>1?`<a href="${base}/story-lab/moment">Rehearse one scene</a>`:''}
+            <a href="#idea-discussion">${discussion}</a>
+          </div>
+        </div>`:
       `<form data-start-together method="post" action="${base}/production/start">
           <input type="hidden" name="id" value="${plan.id}">
           <input type="hidden" name="seed" value="${plan.seed}">

@@ -109,6 +109,19 @@ export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
     return {piece:item.target===target?item.piece:null,version:item.version,
       link:'/studio/projects/'+item.owner+'/production/'+item.plan+'/'+item.piece};
   }
+  // Resume the actual editor save. A removed piece, a renamed piece and a
+  // move into a linked project cannot borrow another project's work.
+  function atStart(owner,plan){
+    const found=db.prepare(`WITH recent(slot,newest) AS (
+      SELECT slot.id,MAX(entry.rowid) FROM production_output slot JOIN production_plan active ON active.id=slot.plan_id
+      LEFT JOIN production_project linked ON linked.lineage=slot.lineage
+      JOIN production_output prior ON prior.lineage=slot.lineage AND prior.spec->>'$.kind'=slot.spec->>'$.kind'
+      JOIN production_plan source ON source.id=prior.plan_id AND source.project_id=active.project_id AND source.version<=active.version
+      JOIN production_work entry ON entry.output_id=prior.id AND entry.project_id=coalesce(linked.project_id,active.project_id)
+      WHERE slot.spec->>'$.kind' NOT IN ('book','other') AND active.project_id=$owner AND active.id=$plan GROUP BY slot.id
+    ) SELECT saved.*,recent.slot FROM recent JOIN (`+details+`) saved ON saved.place=recent.newest ORDER BY recent.newest DESC`).all({owner,plan});
+    return new Map(found.map(record=>[record.slot,describe(record)]));
+  }
   function list(owner,key,before=null,casting=null){
     const chosen=row(owner,key);
     const filter=' WHERE p.project_id=? AND o.lineage=? AND p.version<=?';
@@ -142,7 +155,7 @@ export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
     const meeting=choiceMeeting(db,owner,selected,result,decision,reply);
     return {...result,alternatives:result.available?result.alternatives:[],meeting};
   }
-  return {list,keep,back,evidence,compare,source,pair};
+  return {list,atStart,keep,back,evidence,compare,source,pair};
 }
 
 function resolve(db,owner,chosen,link){
