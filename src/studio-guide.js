@@ -49,12 +49,28 @@
   const get = selector => panel.querySelector(selector);
   const select = get('select');
   const draft = get('textarea');
+  const playable = find('[data-ip-editor]');
+  if (project && !playable) {
+    const open = canvas?.querySelector('[data-field-guide]');
+    const study = document.createElement(open ? 'button' : 'a');
+    if (open) {
+      study.type = 'button';
+      study.textContent = 'Field guide';
+      study.setAttribute('aria-haspopup', 'dialog');
+      study.onclick = () => { panel.close(); open.focus(); open.click(); };
+    } else {
+      study.href = project + '/canvas#field-guide';
+      study.target = '_blank';
+      study.rel = 'noopener noreferrer';
+      study.textContent = 'Field guide on Canvas ↗';
+    }
+    get('.gb-ask').append(study);
+  }
   const composer = find('[data-compose] #lc-text');
   const address = find('[data-compose] button[type=button][data-address]');
   const canPick = () => address && !address.disabled && address.getClientRects().length;
   const lessons = [];
   const add = (label, steps, question, crew) => lessons.push({label, steps, question, crew});
-  const playable = find('[data-ip-editor]');
   const invitation = find('[data-ip-invite] textarea[name=note]');
   if (playable) get('.gb-actions').after(get('.gb-page'));
   const branch = find('[data-ip-department]');

@@ -5301,6 +5301,17 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL asked the same in
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* brief, convened the roundtable and authorized it. The installed Ollama `qwen2.5:7b` model running in Ubuntu under WSL produced 16 named replies. The Project Lead reviewed the department reports, and the Main Studio Agent proposed two missions. Canvas showed every reply without horizontal overflow. Choosing a proposal created a separate draft linked to the roundtable and held it for approval. Windows and Ubuntu regression tests also cover earlier owner context, project isolation, missing scope and Scoped YOLO. Department-led tool execution and the native Omarchy desktop run remain open. [Roundtable tests](../test/lead-review.test.mjs)
 
+### Turn a lesson into a crew question
+
+In a private project, open **Live Canvas → Field guide**, or use **Guide → Ask for help**. From other project pages the field guide link opens Canvas in a separate tab. Your current editor stays open.
+
+1. Pick a Studio exercise. For example, **Cut on a choice** asks a film director and a narrative systems designer how to preserve a clue when the player skips the scene. **Make the first move obvious** pairs a gameplay designer with a playability specialist.
+2. To add your own research, choose **Your playlist guide → Open guide file** and select a GameBrain playlist field guide HTML file. Search by craft, channel, timed observation or study number. Use the arrow keys to scan results and Enter to move to the lesson. A time link opens YouTube only when chosen.
+3. Edit the question to describe what happens in your project. Treat imported words as suggestions. With team chat available, choose **Draft and review crew**. Check the specialists, model assignments and the open version before sending. You can switch to an ordered handoff in the team picker. Without team chat, move the question into an empty note.
+4. The guide cannot overwrite an active question or its recipients. Closing the guide keeps edits for this page. **Remove from tab** drops the imported studies and their edits. A draft already transferred to Canvas stays there. Reloading the page clears the temporary guide.
+
+The reader accepts up to 500 studies in a 2 MiB GameBrain field guide. It reads the study data as JSON. It never runs the file or loads its description links. The file stays on the device. Sending uses the normal Canvas question, recipient, project context and approval rules below.
+
 ### Canvas specialist questions
 
 With a local text model configured, allow **Plan** for **Local specialist conversations** under **Missions**.

@@ -916,7 +916,8 @@ export function liveCanvasPage(project, settings) {
       <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
         <h1>${e(project.title)}</h1></div>
         <nav aria-label="Studio tools"><a ${open} href="${base}/team">Team</a><a ${open} href="${base}/workbench">Workbench</a>
-          <a ${open} href="${base}/production">Production plan</a><a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a></nav></header>
+          <a ${open} href="${base}/production">Production plan</a><a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a>
+          <button type="button" data-field-guide class="quiet" aria-haspopup="dialog" hidden>Field guide</button></nav></header>
       <div class="lc-layout">
         <section id="lc-preview" class="lc-player" aria-label="Revision preview">
           <div class="lc-toolbar">
