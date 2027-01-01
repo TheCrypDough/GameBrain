@@ -225,5 +225,22 @@ test('ordinary Film stage exports a self-contained Blender shoot without requiri
     }
     await page.close();
   });
+  await t.test('a moonlit court reopens with two editable hanging lanterns',{skip:!executable},async()=>{
+    const night=s.filmStage.save(p,take,{id:randomUUID(),partner:null,
+      plan:{...coverage(false,'frost'),set:'nightcourt',shots:[shot('stage',12)]}});
+    const response=await post(entry.replace(id,night)+'?export=blender',{...field,format:'blend'});
+    assert.equal(response.status,200,response.ok?'':await response.text());
+    const file=join(tmp,'Moonlit.blend');
+    await writeFile(file,Buffer.from(await response.arrayBuffer()));
+    const proof=`import bpy, sys
+bpy.ops.wm.open_mainfile(filepath=sys.argv[-1], load_ui=False, use_scripts=False)
+lights = [obj for obj in bpy.context.scene.objects if obj.type == "LIGHT" and obj.data.type == "POINT"]
+assert len(lights) == 2 and all(light.data.energy > 0 for light in lights)
+assert sorted(round(obj.location.x, 2) for obj in lights) == [-2.96, 2.96]
+assert all(round(obj.location.z, 2) == 1.63 for obj in lights)
+print("Both lanterns present")`;
+    const {stdout}=await execute(executable,[...fresh,'--python-expr',proof,'--',file],options);
+    assert.match(stdout,/Both lanterns present/u);
+  });
   assert.equal(s.filmStage.interactive(p,take,id).length,0);
 });

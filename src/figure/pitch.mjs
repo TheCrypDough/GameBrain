@@ -47,9 +47,12 @@ export function stageSetup(brief){
   const plan=coverage(pair);
   if(/\b(?:portrait|vertical|9:16)\b/iu.test(text))plan.format='tall';
   if(/\b(?:green[- ]?screen|chroma key)\b/iu.test(text))plan.set='key';
-  else if(/\b(?:courtyard|sun court|plaza|arcade)\b/iu.test(text))plan.set='arcade';
+  else if(/\b(?:courtyard|sun court|moonlit court|plaza|arcade)\b/iu.test(text))plan.set='arcade';
   else if(/\b(?:soundstage|studio|indoors?|stage floor)\b/iu.test(text))plan.set='studio';
-  const night=/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
+  const dark=/\b(?:night|nightfall|nighttime|moonlit|moonlight|midnight|after dark|starlit|starry sky)\b/iu.test(text);
+  if(dark&&plan.set==='arcade')plan.set='nightcourt';
+  if(dark&&plan.set==='terrace')plan.set='nightroof';
+  const night=dark||/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
   const style=match(text,finishes);
   const hold=holdFor(text);
   if(style||hold){

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
-import {stageStart} from '../src/figure/pitch.mjs';
+import {stageStart,stageSetup} from '../src/figure/pitch.mjs';
 import {openingCrew} from '../src/workspace/opening-crew.mjs';
 import {readStage} from '../src/figure/stage.mjs';
 
@@ -43,6 +43,21 @@ test('a first scene receives only stage controls, including pose timing independ
   assert.equal(plan.shots.at(-1).view,'b');
   assert.equal(openingCrew('A game and a film in one world.','content').key,'lore');
   assert.throws(()=>stageStart({body:'Build a platformer in Unreal.'},'content'),/Choose a film/);
+});
+
+test('night sets respond to explicit direction and retain existing choices for dusk or indoor scenes',()=>{
+  for(const [pitch,set] of [
+    ['A moonlit court','nightcourt'],['A plaza at midnight.','nightcourt'],
+    ['A starlit rooftop','nightroof'],['The last train after dark','nightroof'],
+    ['No night, a sun court with blue lighting','arcade'],['A dusk rooftop','terrace'],
+    ['A nightmare in a plaza','arcade'],['A green screen at night','key'],['A soundstage at night','studio']
+  ]){
+    const {plan}=stageSetup(pitch);
+    assert.equal(plan.set,set,pitch);
+    assert.deepEqual(readStage(plan,false),plan);
+  }
+  const old={...stageSetup('A moonlit court').plan,set:'arcade',light:'frost'};
+  assert.deepEqual(readStage(old,false),old);
 });
 
 test('directing stock performers validates both marks and keeps saved acting immutable',()=>{

@@ -44,6 +44,13 @@ shadow_enabled = ${shadow}
 directional_shadow_max_distance = 36.0`;
   const {key,power,rim,edge}=stage.light;
   nodes.push(sun('Key',key,power*.395,[-.86,-.81,0],true),sun('Rim',rim,edge*.172,[-.67,2.57,0],false));
+  for(const [i,p] of (stage.night?.lanterns??[]).entries()){
+    nodes.push(`[node name="Lantern${i+1}" type="OmniLight3D" parent="."]
+position = ${vector(p)}
+light_color = Color(1, 0.627, 0.325, 1)
+light_energy = 0.7
+omni_range = 3.8`);
+  }
   const models=Array.from(refs,([path,id])=>`[ext_resource type="PackedScene" path="res://${path}" id="${id}"]`);
   return `[gd_scene load_steps=${refs.size+2} format=3]
 

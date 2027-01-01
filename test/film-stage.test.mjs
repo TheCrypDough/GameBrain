@@ -568,7 +568,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('undo').tap();
   await at('b').waitFor();
   await at('tab="set"').tap();
-  for(const v of ['arcade','key','studio','terrace'])await at('plan="set"').selectOption(v);
+  for(const v of ['arcade','nightcourt','nightroof','key','studio','terrace'])await at('plan="set"').selectOption(v);
   await at('image').selectOption(pin.versionId);
   await at('missing').waitFor({state:'hidden'});
   await at('adjust="zoom"').fill('150');

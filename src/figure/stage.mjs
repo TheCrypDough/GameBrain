@@ -7,7 +7,8 @@ import {timing,lights} from './recipe.mjs';
 import {formats} from './shot.mjs';
 
 export {formats,lights};
-export const sets={terrace:'Rooftop',arcade:'Sun court',studio:'Soundstage',key:'Green screen',photo:'Library background',location:'Project landscape'};
+export const sets={terrace:'Rooftop',nightroof:'Midnight rooftop',arcade:'Sun court',nightcourt:'Moonlit court',
+  studio:'Soundstage',key:'Green screen',photo:'Library background',location:'Project landscape'};
 export const plateModes={flat:'Framed still',sphere:'360° panorama'};
 export function plateFor(version){
   return {version,mode:'flat',zoom:110,x:0,y:0,heading:0,tilt:0,shadow:40};
