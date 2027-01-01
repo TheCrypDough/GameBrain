@@ -1295,6 +1295,84 @@ function verifyPaths(packet,fields,labels){
   });
 }
 
+test('a creator can keep the written actions and world changes through six assignments and still edit the rehearsal',
+  {skip:!chrome,timeout:model?300000:35000},async t=>{
+  const context=await setup(t,{live:!!model});
+  const {origin,key,missions,requests,step,store}=context,{p,desk}=rehearsalDesk(context);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(6500);
+  const q=s=>page.locator(s),field=k=>q('[data-lines] [name='+k+']');
+  const opening='Mara sees the last ferry and the school boat.';
+  const clue='The tide clock can return only one of them.';
+  const posts=[],errors=[];
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.postData());});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+desk);
+  await q('[data-fixed-turn] summary').tap();
+  const copy=q('[data-prepare-pairs]');
+  await q('[data-fixed-actions]').check();
+  assert.ok(await copy.isDisabled());
+  for(const [k,value] of Object.entries({opening,clue,left:commands.left,right:commands.left,leftLater:secret}))
+    await field(k).fill(value);
+  assert.ok(await copy.isDisabled());
+  await field('right').fill(commands.right);
+  assert.ok(await copy.isEnabled());
+  await copy.tap();
+  assert.equal(await q('[data-command-a]').inputValue(),commands.left);
+  assert.equal(await q('[data-keep-a]').inputValue(),'');
+  await q('[data-fixed-outcomes]').check();
+  assert.ok(await copy.isDisabled());
+  await q('[data-edit-outcomes]').tap();
+  assert.ok(await field('leftValue').evaluate(el=>el===document.activeElement));
+  for(const [k,value] of Object.entries(outcomes))await field(k).fill(value);
+  assert.ok(await copy.isEnabled());
+  await q('[data-fixed-actions]').uncheck();
+  page.once('dialog',d=>d.accept());
+  await copy.tap();
+  assert.equal(await q('[data-command-a]').inputValue(),'');
+  assert.equal(await q('[data-keep-b]').inputValue(),outcomes.rightValue);
+  await q('[data-fixed-actions]').check();
+  page.once('dialog',d=>d.dismiss());
+  await copy.tap();
+  assert.equal(await q('[data-command-b]').inputValue(),'');
+  page.once('dialog',d=>d.accept());
+  await copy.tap();
+  assert.equal(await q('[data-crew-brief]').inputValue(),opening+'\n\n'+clue);
+  await field('leftValue').fill('This later edit stays here.');
+  assert.equal(await q('[data-keep-a]').inputValue(),outcomes.leftValue);
+  assert.equal(await q('[data-keep-b]').inputValue(),outcomes.rightValue);
+  assert.equal(await q('[data-command-a]').inputValue(),commands.left);
+  assert.equal(await q('[data-command-b]').inputValue(),commands.right);
+  assert.ok(await page.evaluate(()=>innerWidth>=document.documentElement.scrollWidth));
+  assert.deepEqual(posts,[]);
+  assert.equal(missions.scope(p),undefined);
+  await q('[data-ask-crew]').tap();
+  await q('[data-crew-control]:visible').waitFor();
+  const [mission]=missions.list(p);
+  assert.equal(mission.state,'draft');
+  assert.equal(requests.length,0);
+  await q('[data-crew-control]').tap();
+  await q('[data-crew-control]').filter({hasText:'Pause'}).waitFor();
+  for(let i=0;i<12&&!missions.details(p,mission.id).complete;i++)await step();
+  const ready=await context.json(desk+'/crew?mission='+mission.id);
+  assert.equal(ready.replies.filter(r=>r.body&&r.route).length,6);
+  assert.ok(ready.proposal);
+  for(const {packet} of requests){
+    assert.deepEqual(packet.authorActions,commands);
+    assert.deepEqual(packet.authorOutcomes,outcomes);
+    assert.equal(packet.passage,opening+'\n\n'+clue);
+    assert.ok(!JSON.stringify(packet).includes(secret));
+    assert.ok(!JSON.stringify(packet).includes('This later edit stays here.'));
+  }
+  for(const [k,value] of Object.entries({...commands,...outcomes}))assert.equal(ready.proposal.fields[k],value);
+  assert.deepEqual(store.storyLab.list(p),[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('the desk crew keeps unsent notes out of other briefs and warns before losing them',
   {skip:!chrome,timeout:45000},async t=>{
   const context=await setup(t);
@@ -1799,7 +1877,7 @@ test('the desk can rewrite a proposed choice locally, compare it with the crew a
     await q('[data-close]').tap();
   }
   assert.equal(await deskLine('opening').inputValue(),'');
-  await q('details.fm-extra:not([data-continuity]) summary').tap();
+  await q('details.fm-extra > summary').filter({hasText:'Title, dialogue and character'}).tap();
   await deskLine('actor').fill('My private casting direction');
   await deskLine('opening').fill('My first line.');
   const [file]=await Promise.all([page.waitForEvent('download'),q('[data-crew-file]').tap()]);

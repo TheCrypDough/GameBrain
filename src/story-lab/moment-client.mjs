@@ -169,9 +169,72 @@ function editReading(form,el,outcomes,sync){
   };
 }
 
+// Copy a deliberate snapshot. Changes to the rehearsal after this point
+// must not alter the separate, reviewable text the team will receive.
+function fixedTurn(form,crew){
+  const panel=form.querySelector('[data-fixed-turn]');
+  if(!panel||!crew)return;
+  const field=k=>form.elements.namedItem(k);
+  const get=key=>panel.querySelector('[data-'+key+']');
+  const actions=get('fixed-actions'),outcomes=get('fixed-outcomes');
+  const ready=get('prepare-pairs'),status=panel.querySelector('[role=status]');
+  const pair=(a,b)=>[field(a).value.trim(),field(b).value.trim()];
+  const same=([a,b])=>a.normalize('NFKC').toLowerCase()===b.normalize('NFKC').toLowerCase();
+  const render=([a,b])=>'A · '+(a||'Not written')+'\nB · '+(b||'Not written');
+  const fixedKeys=['opening','clue','left','right','leftValue','rightValue'];
+  function update(){
+    const [opening,clue]=pair('opening','clue'),moves=pair('left','right'),changes=pair('leftValue','rightValue');
+    panel.hidden=false;
+    get('show-actions').textContent=render(moves);
+    get('show-outcomes').textContent=render(changes);
+    const error=!opening||!clue?'Write the opening and clue first.':
+      !actions.checked&&!outcomes.checked?'Choose the actions, the world changes or both.':
+      actions.checked&&(!moves.every(Boolean)||same(moves))?'Write two different actions before copying them.':
+      outcomes.checked&&(!changes.every(Boolean)||same(changes))?'Write two different world changes before copying them.':'';
+    ready.disabled=Boolean(error);
+    status.textContent=error||'Review a copy before sending. Later payoffs, character notes and timing stay here.';
+    if(error)return;
+    return {text:opening+'\n\n'+clue,values:{
+      ...(actions.checked&&{left:moves[0],right:moves[1]}),
+      ...(outcomes.checked&&{leftValue:changes[0],rightValue:changes[1]})
+    }};
+  }
+  function clear(){
+    actions.checked=outcomes.checked=false;
+    update();
+  }
+  form.addEventListener('input',event=>{
+    if(fixedKeys.includes(event.target.name))update();
+  });
+  // Some editor actions populate the draft without browser input events.
+  form.addEventListener('draftreplacement',clear);
+  form.addEventListener('deskready',update);
+  panel.addEventListener('toggle',()=>{if(panel.open)update();});
+  actions.onchange=outcomes.onchange=update;
+  get('edit-outcomes').onclick=()=>{
+    form.querySelector('[data-continuity]').open=true;
+    field(field('leftValue').value.trim()&&!field('rightValue').value.trim()?'rightValue':'leftValue').focus();
+  };
+  ready.onclick=()=>{
+    if(form.inert||form.querySelector('[type=submit]:disabled'))return;
+    const copy=update();
+    if(!copy)return;
+    if(form.querySelector('[data-crew-compose]').hidden){
+      form.querySelector('[data-crew]').open=true;
+      form.querySelector('[data-crew-again]').focus();
+      status.textContent='Return to the brief to prepare a new copy.';
+      return;
+    }
+    status.textContent=crew.copy(copy.text,'Keep the viewpoint. Show what each choice costs and what changes later.',undefined,copy.values)?
+      'Copied to a separate brief. Later edits here stay on the rehearsal. Nothing sent.':'Your existing brief is unchanged.';
+  };
+  clear();
+}
+
 mountDesk(()=>import('../rooms/story-stage.mjs').then(module=>module.stageWalk),
   (...args)=>{
     const crew=scenePanel(...args,editReading);
     bindCanvasLines(args[0],crew);
+    fixedTurn(args[0],crew);
     return crew;
   },openingDesk);

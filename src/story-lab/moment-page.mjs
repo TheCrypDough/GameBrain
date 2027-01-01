@@ -165,6 +165,19 @@ export function momentContent(view,e,stage,crew=''){
         <div class="fm-use"><button type="button" data-try="skip" disabled>Start after Skip</button></div>
         <p>Try each path. Does the ending show what the choice changed?</p>
       </details>
+      ${crew&&!prior&&!script?`<details class="fm-extra fm-decisions" data-fixed-turn hidden>
+        <summary>What must the crew keep?</summary>
+        <p>Copy the opening and clue. Choose any pairs the six specialists must keep exactly. They can suggest the rest.</p>
+        <label class="fm-film"><input type="checkbox" data-fixed-actions autocomplete="off">Keep my two actions</label>
+        <p data-show-actions></p>
+        <label class="fm-film"><input type="checkbox" data-fixed-outcomes autocomplete="off">Keep both world changes</label>
+        <p data-show-outcomes></p>
+        <div class="fm-use">
+          <button type="button" data-edit-outcomes>Edit world changes</button>
+          <button type="button" class="action" data-prepare-pairs disabled>Review crew brief</button>
+        </div>
+        <p role="status">The later payoffs, character notes and timing stay here.</p>
+      </details>`:''}
       <div class="fm-footer">
         <label class="fm-setting">Stage<select name="setting"><option value="cards">Text on screen</option>
           <option value="tide">Walk the Tide Room</option></select></label>

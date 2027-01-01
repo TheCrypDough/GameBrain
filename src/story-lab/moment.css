@@ -94,6 +94,14 @@
 .fm .fm-cut button { min-height:44px; padding:.5rem .84rem; background:#1d2926; border:1px solid #53665f; border-radius:.42rem; color:#ccebe3; cursor:pointer }
 .fm .fm-cut button:hover:enabled { border-color:var(--sea); color:#fff }
 .fm-extra p { margin-bottom:1rem }
+.fm .fm-decisions label {display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+.fm .fm-decisions label input {flex:none}
+.fm-decisions [data-show-actions],.fm-decisions [data-show-outcomes] {padding-left:1.75rem;white-space:pre-line;overflow-wrap:anywhere}
+.fm-decisions label:has(:checked)+p {color:var(--sea)}
+.fm .fm-decisions button:disabled {opacity:.58;cursor:default}
+.fm .fm-decisions [data-prepare-pairs]:enabled {background:var(--accent);border-color:var(--accent);color:#1b170e}
+.fm .fm-decisions .fm-use {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+.fm .fm-decisions [role=status] {margin-top:.7rem;padding-right:2.5rem}
 .fm-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
 .fm-pair textarea { min-height:5.8rem }
 .fm-pair .fm-film { display:flex; align-items:center; gap:.6rem; min-height:44px; margin:0; font-weight:600; cursor:pointer; color:var(--muted) }
