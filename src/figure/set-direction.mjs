@@ -27,6 +27,17 @@ const command=new RegExp(
   '(?:(a|an|the|one|two|three|four|[1-4]|all) )?'+
   '(?:('+Object.keys(colors).join('|')+') )?('+Object.values(kinds).join('|')+')\\b'+
   '(?: (?:on |to )?(?:the )?(left|right)\\b)?','gu');
+// Use only known props in an explicit pair of alternatives. No character
+// names, free-form verbs or text from the prompt enter the stage file.
+const target='(?:(?:a|an|the) )?('+Object.values(kinds).join('|')+')\\b';
+const interact='(?:inspect|answer|read|study|look at|look through|try|check|examine|open|search|approach|use|follow|visit|touch|go to|walk to|walk through|take)';
+const either=new RegExp('\\b(?:'+interact+' |choose (?:between )?)'+target+' (or|versus|and) (?:'+interact+' )?'+target,'u');
+export function choiceObjects(text){
+  const found=either.exec(text.toLowerCase().replace(/\s+/gu,' '));
+  if(!found||found[2]==='and'&&!found[0].startsWith('choose between '))return;
+  return [found[1],found[3]].map(noun=>nouns.find(([,rule])=>rule.test(noun))[0]);
+}
+
 const placements=new Set(['add','place','put','include']);
 
 // Extract a small list of scene controls. Never carry the original brief,

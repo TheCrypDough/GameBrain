@@ -105,14 +105,15 @@ export function walkMap(items,pair,gap,slot='a'){
 // Offer a pair of reachable objects. Prefer a distinct kind on each
 // side and the foreground over a distant wall or an overhead fixture.
 const featured=['door','console','clock','arch','lamp','crate','bench','books','post','tree','stool','chair','couch','table','plant','stone','gate','window','wall','rug'];
-export function withChoices(items,pair,gap){
+export function withChoices(items,pair,gap,wanted){
   function offered(direction){
-    return items.filter(item=>!item.role&&item.y<120&&item.x*direction>10&&Math.abs(item.x)<=310&&item.z>=-300&&item.z<=190)
+    return items.filter(item=>(!wanted||wanted.includes(item.kind))&&!item.role&&item.y<120&&item.x*direction>10&&Math.abs(item.x)<=310&&item.z>=-300&&item.z<=190)
       .sort((a,b)=>featured.indexOf(a.kind)-featured.indexOf(b.kind)).slice(0,4);
   }
   const pairs=offered(-1).flatMap(left=>offered(1).map(right=>({left,right})));
   pairs.sort((a,b)=>Number(a.left.kind===a.right.kind)-Number(b.left.kind===b.right.kind));
   for(const {left,right} of pairs){
+    if(wanted&&!wanted.every(kind=>kind===left.kind||kind===right.kind))continue;
     const next=items.map(item=>item===left?{...item,role:'left'}:item===right?{...item,role:'right'}:item);
     try{
       walkMap(next,pair,gap);

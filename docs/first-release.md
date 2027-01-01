@@ -1193,6 +1193,16 @@ An ordinary review of a project brief also appears here. Use the original missio
 
 [Creator workflow and recovery checks](../test/creative-guide.test.mjs) · [Lead and department checks](../test/lead-review.test.mjs)
 
+### Try the first sentence
+
+On a project with no brief or revision, open **Live Canvas**. **Write my idea** goes straight to the private conversation. Choose **Game**, **Film**, **Playable film** or **Story** to see how the same premise can work in a different form. **Edit example** copies one line into an empty draft. Change the words before you post. The format changes the example and the rehearsal shortcut. It leaves the project type alone.
+
+**Post & play** saves the brief in this project and opens a local level. **Post & stage** opens a local shot. **Post to chat** saves the brief by itself. Selecting recipients switches to the normal team controls. An example cannot overwrite a draft or address an agent.
+
+Try “A playable animated film. Two couriers wait in an entry hall after dark. Inspect the clock or answer the door.” Open **Edit shot**, then **Try a choice**. Walk to each prop, confirm and compare the results. The crew can help refine the timing. Change any suggested action or reaction before saving. The first set uses stand-ins and known objects. When there is no clear route, choose the destinations yourself in Film stage.
+
+If you start from the Studio idea box instead, choose **Playable scene** to stage the handoff or **Playable film** to branch existing clips. Each offers its own crew for review.
+
 ### Follow a plan on Live Canvas
 
 Open **Live Canvas** before the first revision. A discussion about the current brief shows who is next. **Review for approval** opens a waiting mission. When the Main Studio Agent recommends an approach, use **Compare options** to read both tradeoffs and question a contributor. The discussion opens in another tab so you can keep writing on Canvas. Leave the tab with your unsent text open.

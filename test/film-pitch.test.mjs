@@ -5,7 +5,9 @@ import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {stageStart,stageSetup,stageSuggestions} from '../src/figure/pitch.mjs';
-import {openingCrew} from '../src/workspace/opening-crew.mjs';
+import {openingCrew,openingStarts} from '../src/workspace/opening-crew.mjs';
+import {firstPlay} from '../src/figure/inside-rules.mjs';
+import {suggestOutputs} from '../src/production/plan.mjs';
 import {readStage} from '../src/figure/stage.mjs';
 
 const brief='A 6-second vertical 3D animation about two friends running at night. Neon future. End with a close-up. Use 8 fps. My private words <Alex>.';
@@ -107,6 +109,58 @@ test('directing stock performers validates both marks and keeps saved acting imm
     assert.deepEqual(row.plan,plan);
   }finally{s.close();}
 });
+test('a named playable picture opens one piece with an editable cast, props and separate clip and staging crews',()=>{
+  const brief='An interactive anime short film. Two couriers wait in an entry hall after dark. Inspect the clock or answer the door. Secret phrase.';
+  const pieces=b=>suggestOutputs(b,'content').map(row=>row.kind);
+  assert.deepEqual(pieces(brief),['interactive']);
+  assert.deepEqual(pieces('A playable 3D animated movie for Steam and a standalone film.'),['interactive','film']);
+  assert.deepEqual(pieces('A playable anime platformer.'),['game']);
+  assert.deepEqual(pieces('A playable clip in a cartoon film.'),['animation']);
+  assert.deepEqual(pieces('A branching hand-drawn short film. Also make an RPG.'),['interactive','game']);
+  const starts=openingStarts(brief,'content');
+  assert.deepEqual(starts.map(row=>row.key),['takeover','play']);
+  assert.equal(starts[0].path,'film-stage?idea=1');
+  assert.equal(starts[1].path,'content/playable-film');
+  assert.ok(starts[0].members.some(row=>row.id==='film-director'));
+  assert.ok(starts[0].members.some(row=>row.id==='gameplay-designer'));
+  const result=stageStart({body:brief},'content');
+  assert.ok(result.b);
+  assert.equal(result.a.body,'line');
+  assert.equal(result.plan.light,'frost');
+  assert.doesNotMatch(JSON.stringify(result),/couriers|Secret/iu);
+  const {plan}=result;
+  assert.equal(plan.dressing.find(o=>o.kind==='door').role,'left');
+  assert.equal(plan.dressing.find(o=>o.kind==='clock').role,'right');
+  assert.equal(plan.dressing.find(o=>o.kind==='bench').role,'block');
+  assert.equal(plan.dressing.find(o=>o.kind==='rug').role,undefined);
+  assert.equal(firstPlay(plan).left.label,'Try the door');
+  assert.equal(firstPlay(plan).right.label,'Read the clock');
+  for(const room of ['entry hall','dining room','reading room','freight bay','command deck','forest clearing']){
+    for(const cast of ['Two explorers','A solo traveler']){
+      const {plan,b}=stageSetup('A playable animated film. '+cast+' in a '+room+'.');
+      assert.equal(!!b,cast==='Two explorers');
+      assert.ok(plan.dressing.some(o=>o.role==='left'),room);
+      assert.ok(plan.dressing.some(o=>o.role==='right'),room);
+      assert.deepEqual(readStage(plan,!!b),plan);
+    }
+  }
+});
+
+test('only suggest reachable choices and never reinsert omitted props or change a linear scene',()=>{
+  const linear='Two couriers wait in an entry hall. Inspect the clock or answer the door.';
+  for(const brief of ['A short film. '+linear,'Not a playable film. '+linear,'A playable film. '+linear+' No clock.',
+      'A playable film. '+linear+' Remove the door.', 'A playable film. Two doors in an entry hall. No chairs. Try the door or check the chair.']){
+    const {plan}=stageSetup(brief);
+    assert.ok(!plan.dressing.some(o=>o.role||o.kind==='clock'||o.kind==='chair'),brief);
+  }
+  for(const props of ['two doors and two shots','a pair of doors','a couple of chairs'])
+    assert.equal(stageSetup('A playable film about '+props+'.').b,null);
+  assert.ok(stageSetup('A short film. A pair of couriers in an entry hall.').b);
+  const start=stageSetup('A playable film. Two friends choose between the lamp and the crate.');
+  assert.deepEqual(start.plan.dressing.map(o=>o.kind).sort(),['crate','lamp']);
+  assert.ok(start.plan.dressing.every(o=>o.role));
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('an idea opens editable blocking, undoes direction and saves the exact scene',
   {skip:!browser,timeout:70000},async t=>{

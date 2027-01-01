@@ -1,4 +1,4 @@
-import {formatHints,positivePitch,shotIntent} from './screen.mjs';
+import {formatHints,positivePitch,shotIntent,sceneHandoff} from './screen.mjs';
 export {positivePitch} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -86,7 +86,9 @@ export function openingStarts(brief,media){
     const across=!separate&&outputs.includes('book')?'adaptation':
       !separate&&/\b(?:playable (?:opening|scene|intro|sequence|film)|hand (?:over )?control|(?:give|return) control|take(?:s)? over|step into (?:the )?(?:film|movie))\b/iu.test(positive)?'takeover':
       !separate&&/\b(?:same|one|shared) (?:world|universe|setting)\b/iu.test(positive)?'lore':null;
+    const movie=format==='interactive'&&outputs.length===1;
     const intent=technical?null:pair?across??firstJob(outputs[0]):
+      movie&&sceneHandoff(positive)?'takeover':
       format==='animation'&&duet?'duet':
       ['interactive','adaptation','ad','trailer','book','stopmotion'].includes(format)?projectTypes[format]:
       genre??(screen?animated:null)??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
@@ -99,6 +101,9 @@ export function openingStarts(brief,media){
     const excerpt=brief.length>briefLimit;
     const options=!technical&&!excerpt&&outputs.length>1&&labels[key]?
       [...outputs.map(firstJob),...(pair&&!separate?['takeover']:[])]:[];
+    // Walking onto a set and assembling branches from clips are both
+    // valid starts. Keep dedicated editing tasks and long excerpts intact.
+    if(movie&&!technical&&!excerpt&&['takeover','play'].includes(key))options.push('takeover','play');
     const choices=[...new Set([key,...options.filter(Boolean)])].slice(0,5);
     // Distribution is a separate team, even when the creative pitch already
     // filled every format slot. Keep a film or game in reach for a launch.
@@ -121,6 +126,7 @@ export function openingStarts(brief,media){
       if(!primary?.jobs.length||crews.some(c=>c.key===primary.key))continue;
       const work=workflows.get(primary.key);
       const extras=[...new Set([ranked.key,...ranked.requested,...promotion])].filter(k=>k!==primary.key&&
+        !(movie&&['adaptation','sprites'].includes(k)&&!outputs.includes('book')&&!/\bsprites?\b/iu.test(formats))&&
         workflows.has(k)&&!primary.omitted.includes(k)&&!(k==='adaptation'&&(separate||pair&&!outputs.includes('book')))).slice(0,3);
       const tool=tools.find(v=>v.path===work.tool);
       const [open,path]=editing===primary.key&&['grade','soundpost','cut'].includes(editing)?
@@ -132,7 +138,7 @@ export function openingStarts(brief,media){
       crews.push({
         key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,leadId:primary.lead,
         members:primary.jobs.map(([id,job])=>({id,name:findSpecialist(id).name,job})),extras,
-        check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
+        check:level?path:work.test,open:movie&&choice==='takeover'?'Stage a playable scene':movie&&choice==='play'?'Branch existing clips':open,path:level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
         level,stage,stagePath,keepTeam:primary===inferred,excerpt
       });
     }

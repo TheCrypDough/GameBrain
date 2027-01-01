@@ -13,6 +13,21 @@ export function positivePitch(brief){
   return brief.replace(/\b(?:do not|don['’]t|not(?!\s+(?:only|just)\b)|never|avoid|without|no|skip|exclude|instead of)\s+[^.,!?;\n]*?(?=\s+but\b|[.,!?;\n]|$)/giu,' ');
 }
 
+// Keep a medium adjective between "playable" and "film" with that film.
+// Bare "playable" also describes levels, demos and characters.
+export const interactivePicture=/\b(?:interactive|playable|branching)[ -](?:(?:2[- ]?d|3[- ]?d|cgi?|animated|anime|cartoon|stylized|stylised|hand[- ]drawn|live[- ]action|stop[- ]?motion|(?:photo|hyper)?[- ]?realistic|cinematic|immersive|silent|feature(?:[- ]length)?|short|sci[- ]fi|fantasy|futuristic)\s+){0,5}(?:films?|cinema|movies?|stor(?:y|ies)|videos?)\b/iu;
+
+// A number is meaningful only with a performer noun. Two doors, camera
+// angles or seconds should never introduce another member of the cast.
+export function twoPerformers(text){
+  return !/\b(?:solo|single (?:actor|performer|character)|alone|monologue)\b/iu.test(text)&&
+    /\b(?:(?:two|2|(?:pair|duo|couple) of)\s+(?:(?:animated|cartoon|anime|young|old|masked|rival|lost|silent|stranded|space|human|robot|alien)\s+){0,2}(?:people|adults?|men|women|boys?|girls?|children|humans?|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?|couriers?|messengers?|guards?|dancers?|agents?|explorers?|travell?ers?|runners?|detectives?|heroes|kids?|robots?|pilots?|astronauts?|sailors?|knights?|soldiers?|players?|companions?|survivors?)|(?:couple|duo|pair)(?!\s+of\b)|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
+}
+
+export function sceneHandoff(text){
+  return twoPerformers(text)||/\b(?:take (?:over|control)|control (?:the|a) (?:actor|hero|character)|walk (?:over |up )?to|explore (?:the|a)|pick between|choose between|inspect|first[- ]person|walkable|entry hall|hand (?:over )?control|step into|control (?:returns|passes))\b/iu.test(text);
+}
+
 export function formatHints(pitch){
   // A subject inside a film can mention a game. Keep a second request
   // after the subject, such as “... and a game in the same world”.
