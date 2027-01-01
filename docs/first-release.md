@@ -5547,6 +5547,8 @@ A Gameplay Designer wants the arch to glow. The Editor wants a beat of silence b
 3. Choose a next step such as **Make it playable** or **Shape a scene**. Drafting brings an editable question to Canvas. Expand **Review selected lines** to check the text and authors. Use **Change team** for different readers. Each gets the same passages and can reply independently.
 4. Review the models and send when ready. A mission needs approval. Scoped YOLO starts replies on send. Studio keeps the links to the exact original replies in chat. The request includes the selected lines, role names, your new direction and project type. The earlier question, unchosen sentences, current preview and private material stay out. **Clear** detaches the quotes and recipients while keeping your words.
 
+The next specialist is asked to propose one change, name the tradeoff, explain how to compare versions and say what to watch for. You decide whether to try it. An answer is a proposal until you have seen the result in a build or a cut.
+
 [Selection, routing and privacy checks](../test/selected-replies.test.mjs)
 
 #### Check advice

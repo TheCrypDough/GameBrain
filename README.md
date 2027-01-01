@@ -6,6 +6,8 @@ GameBrain is a multi-agent studio in development for building, testing, improvin
 
 The studio, evidence and release workflow should be usable with projects from any engine, platform or medium. Live editing, build, capture, rendering and test operations depend on verified integrations for the engine, editor and version in use. Supported web builds can play in a browser. Native projects can direct players to their official destination. Films and other content can supply a reviewable cut or asset package, with distribution and marketing destinations appropriate to the format.
 
+[What you can try today](docs/studio-direction.md#what-you-can-try-today) pairs creator tasks with the evidence still needed. [Follow a reference into Studio](docs/reference-study.md#how-to-use-the-references) or check [engines and providers](docs/production-connections.md).
+
 ## Start a project
 
 Open **Guide** on a GameBrain page for a short walkthrough. Try **Ask for help** with “How do I switch to Claude?” or “How do I test a cut?” and choose **Show me where** to focus an available control. The guide searches local lessons. On Canvas you can edit a question, move it into an empty draft and choose the crew when team chat is enabled. Review recipients and permissions before sending. **Hide floating guide** moves it into navigation on this browser. Reopen it there and choose **Float guide** to bring it back.
