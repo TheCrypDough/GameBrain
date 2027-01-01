@@ -37,6 +37,10 @@ function words({option,lines}){
   if(!option)throw new StudioError('Choose an option from the team review.',409);
   return [option.title,...lines];
 }
+export function openingView(first,choice){
+  if(!Object.hasOwn(openings,choice))throw new StudioError('Choose an opening shot.');
+  return choice==='cues'?first:{...shot('stage',first.frames),...shots[choice]};
+}
 export function openingSetup(source,choice='cues'){
   if(!Object.hasOwn(openings,choice))throw new StudioError('Choose an opening shot.');
   const text=words(source).join('\n');
@@ -53,7 +57,7 @@ export function openingSetup(source,choice='cues'){
     result.plan=readStage(result.plan,!!result.b);
     return result;
   }
-  result.plan.shots[0]={...shot('stage',first.frames),...shots[choice]};
+  result.plan.shots[0]=openingView(first,choice);
   result.plan=readStage(result.plan,!!result.b);
   result.labels.push(openings[choice][0]);
   return result;

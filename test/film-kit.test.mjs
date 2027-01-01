@@ -162,6 +162,7 @@ test('a saved scene and film produce editable, private Godot projects with voice
       frame:{clock:13,tilt:14,turn:-18,distance:225}}});
   const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
   const plan={...coverage(true),title:'Private stage',set:'location',site,shots:[{...shot('stage',9),endLens:90},shot('a',9),shot('b',10)]};
+  plan.a.glance={point:[2400,550,-1650],at:6,span:12};
   plan.sound={a:{...voiceFor(speech),beat:{...newBeat(),speaker:'lean',listener:'nod',listenerFace:'grin',span:40}}};
   const take=s.actors.save(p,{id:randomUUID(),previous:null,workflow:null,design:null,
     data:{...defaultFigure,name:'Private character',motion:'still',poses:{still:{frames:96,keys:[
@@ -192,6 +193,8 @@ test('a saved scene and film produce editable, private Godot projects with voice
   assert.equal(start.cast[1].samples.length,28);
   assert.deepEqual(start.cast.map(v=>v.motion),['Dialogue','Dialogue']);
   assert.equal(start.plan.acting.b[0].peak,14);
+  assert.deepEqual(start.plan.a.glance,plan.a.glance);
+  assert.ok(start.cast[0].mark>70);
   assert.ok(!start.plan.sound);
   assert.notEqual(start.cast[0].file,start.cast[1].file);
   const wav=single.files.get('godot/'+start.files['say-greeting']);

@@ -32,6 +32,14 @@ test('a pitch and both proposals start with the same original room and recognize
   const open=stageSetup('Try negative space at the table.',cues);
   assert.equal(look.a.motion,'still');assert.equal(look.a.face,'scan');
   assert.equal(open.plan.shots[0].height,'high');
+  assert.deepEqual(look.plan.a.glance,{at:18,span:24,point:[1240,546,-1580]});
+  assert.equal(open.plan.a.glance,undefined);
+  assert.deepEqual(stageSetup('A character glances at it.',cues).plan.a.glance,look.plan.a.glance);
+  assert.deepEqual(stageSetup('Dining room. Look at the tall clock.').plan.a.glance.point,[2330,1070,-1630]);
+  assert.ok(stageSetup('Dining room. Look at the chair on the left.').plan.a.glance.point[0]<0);
+  assert.equal(stageSetup("Don't look at the lamp. Dining room.").plan.a.glance,undefined);
+  assert.equal(stageSetup('Look at the console.',cues).plan.a.glance,undefined);
+  assert.equal(stageSetup('Dining room. Remove two chairs. A character glances at it.').plan.a.glance,undefined);
   assert.deepEqual(stageSetup('A freight bay.',cues).plan.dressing,stageLayout('freight'));
   assert.equal(stageSetup('Dining room on a rooftop.').plan.set,'terrace');
   assert.equal(stageSetup("Don't add a lamp. Avoid a dining room. No chairs.").plan.dressing,undefined);

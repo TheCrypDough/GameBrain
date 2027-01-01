@@ -120,8 +120,8 @@ export function sceneModels(plan){
   return [['piece',plan?.piece],['a',plan?.a?.avatar],['b',plan?.b?.avatar]].filter(([,model])=>model);
 }
 
-export function actorSettings({delay,finish,avatar}){
-  if(!avatar)return {delay,finish};
+export function actorSettings({delay,finish,avatar,glance}){
+  if(!avatar)return {delay,finish,...(glance&&{glance:readGlance(glance)})};
   const {height,eyes,yaw,motion,speed,track}=avatar;
   return {delay,finish,avatar:{height,eyes,yaw,motion,speed,track}};
 }
@@ -198,6 +198,15 @@ export function readTarget(t){
     throw Error('Frame an object on this set first.');
   return [...t];
 }
+// All coordinates are stage millimetres. Treat a mark as a point in space,
+// so the actor can notice the absence even after the set is struck.
+export function readGlance(cue){
+  if(!keys(cue,['point','at','span'])||!integer(cue.at,0,maxDuration-1)||
+    ![12,24,48,96].includes(cue.span)||!Array.isArray(cue.point)||cue.point.length!==3||
+    !Array.from(cue.point).every((n,i)=>integer(n,i===1?0:-16000,16000)))
+    throw Error('Choose a set object and a frame for the glance.');
+  return {point:[...cue.point],at:cue.at,span:cue.span};
+}
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
   const named=plan&&Object.hasOwn(plan,'title');
@@ -209,11 +218,13 @@ export function readStage(plan,pair){
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
     const imported=d&&Object.hasOwn(d,'avatar');
-    if(!keys(d,['delay','finish',...(imported?['avatar']:[])])||!integer(d.delay,0,maxDuration-1)||!valid(finishes,d.finish)){
+    const glancing=d&&Object.hasOwn(d,'glance');
+    if(!keys(d,['delay','finish',...(imported?['avatar']:[]),...(glancing?['glance']:[])])||!integer(d.delay,0,maxDuration-1)||!valid(finishes,d.finish)){
       throw new Error('Check when each actor starts and finishes.');
     }
     if(imported&&(d.finish==='enter'||d===plan.b&&!pair))throw new Error('Use hold or loop and cast an actor on this mark first.');
-    return {delay:d.delay,finish:d.finish,...(imported&&{avatar:readAvatar(d.avatar)})};
+    if(glancing&&(imported||d===plan.b&&!pair))throw Error('Choose a built-in actor for the glance.');
+    return {delay:d.delay,finish:d.finish,...(glancing&&{glance:readGlance(d.glance)}),...(imported&&{avatar:readAvatar(d.avatar)})};
   }
   if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
   const shots=plan.shots.map(s=>{

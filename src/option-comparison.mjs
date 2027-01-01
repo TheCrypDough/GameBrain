@@ -1,6 +1,6 @@
 import {e,layout} from './studio-pages.mjs';
 import {readOptions} from './option-rehearsal.mjs';
-import {openings,openingSetup,rehearsalGames,optionGenre,gameSetup,playTests} from './option-setups.mjs';
+import {openings,openingSetup,openingView,rehearsalGames,optionGenre,gameSetup,playTests} from './option-setups.mjs';
 import {levelKind} from './levels/kinds.mjs';
 import {stageTime,views,sizes,moves,heights,focusModes,lensCue} from './figure/stage.mjs';
 
@@ -13,7 +13,7 @@ function setup(store,source){
   const figures=[store.filmStage.standIn('a',a).data];
   if(b)figures.push(store.filmStage.standIn('b',b).data);
   const film=map(openings,key=>{
-    const s=openingSetup(source,key).plan.shots[0];
+    const s=openingView(plan.shots[0],key);
     return {shot:s,description:[views[s.view],sizes[s.size],moves[s.move],heights[s.height],lensCue(s),focusModes[s.focus]].join(' · '),
       tip:openings[key][1]};
   });

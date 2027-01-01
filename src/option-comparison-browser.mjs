@@ -30,7 +30,13 @@ function describe(){
   const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
   const differences=[];
   if(!same(a.source.figures,b.source.figures))differences.push('cast or action');
-  const {shots:sa,dressing:da,...pa}=a.plan,{shots:sb,dressing:db,...pb}=b.plan;
+  const stage=({shots,dressing,a:{glance,...actor},...rest})=>({shots,dressing,glance,rest:{...rest,a:actor}});
+  const {shots:sa,dressing:da,glance:ga,rest:pa}=stage(a.plan);
+  const {shots:sb,dressing:db,glance:gb,rest:pb}=stage(b.plan);
+  if(!same(ga,gb)){
+    const cues=[ga,gb].flatMap((g,i)=>g?['option '+(i+1)+' at frame '+(g.at+1)]:[]);
+    differences.push('A glances in '+cues.join(' and '));
+  }
   if(!same(da,db))differences.push('set dressing');
   if(!same(pa,pb))differences.push('stage or look');
   if(!same(sa,sb)){
@@ -67,7 +73,9 @@ function show(n){
       const k=Math.min(frame,clock.frames-1);
       draw(k,plan);
       const shot=clock.shots.find(s=>k<s.end);
-      caption.textContent=frame>=clock.frames?'Held · '+clock.frames:'Shot '+(shot.index+1);
+      const cue=plan.a.glance;
+      caption.textContent=frame>=clock.frames?'Held · '+clock.frames:
+        cue&&Math.abs(k-cue.at)<cue.span*.5?'A glances':'Shot '+(shot.index+1);
     }
     seek.value=String(n+1);
     time.textContent=(n+1)+' / '+length;
@@ -88,6 +96,16 @@ async function load(){
       loader.hidden=true;
     }
   }catch{failed()}
+}
+const glances=new Set(cases.flatMap(({plan})=>plan.a.glance?[plan.a.glance.at]:[]));
+for(const at of [...glances].sort((a,b)=>a-b)){
+  const cue=document.createElement('button');
+  cue.type='button';
+  cue.dataset.ocGlance=String(at+1);
+  cue.textContent='Glance · '+(at+1);
+  cue.setAttribute('aria-label','Go to glance at frame '+(at+1));
+  cue.onclick=()=>{show(at);pause();};
+  bar.append(cue);
 }
 seek.max=String(length);
 seek.oninput=()=>{show(Number(seek.value)-1);pause();};

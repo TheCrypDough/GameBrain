@@ -102,6 +102,7 @@ function setupCast(side,{el,all,url,change,state,refresh,release}){
   menu.onchange=()=>change(n=>{
     const player=n.plan[side];
     if(!menu.value){delete player.avatar;return;}
+    delete player.glance;
     player.avatar=avatarFor(menu.value);
     if(player.finish==='enter')player.finish='hold';
   });

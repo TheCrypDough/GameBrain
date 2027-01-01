@@ -20,7 +20,7 @@ import {foregroundDesk} from './stage-foreground-client.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure,finishOnly,finishName,shotStyle,colorScope} from './stage-style.mjs';
 import {offerSettings} from '../workspace/guide-settings.mjs';
-import {dressingDesk} from './stage-props-client.mjs';
+import {dressingDesk,glanceDesk} from './stage-props-client.mjs';
 import {plateFor,wideRehearsal,stageTime,timeShot,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
   moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
@@ -280,6 +280,13 @@ for(const node of all('adjust')){
 
 const shotOffset=()=>frame-clock.shots[selected].start;
 const optics=opticsDesk(el,change,shotOffset);
+const gaze=glanceDesk(el('dressing'),{change,seek,
+  place(index,span){
+    if(!draw||busy||!plan.dressing?.[index]||incomplete()||cameras.display())return;
+    stop();video.pause();availability();
+    try{return {point:draw.objectMark(index).slice(0,3),at:frame,span};}
+    catch{fail('Select a stage object after the monitor is ready.');}
+  }});
 const dress=dressingDesk(el('dressing'),change,()=>{drag=null;});
 el('frame-object').onclick=()=>frameObject(el('dressing').querySelector('[data-dress-choice]').selectedIndex);
 function frameObject(select){
@@ -353,6 +360,7 @@ function availability(){
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
   button('save',incomplete()||!!setup.guest&&!partner||!!id&&!dirty||setup.voiceCrew&&!plan.sound||setup.scouting&&!plan.site);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
   button('frame-object',!draw||incomplete()||!plan.dressing?.length||!!cameras.display());
+  gaze(plan,!!partner,!el('frame-object').disabled,clock.frames);
   reviewDirection?.(plan,selected,!!busy||!!cameras.display(),el('frame-object').disabled);
   el('dressing').inert=!!busy||!!cameras.display();
   castView.inert=!!busy||!!cameras.display()||canvas.hidden;
@@ -966,7 +974,7 @@ async function changeCast(side,value,offered=false){
       if(side==='a')n.lead=next;
       else n.partner=next;
       delete n.plan[side].avatar;
-      if(!next)detach(n.plan,'b');
+      if(!next){detach(n.plan,'b');delete n.plan[side].glance;}
       if(!next)for(const s of n.plan.shots){
         if(s.view==='b')s.view='a';
         if(s.pull?.some(v=>v!==0))delete s.pull;

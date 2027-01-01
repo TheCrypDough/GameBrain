@@ -13,7 +13,16 @@ import {frameAt,poseFrame,fps} from './stage.mjs';
 // subject heights and animation samples. No renderer or DOM is required.
 const angles={inward:60,open:27,forward:0,away:-56};
 export function mark(plan,pair,side){
-  return {x:pair?-side*plan.gap/2:0,yaw:pair?angles[plan.marks]*side:0};
+  const x=pair?-side*plan.gap/2:0,yaw=pair?angles[plan.marks]*side:0;
+  const glance=(side===1?plan.a:plan.b)?.glance;
+  if(!glance)return {x,yaw};
+  // Set the stance once. A distant mark behind a shoulder should never
+  // force a spinning neck or turn the feet during the shot.
+  const [px,,pz]=glance.point,dx=px-x*10;
+  if(Math.hypot(dx,pz)<100)return {x,yaw};
+  const delta=Math.atan2(dx,pz)-yaw*Math.PI/180;
+  const turn=Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI;
+  return {x,yaw:yaw+Math.sign(turn)*Math.max(0,Math.abs(turn)-40)};
 }
 
 export function performer(T,scene,data){
@@ -40,10 +49,10 @@ export function performer(T,scene,data){
     group.position.x=x/100;
     group.rotation.y=yaw*Math.PI/180;
     const turn=pair?side*Math.min(48,90-angles[plan.marks]):16;
-    acting.apply(directions(plan,side===1?'a':'b'),key,side,turn);
     // A travel take can enter from one full stride behind its mark.
     // Otherwise keep the action in place, as in Performance Studio.
     rig.base.position.z=player.finish==='enter'?-stride:-rig.frame.position.z;
+    acting.apply(directions(plan,side===1?'a':'b'),key,side,turn,player.glance);
     rig.opening.scale.set(...mouth.opening(open/100));
     rig.lower.position.set(...mouth.position(open/100));
     rig.lower.scale.set(...mouth.lower(open/100));

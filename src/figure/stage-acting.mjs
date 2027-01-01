@@ -165,8 +165,33 @@ export function actingLayer(rig){
   const joints=[rig.spine,rig.chest,rig.neck,rig.head,...rig.sides.flatMap(s=>[s.arm,s.elbow,s.hand])];
   const values=[...joints.map(j=>j.quaternion),...rig.gaze.map(g=>g.position),...rig.lids.children.map(l=>l.scale)];
   const base=values.map(v=>v.clone());
-  const apply=(list,n,side,angle)=>{
-    if(!list.some(d=>Math.abs(n-d.peak)<d.span*.5))return;
+  const local=rig.head.position.clone(),rotation=rig.head.rotation.clone(),target=rig.head.quaternion.clone();
+  function look({point},t){
+    // The eyes lead. Direct from the animated parent space, preserving
+    // the current body motion, facial performance and planted footwork.
+    const {head,chest}=rig;
+    const fromNeck=()=>head.parent.worldToLocal(local.fromArray(point).multiplyScalar(.001)).sub(head.position);
+    fromNeck();
+    const body=hold(t,-.36,.02,.1,.5);
+    chest.rotateY(clamp(Math.atan2(local.x,local.z)*.28,.27)*body);
+    chest.rotateX(clamp(-Math.atan2(local.y,Math.hypot(local.x,local.z))*.17,.14)*body);
+    fromNeck();
+    const yaw=clamp(Math.atan2(local.x,local.z),.95);
+    const pitch=clamp(-Math.atan2(local.y,Math.hypot(local.x,local.z)),.65);
+    target.setFromEuler(rotation.set(pitch,yaw,head.rotation.z*.36,'YXZ'));
+    head.quaternion.slerp(target,hold(t,-.41,-.03,.12,.48));
+    head.worldToLocal(local.fromArray(point).multiplyScalar(.001));
+    const eyes=hold(t,-.5,-.34,.2,.43);
+    const x=clamp(.043*Math.atan2(local.x,local.z),.026);
+    const y=clamp(.023*Math.atan2(local.y,Math.hypot(local.x,local.z)),.014);
+    for(const iris of rig.gaze){
+      iris.position.x+=(x-iris.position.x)*eyes;
+      iris.position.y+=(y-iris.position.y)*eyes;
+    }
+  }
+  const apply=(list,n,side,angle,glance)=>{
+    const t=glance?(n-glance.at)/glance.span:1;
+    if(Math.abs(t)>=.5&&!list.some(d=>Math.abs(n-d.peak)<d.span*.5))return;
     for(const [i,value] of values.entries()){base[i].copy(value);saved.push(value);}
     const face=reaction(list,n);
     if(face){
@@ -192,6 +217,7 @@ export function actingLayer(rig){
       elbow.rotation.x=Math.max(-2.42,elbow.rotation.x-curl);
       hand.rotateY(s*.94*strength);hand.rotateX(-.2*strength);
     }
+    if(Math.abs(t)<.5)look(glance,t);
   };
   return {apply,restore(){
     for(const [i,value] of saved.entries())value.copy(base[i]);

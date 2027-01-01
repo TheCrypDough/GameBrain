@@ -599,6 +599,14 @@ Starting from a pitch or comparing the team’s two proposals can also place the
 
 Select a number in the overhead view or choose an object by name. Drag the marker, zoom to separate nearby pieces or use the sliders to position it in centimetres. Turn, lift, scale, change its finish, duplicate it or remove it. Save to keep an editable version. Props travel with the scene into the movie, playable handoff, Blender and Godot. They are visual scenery. Walking characters can pass through them.
 
+#### Direct a glance
+
+Choose a prop and pause at the moment the performer should notice it. Open **Direct a glance**, pick a built-in actor and set the length. **Look at selection** puts the peak at the playhead. The eyes lead, then the head and shoulders follow. A mark over the shoulder can change the actor’s stance from the start of the scene. Check the opening too. A dashed line in the overhead view shows the direction.
+
+Each actor has one fixed mark. Remove a chair and they will still look at the gap. Move the chair and choose **Replace glance here** to follow its new position. **Go to glance** returns to that frame. **Clear** removes the cue. A trimmed scene may end before a cue. Move the playhead and replace it, or restore the longer shot. Switching to an imported model removes the cue for that actor. Undo restores it.
+
+Try “Dining room. Glance at the missing chair.” on Canvas. Compare it with an empty-space composition. Look for the moment you understand what is missing.
+
 #### Cut to an object
 
 In **Dress the set**, choose the object and select **Frame object**. You can also do this after trying a set suggestion from the team. Check the view for anything blocking the camera. Adjust the angle, framing and side. **Find a clearer angle** checks the object against the other stage objects and built-in performers at this frame. Inspect imported models, other scenery and the rest of the action yourself. **Cancel** restores the original monitor without adding an edit.
