@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
-import {formats,guideFor,limits,mediaFor,suggestOutputs} from './plan.mjs';
+import {formats,guideFor,limits,mediaFor,separatePieces,suggestOutputs} from './plan.mjs';
 import {storyDuties,threeForms,crossFocus} from './story-meeting.mjs';
 
 const containsBook=rows=>rows.some(row=>row.kind==='book');
@@ -20,7 +20,7 @@ function suggestions(idea){
   const outputs=suggestOutputs(idea.body,'content');
   if(!eligible(outputs))return;
   const stamp=[idea.project_id,idea.brief_id,idea.body,outputs];
-  return {outputs,seed:createHash('sha256').update(JSON.stringify(stamp)).digest('hex')};
+  return {outputs,separate:outputs.length>1&&separatePieces(idea.body),seed:createHash('sha256').update(JSON.stringify(stamp)).digest('hex')};
 }
 
 export function startTogether(store,owner,{id,seed,rule}){
@@ -42,6 +42,11 @@ export function firstDiscussion(idea,opening){
       focus:'Compare two ways to show the same action. Name one risk and a small check for each. Recommend which to try first and explain why.'};
   }
   const labels=draft.outputs.map(r=>formats[r.kind]).join(', ');
+  if(draft.separate)return {...opening,
+    team:opening.team.map(([id,work])=>[id,id==='creative-director'?'Give one piece a distinctive direction.':
+      id==='cinematics-editorial-lead'?'Pick a first shot for the film or a visual test for another piece.':work]),
+    question:`These are separate projects in one pitch — ${labels}. Pick the piece closest to your craft. Propose one first step for that piece and how to check it. Keep the stories and decisions independent.`,
+    focus:'Compare two starting points for separate projects. Name the piece, a small experiment and a reason to start there. Keep the other work independent.'};
   if(threeForms(draft.outputs))return {...opening,
     team:opening.team.map(([id])=>[id,storyDuties[id]]),
     question:`Consider these possible formats together — ${labels}. Keep one decision consistent. Give one concrete suggestion from your craft and one quick check. Treat new ideas as proposals. Keep the reader, viewer and player in mind.`,
@@ -53,12 +58,13 @@ export function firstDiscussion(idea,opening){
 }
 
 export function ideaProduction(idea,saved){
-  if(saved)return eligible(saved.outputs)?{saved,outputs:saved.outputs}:null;
+  if(saved)return eligible(saved.outputs)?{saved,outputs:saved.outputs,separate:saved.outputs.length>1&&separatePieces(saved.vision)}:null;
   const draft=suggestions(idea);
   return draft?{...draft,id:randomUUID()}:null;
 }
 
-export function kickoffTitle({outputs}){
+export function kickoffTitle({outputs,separate}){
+  if(separate)return 'Which project comes first?';
   if(motion(outputs))return 'What should move first?';
   if(outputs.length===1)return 'Start your book';
   return containsBook(outputs)?'Start with one scene':'What connects these pieces?';
@@ -112,7 +118,7 @@ export function sharedPanel(base,plan,e,discussion){
       <ul>${outputs.map(row=>piece(row,base,saved,e)).join('')}</ul>
       ${rule?`<div class="is-rule"><strong>${outputs.length>1?'Keep in every version':book?'Keep in the book':'Keep in every shot'}</strong>
         <p class="prose" data-shared-rule>${e(rule)}</p></div>`:''}
-      ${saved?'':`<p>${e(advice(outputs))}</p>`}
+      ${saved?'':`<p>${e(plan.separate?'Choose a first project. Each piece can have its own story, crew and release.':advice(outputs))}</p>`}
       ${crews(outputs,base,saved,e)}
     </div>
     ${saved?
@@ -122,9 +128,9 @@ export function sharedPanel(base,plan,e,discussion){
       `<form data-start-together method="post" action="${base}/production/start">
           <input type="hidden" name="id" value="${plan.id}">
           <input type="hidden" name="seed" value="${plan.seed}">
-          <label>${outputs.length>1?'What must stay true across versions?':book?'What must stay true in the book?':'What should stay consistent across shots?'} <small>Optional</small>
-            <textarea name="rule" rows="2" maxlength="${limits.rule}" placeholder="A detail, a promise or a rule for this world"></textarea></label>
-          <div class="is-actions"><button class="action">${outputs.length>1?'Save shared plan':book?'Save book plan':'Save animation plan'}</button>
+          <label>${plan.separate?'Any constraints that apply to every project?':outputs.length>1?'What must stay true across versions?':book?'What must stay true in the book?':'What should stay consistent across shots?'} <small>Optional</small>
+            <textarea name="rule" rows="2" maxlength="${limits.rule}" placeholder="${plan.separate?'Leave blank to keep the briefs independent':'A detail, a promise or a rule for this world'}"></textarea></label>
+          <div class="is-actions"><button class="action">${plan.separate?'Save production plan':outputs.length>1?'Save shared plan':book?'Save book plan':'Save animation plan'}</button>
             ${book?`<a href="${base}/manuscript">Open manuscript</a>`:''}
             <a href="#idea-discussion">${discussion}</a></div>
           <p class="is-hint">Private plan. You choose when to brief the team.</p>

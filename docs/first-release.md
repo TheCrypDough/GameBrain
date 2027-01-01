@@ -1185,6 +1185,10 @@ Saving a plan neither launches a mission nor approves story material. A later pl
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.
 
+When your pitch names several pieces, **Start with** lets you compare a few first steps. Try “A game and an animated film about a courier. Make it anime, with a playable opening. Cut a trailer.” Choose **Playable scene**, **Game**, **Animation** or **Trailer**. Expand the lead’s name for assignments and a first check. Open the suggested editor to try it by hand, or use **Review this crew** to adjust the work. The preview is local. Switching crews leaves unsaved directions in place and never starts a model. Longer pitches keep the excerpt step.
+
+A book, film and game can start with the same passage. A film and game in one world can start with a shared rule. Describing them as separate lets each begin independently. Use **Plan the full team** for the whole production and **Production plan** to change your formats.
+
 Try **“The last train arrives empty. My voice is calling from inside.”** Decide which moment to test first.
 
 **Try your opening** opens a private two-line exercise. Start with excerpts of your pitch or type your own. **Read** shows the lines together. **Watch** cuts between them at 24 frames per second. **Play** holds the first line until you press **Reveal**. Compare your timing with the film. You can use that delay for a replay or choose any cut from half a second to 15 seconds. The control shows the nearest available timing if you wait longer or act sooner.

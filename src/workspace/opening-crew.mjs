@@ -4,7 +4,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {workflows} from './workflows.mjs';
 import {briefLimit,pitchSuggestion} from './suggest.mjs';
-import {pictureKinds,suggestOutputs} from '../production/plan.mjs';
+import {pictureKinds,separatePieces,suggestOutputs} from '../production/plan.mjs';
 import {startingFormat} from './paths.mjs';
 import {destinations} from './directory.mjs';
 
@@ -31,6 +31,7 @@ const starts={
   drape:['Open Performance Studio','actors'],animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
   play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],duet:['Open Cel Studio','cels'],
   miniature:['Open Light table','content/frames/animate'],
+  takeover:['Open Film stage','film-stage'],lore:['Open Story Lab','story-lab'],
   adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
   characters:['Open characters','characters'],direction:['Open Look Studio','look']
 };
@@ -47,87 +48,123 @@ export function levelDoor(text){
   if(levels.has(key))return [key==='scroll'?'/levels':'/levels?genre='+key,starts[key][0].replace(/^Open /u,'')];
 }
 
-// A first experiment is local advice. Keep a requested platform or engine
-// accessible when a genre gives the creator a more useful place to begin.
+// A pitch can name several different productions. Offer a first crew per
+// medium, and a way to connect them. The choice only changes the preview.
+const gameKinds=['game','ar','vr','mmo'];
+const labels={design:'Game',scroll:'Platformer',quest:'RPG',online:'Online game',spatial:'XR',
+  shooter:'Shooter',combat:'Combat',life:'Life sim',voxel:'Voxel',stealth:'Stealth',
+  board:'Film',staging:'3D film',cel:'Animation',duet:'Drawn duet',miniature:'Stop motion',
+  takeover:'Playable scene',play:'Playable film',fiction:'Book',lore:'Shared world',
+  adaptation:'Adaptation',trailer:'Trailer',campaign:'Campaign'};
+
 export function openingCrew(brief,media){
-  if(typeof brief!=='string'||!brief.trim()||brief.length>1600)return null;
+  return openingStarts(brief,media)[0]??null;
+}
+
+export function openingStarts(brief,media){
+  if(typeof brief!=='string'||!brief.trim()||brief.length>1600)return [];
   try{
     const inferred=pitchSuggestion(brief,media,null);
-    // Explicit exclusions are poor hints about the experience to build.
-    // Drop those clauses for ranking only. The request stays verbatim.
     const positive=positivePitch(brief);
     const formats=formatHints(positive);
     const format=startingFormat(formats,'other');
     const outputs=suggestOutputs(formats,media).map(v=>v.kind);
-    const pair=outputs.some(k=>pictureKinds.includes(k))&&outputs.some(k=>['game','mmo','ar','vr'].includes(k));
-    const genre=format==='film'?null:play.find(([match])=>match.test(formats))?.[1];
+    const pair=outputs.some(k=>pictureKinds.includes(k))&&outputs.some(k=>gameKinds.includes(k));
+    const genre=format==='film'&&!pair?null:play.find(([match])=>match.test(formats))?.[1];
+    const duet=/\b(?:two|2) (?:animated |anime |cartoon |drawn )?(?:characters|actors|performers)\b/iu.test(positive);
+    const firstJob=kind=>kind==='game'?genre??'design':kind==='film'?'board':
+      kind==='animation'&&duet?'duet':kind==='trailer'?'trailer':projectTypes[kind];
     const animated=/\b(?:3d (?:cartoon|anime|animat\w*)|animated feature|feature animation)\b/iu.test(positive)?'staging':
       /\b(?:2d animat\w*|hand.drawn|cel animat\w*)\b/iu.test(positive)?'cel':null;
     const screen=['other','series','short','film','feature','animation'].includes(format);
-    const explicitTask=/\b(?:deploy|export|package|publish|release|submit|port|debug|fix|troubleshoot|optimi[sz]e|test|compile)\b/iu;
     const subject=positive.split(/[.!?\n]/u)[0];
-    const intent=explicitTask.test(subject)&&!/\b(?:make|create|design|prototype|build)\b/iu.test(subject)?
-      null:pair&&outputs.includes('book')?'adaptation':
-      (pair?outputs[0]:format)==='animation'&&/\b(?:two|2) (?:animated |anime |cartoon |drawn )?(?:characters|actors|performers)\b/iu.test(positive)?'duet':
-      pair&&outputs[0]!=='film'&&pictureKinds.includes(outputs[0])?projectTypes[outputs[0]]??'board':
-      pair?'adaptation':['interactive','adaptation','ad','trailer','book','stopmotion'].includes(format)?projectTypes[format]:
+    const technical=/\b(?:deploy|export|package|publish|release|submit|port|debug|fix|troubleshoot|optimi[sz]e|test|compile)\b/iu.test(subject)&&
+      !/\b(?:make|create|design|prototype|build)\b/iu.test(subject);
+    const separate=separatePieces(brief);
+    const across=!separate&&outputs.includes('book')?'adaptation':
+      !separate&&/\b(?:playable (?:opening|scene|intro|sequence|film)|hand (?:over )?control|(?:give|return) control|take(?:s)? over|step into (?:the )?(?:film|movie))\b/iu.test(positive)?'takeover':
+      !separate&&/\b(?:same|one|shared) (?:world|universe|setting)\b/iu.test(positive)?'lore':null;
+    const intent=technical?null:pair?across??firstJob(outputs[0]):
+      format==='animation'&&duet?'duet':
+      ['interactive','adaptation','ad','trailer','book','stopmotion'].includes(format)?projectTypes[format]:
       genre??(screen?animated:null)??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
     const ranked=formats!==brief?pitchSuggestion(formats,media,null):inferred;
     const editing=shotIntent(formats);
     const preferred=(!pair&&['cut','soundpost','grade'].includes(editing)?editing:intent)??ranked.key;
     const gameTeam=play.some(([,key])=>key===preferred)||['quest','systems','design'].includes(preferred);
-    const key=format==='film'&&gameTeam?'board':preferred;
-    const chosen=key&&key!==inferred.key?pitchSuggestion(brief,media,key):inferred;
-    const primary=chosen.jobs.length?chosen:inferred;
-    const work=workflows.get(primary.key);
-    if(!work||!primary.jobs.length)return null;
-    const linked=primary.key!==ranked.key?[ranked.key]:[];
-    // A trailer can be a second deliverable. Keep both editing the teaser and
-    // planning its campaign available after the explicitly requested teams.
+    const key=format==='film'&&(gameTeam||preferred==='spark'&&!technical)?'board':preferred;
+    // Keep an explicit task and the existing long-pitch excerpt step intact.
+    const excerpt=brief.length>briefLimit;
+    const options=!technical&&!excerpt&&outputs.length>1&&labels[key]?
+      [...outputs.map(firstJob),...(pair&&!separate?['takeover']:[])]:[];
+    const choices=[...new Set([key,...options.filter(Boolean)])].slice(0,5);
+    const tools=destinations(media,false);
     const promotion=outputs.includes('trailer')?['trailer','campaign']:[];
-    const extras=[...new Set([...linked,...ranked.requested,...promotion])].filter(key=>key!==primary.key&&
-      workflows.has(key)&&!primary.omitted.includes(key)).slice(0,3);
-    const tool=destinations(media,false).find(v=>v.path===work.tool);
-    const [open,path]=editing===primary.key&&['grade','soundpost','cut'].includes(editing)?
-      ['Open Content Studio','content']:Object.hasOwn(starts,primary.key)?starts[primary.key]:
-      tool?['Open '+tool.name,tool.path]:['Open workspace','workspace'];
-    const level=levels.has(primary.key);
-    const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
-    return {
-      key:primary.key,title:work.title,lead:findSpecialist(primary.lead).name,
-      members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
-      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'||['cel','duet'].includes(primary.key)?path+'?idea=1':path,
-      level,stage,
-      keepTeam:primary===inferred,excerpt:brief.length>briefLimit
-    };
+    const crews=[];
+    for(const choice of choices){
+      const chosen=choice===key&&choice===inferred.key?inferred:pitchSuggestion(brief,media,choice);
+      const primary=chosen.jobs.length?chosen:choice===key?inferred:null;
+      if(!primary?.jobs.length||crews.some(c=>c.key===primary.key))continue;
+      const work=workflows.get(primary.key);
+      const extras=[...new Set([ranked.key,...ranked.requested,...promotion])].filter(k=>k!==primary.key&&
+        workflows.has(k)&&!primary.omitted.includes(k)&&!(k==='adaptation'&&(separate||pair&&!outputs.includes('book')))).slice(0,3);
+      const tool=tools.find(v=>v.path===work.tool);
+      const [open,path]=editing===primary.key&&['grade','soundpost','cut'].includes(editing)?
+        ['Open Content Studio','content']:Object.hasOwn(starts,primary.key)?starts[primary.key]:
+        tool?['Open '+tool.name,tool.path]:primary.key==='design'?['Try the opening','story-lab/moment#opening']:['Open workspace','workspace'];
+      const level=levels.has(primary.key);
+      const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
+      const stagePath='film-stage?idea='+(crews.length?primary.key:'1');
+      crews.push({
+        key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,
+        members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
+        check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
+        level,stage,stagePath,keepTeam:primary===inferred,excerpt
+      });
+    }
+    return crews;
   }catch(error){
-    if(error instanceof StudioError)return null;
+    if(error instanceof StudioError)return [];
     throw error;
   }
 }
 
 export function crewPreview(brief,media,base,e){
-  const crew=openingCrew(brief,media);
-  if(!crew)return '';
+  const crews=openingStarts(brief,media);
+  if(!crews.length)return '';
+  if(crews.length===1)return suggestion(crews[0],base,e);
+  const [current,...more]=crews;
+  const show=crew=>suggestion({...crew,compare:true,extras:crew.extras.filter(key=>!crews.some(c=>c.key===key))},base,e);
+  return `<div class="idea-choices" data-idea-choices>
+    <div role="group" aria-label="Where to start" hidden><span>Start with</span>
+      ${crews.map(c=>`<button type="button" aria-pressed="${c===current}" data-idea-start="${e(c.key)}">${e(c.label)}</button>`).join('')}
+    </div>
+    <div data-idea-current aria-live="polite" aria-atomic="true">${show(current)}</div>
+    ${more.map(c=>`<template data-idea-option="${e(c.key)}">${show(c)}</template>`).join('')}
+  </div>`;
+}
+
+function suggestion(crew,base,e){
   const link=key=>base+'/workspace?idea=1'+(crew.excerpt||crew.keepTeam&&key===crew.key?'':'&amp;job='+encodeURIComponent(key));
   return `<section class="idea-starting" data-idea-team aria-label="Local crew suggestion">
     <div>
-      <small>Suggested first step · Local</small>
+      ${crew.compare?'':'<small>Suggested first step · Local</small>'}
       <h2>${e(crew.title)}</h2>
-      <p>${e(crew.check)}</p>
+      <p>${e(crew.compare?crew.goal:crew.check)}</p>
       <details>
         <summary>${e(crew.lead)} and ${crew.members.length} ${crew.members.length===1?'specialist':'specialists'}</summary>
+        ${crew.compare?`<p><strong>First check</strong> · ${e(crew.check)}</p>`:''}
         <ul>${crew.members.map(({name,job})=>`<li><strong>${e(name)}</strong> ${e(job)}</li>`).join('')}</ul>
       </details>
     </div>
     <div class="idea-first-actions">
       <a class="action" data-idea-crew href="${link(crew.key)}">${crew.excerpt?'Choose a pitch excerpt':'Review this crew'} →</a>
       <a data-idea-editor href="${base}/${e(crew.path)}">${e(crew.open)}</a>
-      ${crew.stage&&crew.path!=='film-stage?idea=1'?`<a data-idea-stage href="${base}/film-stage?idea=1">Block a scene in 3D</a>`:''}
+      ${crew.stage&&crew.path!==crew.stagePath?`<a data-idea-stage href="${base}/${e(crew.stagePath)}">Block a scene in 3D</a>`:''}
       <a data-idea-lineup href="${base}/workspace/lineups?idea=1">Plan the full team</a>
       <small>${crew.excerpt?'Select what to share first.':'Nothing has been sent.'}</small>
     </div>
-    ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Also in your pitch</span>
+    ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Related crews</span>
       ${crew.extras.map(key=>`<a href="${link(key)}">${e(workflows.get(key).title)}</a>`).join('')}</nav>`:''}
   </section>`;
 }

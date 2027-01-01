@@ -1,6 +1,6 @@
 import {holdFor} from '../workspace/screen.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {openingCrew,positivePitch} from '../workspace/opening-crew.mjs';
+import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
 import {coverage,readStage,sets,lights,shot} from './stage.mjs';
 import {stageStyles,stageProfile} from './stage-style.mjs';
 import {moves} from './recipe.mjs';
@@ -31,8 +31,9 @@ const match=(text,cues)=>cues.find(([rule])=>rule.test(text))?.[1];
 
 // Frame the first pass with stock performers. The exact script, names,
 // instructions and editor assignments remain outside the scene.
-export function stageStart(idea,media){
-  const crew=openingCrew(idea?.body,media);
+export function stageStart(idea,media,choice='1'){
+  const crews=openingStarts(idea?.body,media);
+  const crew=choice==='1'?crews[0]:crews.find(c=>c.stagePath==='film-stage?idea='+choice);
   if(!crew?.stage)throw new StudioError('Choose a film scene from this project’s idea.');
   return {...stageSetup(idea.body),
     review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job='+crew.key),

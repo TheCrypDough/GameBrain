@@ -171,9 +171,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
       standby=shots.standIn('b');
       plan=coverage(true,lead.data.light);
-    }else if(!id&&query.size===1&&(!take&&query.get('idea')==='1'||query.has('startPiece'))){
+    }else if(!id&&query.size===1&&(!take&&query.has('idea')||query.has('startPiece'))){
       const {plan:initial,a,b,...hints}=query.has('startPiece')?fromPiece(store,p,query.get('startPiece'),'stage'):
-        stageStart(store.studioIdea(p),project.media);
+        stageStart(store.studioIdea(p),project.media,query.get('idea'));
       plan=initial;start=hints;
       if(!take)lead=shots.standIn('a',a);
       if(b)standby=shots.standIn('b',b);

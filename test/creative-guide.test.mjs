@@ -3148,6 +3148,22 @@ test('a creator can try both film shots from the first meeting without choosing 
   assert.equal(store.storyboards.list(p).length,count);
 });
 
+test('independent releases in one pitch keep the agents out of shared-story planning',async t=>{
+  const packets=[];
+  const {store,post,send}=await crewStudio(t,{fixture:openingFixture(packets),packets,delegate:true});
+  const project=store.exploreIdea({requestId:randomUUID(),brief:'A book. A separate film. A separate game.'});
+  const room='/studio/projects/'+project+'/idea';
+  const page=await (await send(room)).text();
+  assert.match(page,/Which project comes first/);
+  assert.doesNotMatch(page,/What must stay true across versions/);
+  await post(room,{intent:'team',requestId:store.studioIdea(project).intro_id,mode:'mission',scopeId:'',emphasis:''});
+  const mission=store.missions.details(project,store.studioIdea(project).intro_mission);
+  assert.equal(mission.state,'draft');
+  assert.match(mission.goal,/separate projects/);
+  assert.ok(mission.tasks.every(task=>!JSON.parse(task.input).storyMeeting));
+  assert.equal(packets.length,0);
+});
+
 test('a book, film and game keep one private opening discussion', {timeout:600_000}, async t => {
   const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
   const packets = [];

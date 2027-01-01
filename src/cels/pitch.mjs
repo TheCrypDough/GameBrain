@@ -1,11 +1,11 @@
-import {openingCrew,positivePitch} from '../workspace/opening-crew.mjs';
+import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
 import {holdFor} from '../workspace/screen.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export function drawnStart(idea,media){
-  const crew=openingCrew(idea?.body,media);
-  if(crew?.key!=='cel')throw new StudioError('Start a drawing from an animation idea.');
-  return {...drawnSetup(idea.body),review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job=cel'),excerpt:crew.excerpt};
+  const crew=openingStarts(idea?.body,media).find(c=>['cel','duet'].includes(c.key));
+  if(!crew)throw new StudioError('Start a drawing from an animation idea.');
+  return {...drawnSetup(idea.body),review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job='+crew.key),excerpt:crew.excerpt};
 }
 export function drawnSetup(brief){
   const text=positivePitch(brief);

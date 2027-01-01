@@ -1,3 +1,19 @@
+const choices=document.querySelector('[data-idea-choices]');
+if(choices){
+  const group=choices.querySelector('[role=group]');
+  const current=choices.querySelector('[data-idea-current]');
+  const buttons=[...group.querySelectorAll('[data-idea-start]')];
+  const views=new Map([...choices.querySelectorAll('[data-idea-option]')].map(t=>[t.dataset.ideaOption,t.content.firstElementChild]));
+  views.set(buttons[0].dataset.ideaStart,current.firstElementChild);
+  // The rest of the page can have unsaved answers. Only swap the local
+  // preview. Reuse each panel to preserve its open task list.
+  for(const button of buttons)button.addEventListener('click',()=>{
+    for(const item of buttons)item.setAttribute('aria-pressed',String(item===button));
+    current.replaceChildren(views.get(button.dataset.ideaStart));
+  });
+  group.hidden=false;
+}
+
 let invite = document.querySelector('[data-invite]');
 if (invite && matchMedia('(min-width: 761px)').matches) invite.open = true;
 function labelMode(){

@@ -23,7 +23,7 @@ import { impressionSource } from './impression-advice.mjs';
 import { releaseObservation } from './release-guide.mjs';
 import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { adviceExcerpt, productionActions } from './dispatch-task.mjs';
-import { suggestOutputs } from './production/plan.mjs';
+import { separatePieces, suggestOutputs } from './production/plan.mjs';
 import { storyDuties, threeForms, crossFocus } from './production/story-meeting.mjs';
 import { guestTask } from './idea-specialist.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
@@ -4205,7 +4205,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         // Pin the discussion style in the draft so previously approved
         // teams keep their original assignments and answer formats.
-        const storyMeeting = ideaMeeting && !delegate && threeForms(suggestOutputs(idea.body,'content'));
+        const storyMeeting = ideaMeeting && !delegate && !separatePieces(idea.body) && threeForms(suggestOutputs(idea.body,'content'));
         const id = create(projectId, { briefId: source.briefId, title, goal });
         attachCamera(db, projectId, camera, { mission:id });
         attachReference(db, projectId, referenceSet, { mission:id });
