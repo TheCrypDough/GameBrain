@@ -1,3 +1,4 @@
+import {titleMovie} from './movie-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {readMultipartForm} from '../multipart-form.mjs';
@@ -7,7 +8,7 @@ import {platformHTML,readyCourse} from '../levels/route.mjs';
 import {width,height,first,uid,uuid} from './model.mjs';
 import {levelOpening,filmOpening} from './player.mjs';
 
-export const titlePath=new RegExp('^/studio/projects/('+uid+')/titles(?:/('+uid+')(?:/(start[.]html))?)?$','u');
+export const titlePath=new RegExp('^/studio/projects/('+uid+')/titles(?:/('+uid+')(?:/(start[.]html)|/motion/([a-z]{1,12})/([0-9]))?)?$','u');
 const invalid=()=>{throw new StudioError('Open a title in this project.');};
 
 async function download(tools,p,saved,active){
@@ -49,7 +50,7 @@ async function proposed(request){
   return {data,bytes:png({width,height},Buffer.from(await pixels.arrayBuffer()))};
 }
 
-export async function serveTitles([,p,id,standalone],tools){
+export async function serveTitles([,p,id,standalone,move,length],tools){
   const {request,response,query,libraryFiles,store,check,reply,page,render}=tools;
   const project=store.project(p),book=store.titles;
   if(!libraryFiles?.retainGeneratedSet)throw new StudioError('Connect the Studio Library before saving a title.',409);
@@ -58,6 +59,7 @@ export async function serveTitles([,p,id,standalone],tools){
     check();
     if(response.destroyed)throw new StudioError('The title editor disconnected.',409);
   };
+  if(move)return titleMovie(p,id,move,Number(length),tools,active);
   if(request.method==='POST'&&!id&&!query.size){
     const {data,bytes}=await proposed(request);
     active();
@@ -105,5 +107,7 @@ export async function serveTitles([,p,id,standalone],tools){
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self' blob:; connect-src 'self'");
   const name=store.production.workingTitle(p)?.value||project.title;
-  return page(response,render({project,home,base,design,name,images,saved,next:randomUUID(),...choices}));
+  const motion=saved?{available:!!(tools.filmPrinter?.ready&&tools.filmPrinter.title),
+    clips:store.titleMovies.all(p,id).map(({id,asset,move,seconds,pinned,cut,lead})=>({id,asset,move,seconds,pinned,cut,lead}))}:null;
+  return page(response,render({project,home,base,design,name,images,saved,motion,next:randomUUID(),...choices}));
 }

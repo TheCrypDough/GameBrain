@@ -1,4 +1,5 @@
 import {readDesign,first,width,height} from './model.mjs';
+import {movieControls} from './movie-client.mjs';
 import {paint} from './paint.mjs';
 
 const root=document.querySelector('[data-title-studio]'),setup=JSON.parse(root.dataset.titleStudio);
@@ -12,7 +13,9 @@ let art=null,still=null,requested,pending=0,loading=false,busy=false,changed=fal
 const original=setup.design;
 const visible=({target,kind,help,credit,...look})=>JSON.stringify(look);
 
+const motion=movieControls(el('motion'),ctx,setup);
 function tab(i){
+  motion.onTab(i===3);
   for(const [k,b] of tabs.entries()){
     b.setAttribute('aria-selected',String(i===k));b.tabIndex=k===i?0:-1;
     document.getElementById('ot-p'+k).hidden=k!==i;
@@ -21,7 +24,7 @@ function tab(i){
 for(const [i,b] of tabs.entries()){
   b.onclick=()=>tab(i);
   b.onkeydown=e=>{
-    const to={Home:0,End:2,ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3}[e.key];
+    const to={Home:0,End:3,ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4}[e.key];
     if(to===undefined)return;
     e.preventDefault();tab(to);tabs[to].focus();
   };
@@ -53,6 +56,7 @@ async function select(id){
 }
 function refresh(){
   if(busy)return;
+  motion.reset();
   const raw=settings(),d=readDesign(raw)??raw;
   if(d.image!==requested)select(d.image);
   const equal=serial(d)===serial(original),broken=d.image&&!loading&&!art;
@@ -74,6 +78,7 @@ function refresh(){
   el('how').hidden=setup.parent&&!changed;
   status.textContent=broken?'This picture could not be opened. Choose another under Look.':
     loading?'Loading the picture…':d.title&&!readDesign(d)?'Enter a title and put each field on a single line.':'';
+  motion.sync(!!setup.parent&&!changed,!loading&&!broken);
   reset.disabled=equal;
   post.disabled=!!(busy||loading||broken||setup.parent&&equal||!readDesign(d));
 }
@@ -82,6 +87,9 @@ el('name').onclick=()=>{
   field('title').focus();refresh();
 };
 reset.onclick=()=>{form.reset();refresh();};
+if(el('animate'))el('animate').onclick=()=>{
+  tab(3);tabs[3].focus();
+};
 form.oninput=form.onchange=refresh;
 for(const b of el('player').querySelectorAll('button')){
   b.onclick=()=>{
@@ -94,7 +102,8 @@ for(const b of el('player').querySelectorAll('button')){
 form.onsubmit=async e=>{
   e.preventDefault();
   const design=readDesign(settings());
-  if(!design||busy||post.disabled)return;
+  if(!design||busy||motion.busy()||post.disabled)return;
+  motion.reset();
   busy=true;form.inert=true;
   status.textContent='Saving a private opening…';
   try{
@@ -108,7 +117,7 @@ form.onsubmit=async e=>{
     const result=await response.json().catch(()=>null);
     if(!response.ok||result?.id!==retry.id)throw new Error(result?.error||'Check the picture and the selected work before trying again.');
     leaving=true;
-    location.assign(setup.base+'/'+result.id);
+    location.assign(setup.base+'/'+result.id+motion.fragment());
   }catch(error){
     busy=false;form.inert=false;
     status.textContent=error.message||'Check the connection and try again.';
@@ -116,7 +125,7 @@ form.onsubmit=async e=>{
   }
 };
 addEventListener('beforeunload',e=>{
-  if(!leaving&&(changed||busy)){e.preventDefault();e.returnValue='';}
+  if(!leaving&&(changed||busy||motion.busy())){e.preventDefault();e.returnValue='';}
 });
 addEventListener('pageshow',e=>{if(e.persisted){leaving=busy=false;form.inert=false;refresh();}});
 for(const canvas of form.querySelectorAll('[data-ot-look]')){
@@ -130,5 +139,6 @@ if(setup.picture){
 }
 if(!setup.picture||still){
   form.inert=false;
+  if(motion.resume)tab(3);
   refresh();
 }

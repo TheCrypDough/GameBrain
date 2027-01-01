@@ -503,6 +503,13 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return pin;
       });
     },
+    saveTitleMovie(projectId,title,label,file){
+      if(!db.isTransaction)throw new Error('Save the movie with its title picture.');
+      const pin=saveVersion(null,{title,label,tool:'GameBrain · Title Studio',credit:'Silent title movie',
+        rights:'Review the title artwork, type and source rights before distribution.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveOpeningTitle(projectId,n,title,file){
       if(!db.isTransaction||file.kind!=='image'||file.preview!=='image/png'||file.filename!=='title-card.png'||file.size>4194304)
         throw new StudioError('Check the title picture.',409);

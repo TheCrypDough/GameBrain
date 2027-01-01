@@ -7524,7 +7524,7 @@ export function joinPage(p,id,model){
   return layout('Shape the cuts',joinContent(p,id,model,e),'studio');
 }
 
-export function cutPage(project, { cut, feedback, script, trims, scene, landscape, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function cutPage(project, { cut, feedback, script, trims, scene, landscape, opening, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7562,6 +7562,7 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
     <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>
       ${script ? `<a href="${base}/manuscript/screenplays?script=${e(script.script)}&amp;sequence=1#cuts">From screenplay v${script.version} · Original sequence</a>` : ''}
+      ${opening ? `<a href="${base}/titles/${e(opening.id)}#motion=${e(opening.move)}-${e(opening.seconds)}">Source title · Opening ${opening.number}</a>` : ''}
       ${landscape ? `<a href="${base}/landscape/${e(landscape.id)}">Source landscape · v${landscape.version}</a>` : ''}
       ${scene ? `<a href="${base}/actors/${e(scene.take)}/stage/${e(scene.id)}">Source scene · Scene ${scene.number}</a>` : ''}
       ${highlight ? `<a href="${base}/encounters/${e(highlight.take)}/runs/${e(highlight.run)}/clips/${e(highlight.id)}">Source highlight · Clip ${highlight.number}</a>` : ''}

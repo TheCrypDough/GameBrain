@@ -248,7 +248,7 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps', h.report ->> '$.fps', fs.report ->> '$.fps', lm.report ->> '$.fps', mp.report ->> '$.fps',
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps', h.report ->> '$.fps', fs.report ->> '$.fps', lm.report ->> '$.fps', tm.report ->> '$.fps', mp.report ->> '$.fps',
         cr.report ->> '$.fps', sr.report ->> '$.fps', rm.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
@@ -262,6 +262,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       LEFT JOIN performance_scene fs ON fs.version_id = c.version_id
       LEFT JOIN chapter_reel cr ON cr.version_id = c.version_id
       LEFT JOIN short_reel sr ON sr.version_id = c.version_id
+      LEFT JOIN title_movie tm ON tm.version_id = c.version_id
       LEFT JOIN landscape_movie lm ON lm.version_id = c.version_id
       LEFT JOIN encounter_clip h ON h.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
@@ -654,6 +655,31 @@ export function createContentStore(db, write, project, storyboards, library, can
         const id = create(projectId, { title: movie.title, format: movie.format });
         for (let i = 1; i < ms.length; i++) insertClip(id, movie.version_id, i, ms[i-1], ms[i]);
         db.prepare('UPDATE system_movie SET cut_id=? WHERE film=?').run(id, film);
+        return id;
+      });
+    },
+    fromTitle(projectId,version,film=null){
+      return write(()=>{
+        const row=db.prepare(`SELECT m.seconds,m.cut_id,m.lead_id,t.design
+          FROM title_movie m JOIN opening_title t ON t.id=m.title_id
+          JOIN project_library_version p ON p.version_id=m.version_id AND p.project_id=t.project_id
+          WHERE t.project_id=? AND m.version_id=?`).get(projectId,version);
+        if(!row)throw new StudioError('Pin this exact title movie first.',409);
+        const design=JSON.parse(row.design);
+        if(film){
+          const source=db.prepare(footage).get(projectId,film.id);
+          if(!source||design.kind!=='film'||design.target!==film.id||source.sha256!==film.sha256)
+            throw new StudioError('Pin the original film to place it after the title.',409);
+          if(!Number.isSafeInteger(film.end)||film.end<100||film.end+row.seconds*1000>maxDuration)
+            throw new StudioError('Make a title-only cut and trim the film. A cut allows 20 minutes and each clip needs at least 0.1 second.',409);
+        }
+        const prior=film?row.lead_id:row.cut_id;
+        if(prior)return prior;
+        const id=create(projectId,{title:design.title+(film?' · Title and film':' · Opening'),format:'landscape'});
+        insertClip(id,version,1,0,row.seconds*1000);
+        if(film)insertClip(id,film.id,2,0,film.end);
+        db.prepare(film?'UPDATE title_movie SET lead_id=? WHERE version_id=?':
+          'UPDATE title_movie SET cut_id=? WHERE version_id=?').run(id,version);
         return id;
       });
     },
@@ -1088,6 +1114,9 @@ export function createContentStore(db, write, project, storyboards, library, can
       const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
       const experiment = copy && releaseExperiment(db, projectId, copy.brief_id);
       const timeline = { clips: clips(id), narration: narration(id), captions: captions(id), audioCues: audioCues(id) };
+      const opening=db.prepare(`SELECT t.id,t.number,m.move,m.seconds FROM title_movie m
+        JOIN opening_title t ON t.id=m.title_id
+        WHERE (m.cut_id=? OR m.lead_id=?) AND t.project_id=?`).get(id,id,projectId);
       const landscape = db.prepare(`SELECT l.id,l.version FROM landscape_movie m JOIN landscape_take l ON l.id=m.take
         WHERE m.cut_id=? AND l.project_id=?`).get(id,projectId);
       const scene = db.prepare(`SELECT s.id,s.number,s.take FROM performance_scene s JOIN figure_take t ON t.id=s.take
@@ -1096,7 +1125,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         JOIN encounter_replay r ON r.id=h.replay JOIN encounter_take t ON t.id=r.take
         WHERE h.cut_id=? AND t.project_id=?`).get(id, projectId);
       const script=cutScript(db,projectId,id),trims=trimLinks(db,projectId,id);
-      return { cut: selected, ...(trims&&{trims}), ...(script&&{script}), sourceFrameRate: sourceFrameRate(projectId, id), ...(landscape && { landscape }), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
+      return { cut: selected, ...(trims&&{trims}), ...(script&&{script}), sourceFrameRate: sourceFrameRate(projectId, id), ...(opening && { opening }), ...(landscape && { landscape }), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
         cueReview: cueReview(projectId, id, experiment, { format: selected.format, ...timeline }) }),
         storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };

@@ -324,6 +324,8 @@ Open **Create → Title Studio** from the project home. Or choose **Design a tit
 
 - **Words** sets the title, the series above it and a short line below. **Look** places these on an original landscape or a pinned PNG or JPEG. Put the words opposite your subject and check them at phone size.
 - **Opening** keeps a picture, starts an exact saved level, or opens a pinned MP4 or WebM up to 96 MiB. Add credits and, for a game, the controls. The buttons in the design take you to their settings.
+- **Motion** previews a fade, iris, light sweep, sliding panels or a plain hold. Scrub the reveal or play the full two to eight seconds. A Studio with local film rendering enabled can turn a saved title into a silent 24 fps MP4. The exact picture is baked into the movie. The menu stays in the interactive file.
+- Open a **title-only cut** to build on the clip in Content Studio. With a film selected, **Cut title and film together** puts the title first and the complete pinned movie second, up to 20 minutes together. Each has its own editable range. The original remains intact. Use **Source title** to go back to the same motion and length.
 - **Save & pin title** keeps a 1280 × 720 PNG in the private Library. Each edit makes a new version. The earlier opening keeps its original pixels. To restore an opening after removing a pin, follow its links to the original Library versions and pin them again.
 - Download the PNG, or the game or film as a single HTML file. Open that file to play, check the controls and return to the title. **Menu → End run** restarts the game. A film includes the entire original video with any sound and embedded metadata. Check permissions before giving the file to anyone. This does not publish it.
 

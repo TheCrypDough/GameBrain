@@ -574,7 +574,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'cels/compare.mjs','cels/duet.mjs','cels/inbetweens.mjs','cels/acting.mjs','cels/blocking.mjs','cels/cast-drawing.mjs',
   'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'workspace/setting-client.mjs','workspace/guide-settings.mjs','workspace/play-coach.mjs','look/ask.mjs','look/client.mjs','look/palette-roles.mjs','look/try.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/light-channel.mjs','still-channel.mjs','look/reference-lines.mjs','look/light-meters.mjs','look/light-repair.mjs','look/light-review.mjs','look/still-direction.mjs','look/clip-player.mjs','look/clip-export.mjs','look/clip-writer.mjs','look/sample-colors.mjs','look/frame-colors.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/ensemble.mjs','look/direct.mjs',
-  'titles/client.mjs','titles/model.mjs','titles/paint.mjs',
+  'titles/client.mjs','titles/model.mjs','titles/paint.mjs','titles/motion.mjs','titles/movie-client.mjs',
   'floor/art-client.mjs','floor/capture-client.mjs','covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
@@ -2506,7 +2506,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const openingTitle=path.match(titlePath);
         if(openingTitle){
           back='/studio/projects/'+openingTitle[1];
-          return await serveTitles(openingTitle,{store,libraryFiles,request,response,query:url.searchParams,page,
+          return await serveTitles(openingTitle,{store,libraryFiles,filmPrinter,formData,request,response,query:url.searchParams,page,
             render:openingTitlePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
