@@ -1,4 +1,5 @@
-import {holdFor} from '../workspace/screen.mjs';
+import {holdFor,twoPerformers} from '../workspace/screen.mjs';
+import {choiceDirection} from './pitch-choice.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {openingStarts,positivePitch} from '../workspace/opening-crew.mjs';
 import {isLens} from './stage-optics.mjs';
@@ -91,13 +92,14 @@ export function stageSuggestions(line){
 
 export function stageSetup(brief,context){
   const text=positivePitch(brief);
-  const pair=!/\b(?:solo|single actor|alone|monologue)\b/iu.test(text)&&
-    /\b(?:(?:two|2) (?:people|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?)|couple|duo|pair|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
+  const pair=twoPerformers(text);
   const plan=coverage(pair);
   if(/\b(?:portrait|vertical|9:16)\b/iu.test(text))plan.format='tall';
   const dark=isNight(text);
-  const room=stageDirection(setCues(brief),[],context);
-  if(room.items?.length)plan.dressing=room.items;
+  const cues=setCues(brief),room=stageDirection(cues,[],context);
+  const choice=choiceDirection(text,cues,context,room,pair,plan.gap);
+  if(choice?.items)plan.dressing=choice.items;
+  else if(room.items?.length)plan.dressing=room.items;
   plan.set=setting(text)??(room.layout?'studio':dark?'nightroof':'terrace');
   const night=dark||/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
   const style=match(text,finishes);
@@ -168,6 +170,7 @@ export function stageSetup(brief,context){
   }
   return {plan:readStage(plan,pair),a,b,
     labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
+      ...(choice?[choice.label]:[]),
       ...(mark?['Glance · frame '+(plan.a.glance.at+1)]:[]),
       ...(room.warning?[room.warning]:plan.dressing?[(room.layout?room.notes[0]:'Set dressing')+' · '+plan.dressing.length]:[]),
       ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])]};

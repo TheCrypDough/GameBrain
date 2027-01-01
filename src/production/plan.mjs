@@ -1,4 +1,4 @@
-import {positivePitch,formatHints} from '../workspace/screen.mjs';
+import {positivePitch,formatHints,interactivePicture} from '../workspace/screen.mjs';
 
 // These are starting points for a creator to change. A match never installs
 // software, selects a provider, claims compatibility or authorizes a task.
@@ -145,7 +145,10 @@ function kinds(text){
   // “A game about a lost book” and “a novel mechanic” aren't requests for a manuscript.
   if(!/\b(?:game|film|movie|trailer|ad|visual)\b.*\b(?:books?|novels?)\b/i.test(text))
     scan('book',/\b(?:books?|novels?)\b(?=\s*(?:$|[,;:.!?+&]|\b(?:about|called|titled|in|on|with|for|and|plus|series|set|where|that)\b))/i);
-  const interactive=scan('interactive',/\b(?:interactive|playable|branching) (?:film|cinema|movie|story|video)s?\b/i);
+  const interactive=scan('interactive',interactivePicture);
+  // A "playable animated short film" is one piece. Keep a separate
+  // standalone film in the same request, and preserve its word position.
+  if(interactive)text=text.replace(interactivePicture,match=>' '.repeat(match.length));
   const online=scan('mmo',/\b(?:MMO(?:RPG|FPS)?s?|massively multiplayer|persistent (?:online |shared )?worlds?|online (?:worlds?|RPGs?|multiplayer)|multiplayer online)\b/i);
   const ar=scan('ar',/\b(?:AR|augmented reality|WebAR|ARKit|ARCore)\b/i);
   const vr=scan('vr',/\b(?:VR|virtual reality|XR|mixed reality|WebXR)\b/i);
