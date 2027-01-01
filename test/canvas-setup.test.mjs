@@ -4,7 +4,10 @@ import {realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
-import {studioLead,leadReviewTeam,roundtableTeam} from '../src/lead-review.mjs';
+import {studioLead,leadReviewTeam,roundtableTeam,focusedDepartment} from '../src/lead-review.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
 import {chrome,stageHost} from './fixtures/stage-host.mjs';
 
 const setup=(t,override={})=>stageHost(t,tmp=>({
@@ -174,6 +177,58 @@ test('a focused review freezes owner intent and excludes prior briefs unless the
     assert.match(html,/&lt;b&gt;recognizes&lt;\/b&gt;/);
     assert.doesNotMatch(html,/<b>recognizes<\/b>/);
   }
+});
+
+test('a focused roundtable sends a blind question separately from its prediction and defers unused nominees',async t=>{
+  const room=await reviewSetup(t),{base,cookie,s,p}=room;
+  const {scopeId}=await (await save(room,{...permission,mode:'yolo'})).json();
+  const briefId=s.postBrief(p,{id:randomUUID(),brief:'Will they recognize the hidden exit?'});
+  const goal='Recognize the open door.',guard='Keep the room unlit.';
+  const response=await fetch(base+'/missions/lead-review',{method:'POST',headers:{cookie,origin:new URL(base).origin,
+    accept:'application/json'},body:new URLSearchParams({briefId,expectedScopeId:scopeId,group:'roundtable',
+    reviewGoal:goal,reviewGuard:guard})});
+  const {id}=await response.json();
+  const seen=[],ask='What did you notice first?',listenFor='I noticed the <glow> near the handle.';
+  const backend={provider:'ollama',model:'studio:fixture',installedDigest:async()=>'a'.repeat(64),
+    async complete({messages,format}){
+      const data=JSON.parse(messages[1].content);
+      seen.push(data);
+      let content='Compare the two compositions.';
+      if(data.eligibleSpecialists){
+        const qa=data.roleId==='qa-playtest-lead';
+        assert.equal(data.intendedExperience,goal);
+        assert.equal(data.preserve,guard);
+        if(qa)assert.deepEqual(format.properties.ask.enum,data.questionOptions);
+        content=JSON.stringify(qa?{ask,listenFor,nominee:''}:{proposal:'Try the door in silhouette.',
+          check:'Ask which side feels open.',nominee:data.roleId==='art-assets-lead'?data.eligibleSpecialists[0].id:''});
+      }else if(data.assignments){
+        const options=['Low angle','Wide shot'].map(title=>({title,goal,tradeoff:'Less foreground detail.',
+          tasks:[{assignment:data.assignments[0].number,action:'plan',instructions:'Prepare the framing.'}]}));
+        content=JSON.stringify({recommendation:2,rationale:'Show the space.',options});
+      }
+      return {complete:true,message:{role:'assistant',content}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:s.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions:s.missions,runner,interval:0});
+  t.after(()=>worker.stop());
+  for(const task of s.missions.details(p,id).tasks){
+    for(let i=0;i<2;i++){assert.equal(await worker.tick(),true);await runner.stop();}
+    const result=s.missions.details(p,id).tasks.find(row=>row.id===task.id);
+    assert.equal(result.run_state,'completed',result.last_error);
+  }
+  assert.equal(seen.length,17);
+  assert.equal(seen.at(-1).assignments.filter(row=>row.roleId).length,1);
+  assert.ok(seen.at(-2).reports.some(report=>report.report.includes(ask)&&report.report.includes(listenFor)));
+  const page=await (await fetch(base+'/missions/'+id,{headers:{cookie}})).text();
+  const question=page.match(/download="audience-question.txt" href="data:text\/plain;charset=utf-8,([^"]+)"/u);
+  assert.equal(decodeURIComponent(question[1]),ask);
+  assert.match(page,/Proposed tests · 1 <span>Can wait · 11/);
+  assert.match(page,/&lt;glow&gt;/);
+  assert.doesNotMatch(page,/<glow>/);
+  const qa=focusedDepartment('qa-playtest-lead');
+  assert.throws(()=>qa.read(JSON.stringify({ask:'Did you see the secret exit?',listenFor,nominee:''})));
+  assert.throws(()=>qa.read(JSON.stringify({ask,listenFor,nominee:'npc-writer'})));
 });
 
 test('a phone keeps the focus separate by brief and scope and submits only the chosen team',

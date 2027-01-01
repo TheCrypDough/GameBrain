@@ -10724,6 +10724,30 @@ function clarificationReport(mission,index) {
   </section>`;
 }
 
+function audienceReview(tasks) {
+  const replies=tasks.filter(task=>task.focused_advice).map(task=>({task,...JSON.parse(task.focused_advice)}));
+  const question=replies.find(item=>item.ask);
+  const offers=replies.filter(item=>item.approach==='offer');
+  const waiting=replies.filter(item=>item.approach==='wait');
+  if(!replies.length)return '';
+  const member=({task})=>`<a href="#task-${e(task.id)}">${e(task.specialist)}</a>`;
+  return `<section data-audience-check>
+    ${question?`<h2>Ask before you explain</h2>
+      <p>Use the same question after each version.</p>
+      <blockquote class="prose">${e(question.ask)}</blockquote>
+      <a class="quiet" download="audience-question.txt" href="data:text/plain;charset=utf-8,${e(encodeURIComponent(question.ask.toWellFormed()))}">Save just the question</a>
+      <details><summary>What QA would listen for</summary>
+        <p class="prose">${e(question.listenFor)}</p><p>A prediction from ${member(question)}. Record the viewer’s own words separately.</p>
+      </details>`:''}
+    ${offers.length||waiting.length?`<details data-department-advice>
+      <summary>Proposed tests · ${offers.length} <span>Can wait · ${waiting.length}</span></summary>
+      <p>Check each idea against what must stay true. These are suggestions from the team.</p>
+      ${offers.length?`<ul>${offers.map(item=>`<li>${member(item)}<p>${e(item.proposal)}</p><p>Check · ${e(item.check)}</p></li>`).join('')}</ul>`:''}
+      ${waiting.length?`<h3>Can wait</h3><ul>${waiting.map(item=>`<li>${member(item)}<p>${e(item.proposal)}</p><p>Possible check · ${e(item.check)}</p></li>`).join('')}</ul>`:''}
+    </details>`:''}
+  </section>`;
+}
+
 export function missionPage(project, mission, scope, groups, { experiment, canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [], scene } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -10766,9 +10790,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
-      ${reviewFocus?`<section data-review-focus><h2>Audience experience</h2><p class="prose">${e(reviewFocus.goal)}</p>
+      ${reviewFocus?`<div class="mission-focus"><section data-review-focus><h2>Audience experience</h2><p class="prose">${e(reviewFocus.goal)}</p>
         ${reviewFocus.guard?`<p class="prose"><strong>Keep</strong> · ${e(reviewFocus.guard)}</p>`:''}
-        <p>${reviewFocus.history==='earlier'?'Includes up to three earlier briefs.':'Earlier briefs excluded.'} Project context, design, recent decisions and any linked version details and browser checks can still inform this review.</p></section>`:''}
+        <details><summary>Shared context</summary><p>${reviewFocus.history==='earlier'?'Includes up to three earlier briefs.':'Earlier briefs excluded.'} Project context, design, recent decisions and any linked version details and browser checks can still inform this review.</p></details></section>${audienceReview(mission.tasks)}</div>`:''}
       ${mission.meetingRoom?`<a class="action" data-meeting-room href="${projectPath(project.id)}/workspace/${e(mission.meetingRoom)}?room=${e(mission.id)}">Open Studio conversation →</a>`:''}
       ${mission.draftReview?missionCritique(mission.draftReview,projectPath(project.id),e):''}
       <a href="${path}/responsibility">Crew responsibility</a>

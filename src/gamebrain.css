@@ -370,6 +370,25 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .hero form, .hero .row { margin-top: 19px; }
 .hero .row form { margin-top: 0; }
 .hero .station-control { align-items: end; }
+.mission-focus {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr)); gap:24px;
+  margin:24px 0; padding:clamp(14px,3vw,26px); background:var(--panel);
+  border:1px solid var(--rule); border-radius:12px; overflow-wrap:anywhere;
+}
+.mission-focus section {min-width:0}
+.mission-focus h2 {font-size:1.08rem}
+.mission-focus :is(section,details) p {font-size:.96rem; margin:6px 0 10px}
+.mission-focus :is(blockquote,[data-review-focus] > p:first-of-type) {
+  font-size:clamp(1.1rem,2vw,1.4rem); line-height:1.35; margin:10px 0 16px; color:var(--ink); text-wrap:pretty;
+}
+.mission-focus blockquote {border-left:2px solid var(--accent); padding:0 0 0 13px}
+.mission-focus .quiet {margin-bottom:14px}
+.mission-focus summary {min-height:44px; border-top:1px solid var(--rule); padding:10px 0; font-size:.94rem}
+.mission-focus summary span {display:inline-block; color:var(--muted); padding-left:10px}
+.mission-focus ul {padding:0; list-style:none}
+.mission-focus li {border-top:1px solid var(--rule); padding:12px 0 2px}
+.mission-focus li a {color:var(--accent)}
+@media(min-width:820px) { .mission-focus section+section {border-left:1px solid var(--rule); padding-left:24px} }
 .station-control label { margin-bottom: 0; }
 .station-control :is(button, select), .browser-asset-bindings :is(input, select, button) { min-height: 44px; font-size: 1rem; }
 .browser-asset-bindings fieldset { margin: 1rem 0; min-width: 0; border: 1px solid var(--rule); padding: 1rem; }

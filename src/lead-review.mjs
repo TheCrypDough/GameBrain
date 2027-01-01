@@ -148,6 +148,57 @@ const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
 const list = (items, minItems, maxItems) => ({ type: 'array', minItems, maxItems, items });
 
+// A focused meeting has a separate reply format. Older tasks and production
+// reviews keep their original report and nomination contract.
+export function focusedDepartment(roleId) {
+  const qa = roleId === 'qa-playtest-lead';
+  const nominee = { type:'string', enum:['', ...departmentNominees(roleId).map(role => role.id)] };
+  const questions = [
+    'What did you notice first?', 'What do you remember about that moment?',
+    'What did you think would happen next?', 'What were you trying to do?',
+    'What would you do next?', 'How did that feel?', 'What changed for you, if anything?',
+    'What helped you decide?', 'What stood out to you about the sound?'
+  ];
+  const fields = qa
+    ? { ask:{type:'string', enum:questions}, listenFor:text(155), nominee }
+    : { proposal:text(205), check:text(145), nominee };
+  const instructions = qa
+    ? 'Plan one unbiased audience test. Do not disclose the intended result in the question.'
+    : 'Offer a small experiment within the creator’s limits or defer your department until it can help.';
+  const guidance = qa
+    ? 'Choose the best listed question for a first-time participant. In listenFor, quote a possible response from the participant that would show the intended effect. No findings or verdict.'
+    : 'Give one specific idea in proposal and one observable test in check. Preserve the creator’s limits. Nominate an eligible specialist to try it now. Only leave nominee empty if your idea must wait.';
+  return {
+    instructions, format:object(fields),
+    guidance: guidance + ' Write one short sentence per field, under 16 words. Never claim execution. Return JSON only.',
+    questions:qa?questions:undefined,
+    read(answer) {
+      try {
+        const value = JSON.parse(answer);
+        if (Object.keys(value).length !== Object.keys(fields).length || !nominee.enum.includes(value.nominee)) throw new Error();
+        const line = name => {
+          const data = required(value[name], name, fields[name].maxLength);
+          if (/[\u0000-\u001f]/u.test(data)) throw new Error();
+          return data;
+        };
+        if (qa && !questions.includes(value.ask)) throw new Error();
+        const role = value.nominee && findSpecialist(value.nominee);
+        const advice = qa ? { ask:value.ask, listenFor:line('listenFor') }
+          : { approach:role?'offer':'wait', proposal:line('proposal'), check:line('check') };
+        const waiting = advice.approach === 'wait';
+        const report = qa ? `Ask first · ${advice.ask}\nListen for · ${advice.listenFor}`
+          : waiting ? `Can wait · ${advice.proposal}\nPossible check · ${advice.check}`
+          : `Try · ${advice.proposal}\nCheck · ${advice.check}`;
+        return { status:'completed',
+          answer:report + (role ? `\n\nNominated for this brief: ${role.name}.` : ''),
+          data:{departmentAdvice:{nominee:role?.id??null,...advice}} };
+      } catch {
+        throw new Error('The lead did not return a complete suggestion or audience question. Check the review before retrying.');
+      }
+    }
+  };
+}
+
 export function departmentAdviceFormat(roleId) {
   return object({ report: text(600), nominee: { type: 'string', enum: ['', ...departmentNominees(roleId).map(role => role.id)] } });
 }
