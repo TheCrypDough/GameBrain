@@ -2,12 +2,12 @@ import { StudioError } from './studio-fields.mjs';
 
 // A release notice describes a target, never a measurement of a workstation.
 // Store the dated reference in each study so later catalog edits cannot change it.
-export const releaseCheckDate = '2026-12-17';
+export const releaseCheckDate = '2027-01-01';
 const releases = {
   Unity: ['6000.7.1f1', 'Unity 6.7 LTS', 'https://unity.com/releases/editor/whats-new/6000.7.1f1'],
   Unreal: ['5.9.0', 'Unreal Engine 5.9', 'https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274'],
   Godot: ['4.8', 'Godot 4.8 stable', 'https://godotengine.org/download/archive/4.8-stable/'],
-  'Three.js': ['0.187.0', 'Three.js r187', 'https://github.com/mrdoob/three.js/releases/tag/r187'],
+  'Three.js': ['0.188.0', 'Three.js r188', 'https://github.com/mrdoob/three.js/releases/tag/r188'],
   Blender: ['5.3.1', 'Blender 5.3.1', 'https://download.blender.org/release/Blender5.3/']
 };
 

@@ -41,7 +41,7 @@
     "busboy": "1.6.0",
     "mediabunny": "1.66.8",
     "terser": "5.51.4",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "three-mesh-bvh": "0.10.0",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"

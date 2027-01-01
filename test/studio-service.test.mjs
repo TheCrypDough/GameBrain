@@ -124,6 +124,8 @@ test('Omarchy host check verifies the installed user service and rejects a stale
   const primary = await run();
   assert.equal(primary.status, 0);
   assert.match(primary.stdout, /PASS Omarchy stable package.*4\.6\.0.*primary/u);
+  const patch = await run({ PACKAGE_VERSION: '4.6.3-1' });
+  assert.match(patch.stdout, /PASS Omarchy stable package.*4\.6\.3.*primary/u);
   const compatibility = await run({ PACKAGE_VERSION: '4.5.0-1' });
   assert.equal(compatibility.status, 0);
   assert.match(compatibility.stdout, /4\.5\.0.*compatibility/u);

@@ -23,7 +23,15 @@ function material(name,maps,quality){
   }
   if(name==='glass')Object.assign(extra,{opacity:.155,transparent:true,depthWrite:false});
   if(name==='lamp')Object.assign(extra,{emissive:0xffac35,emissiveIntensity:2.2});
-  return new T.MeshStandardMaterial({vertexColors:true,roughness,metalness,...extra});
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness,metalness,...extra});
+  // The room's sky light was authored as diffuse fill. Three r188 adds a
+  // reflection to this light. Keep the earlier response on the room mesh
+  // only. Direct lights, actor materials and environment maps are separate.
+  material.onBeforeCompile=shader=>{
+    const start='#include <lights_fragment_begin>';
+    shader.fragmentShader=shader.fragmentShader.replace(start,start+'\n#if defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)\n radiance=vec3(0.0);\n#endif\n');
+  };
+  return material;
 }
 function build(scene,plan,quality,maps,highlight){
   const lookup=new Map();
