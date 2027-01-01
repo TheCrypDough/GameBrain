@@ -1,9 +1,11 @@
 import {firstPlay,readPlay,sides,fixedMotion} from './inside-rules.mjs';
+import {storyRange} from './inside-story.mjs';
 import {stageTime,frameAt} from './stage.mjs';
 
-function startingFields(plan,frame){
+function startingFields(plan,frame,story){
+  const cues=story?.cues,range=storyRange(cues,stageTime(plan));
   const defaults=firstPlay(plan);
-  const at=frame||defaults.at;
+  const at=cues?cues.handoff-1:frame||defaults.at;
   const shots=plan.shots.length;
   const end=frameAt(plan,at).interval.index;
   const fields={frame:String(at+1),slot:'a',question:defaults.question};
@@ -11,19 +13,27 @@ function startingFields(plan,frame){
     for(const field of ['label','gesture','reply'])fields[key+'-'+field]=defaults[key][field];
     const target=end+i+1;
     fields[key+'-shot']=String(target<shots?target:-1);
+    if(cues){
+      fields[key+'-label']=cues[key];
+      fields[key+'-reply']=cues[key+'Reply'];
+      fields[key+'-shot']=range?'story':'-1';
+    }
   }
   return fields;
 }
 
-function settings(fields,plan,pair){
+function settings(fields,plan,pair,story){
   const play=firstPlay(plan);
+  if(story)play.name=story.cues.title;
   play.question=fields.question;
   play.slot=fields.slot;
   play.at=Number(fields.frame)-1;
   for(const side of sides){
     const read=key=>fields[side+'-'+key];
     const shot=Number(read('shot'));
-    play[side]={label:read('label'),gesture:read('gesture'),reply:read('reply'),first:shot,last:shot};
+    const range=read('shot')==='story'?storyRange(story?.cues,stageTime(plan)):{first:shot,last:shot};
+    if(!range)throw Error('The original story ending no longer fits. Choose a new cut or restore the timing.');
+    play[side]={label:read('label'),gesture:read('gesture'),reply:read('reply'),...range};
   }
   return readPlay(play,plan,pair);
 }
@@ -47,7 +57,7 @@ function lendCanvas(dialog,canvas){
   };
 }
 
-export function trialRoom({button,template,canvas,prepare,save,restore,fail}){
+export function trialRoom({button,template,canvas,prepare,save,restore,fail,story}){
   let draft,busy=false;
   button.addEventListener('click',async()=>{
     if(busy||button.disabled)return;
@@ -75,7 +85,8 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail}){
       if(!view){busy=false;return;}
       const {plan,frame,figures,draw,sound,unchanged,issue}=view;
       const pair=figures.length===2,clock=stageTime(plan);
-      const initial=startingFields(plan,frame);
+      const initial=startingFields(plan,frame,story);
+      const range=storyRange(story?.cues,clock);
       const controls=[...form.querySelectorAll('[name]')];
       for(const field of form.querySelectorAll('textarea'))field.addEventListener('input',()=>{field.value=field.value.replace(/[\r\n]+/gu,' ');});
       const values=()=>Object.fromEntries(controls.map(c=>[c.name,c.value]));
@@ -90,6 +101,7 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail}){
         menu.add(new Option('End here','-1'));
         for(const shot of clock.shots)menu.add(new Option('Shot '+(shot.index+1),String(shot.index)));
         const earlier=draft?.values[key+'-shot'];
+        if(range||earlier==='story')menu.add(new Option(range?'Story ending · shots '+(range.first+1)+'–'+(range.last+1):'Missing story ending','story'));
         if(Number(earlier)>=clock.shots.length)menu.add(new Option('Missing shot '+(Number(earlier)+1),earlier));
       }
       load(draft?.values??initial);
@@ -104,15 +116,16 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail}){
       document.body.append(dialog);
       dialog.showModal();
       const renderer=Object.assign((...args)=>draw(...args),{close(){}});
-      player=playPicture(dialog,{plan,figures,settings:firstPlay(plan)},renderer,sound);
+      player=playPicture(dialog,{plan,figures,settings:firstPlay(plan),cues:story?.cues},renderer,sound);
       function refresh(changed=false){
         const data=values();
         if(changed)draft={values:data,signature:view.signature};
         let play;
         try{
-          play=settings(data,plan,pair);
+          play=settings(data,plan,pair,story);
         }catch(error){
           player.pause();
+          get('ip-story').hidden=true;
           alert.textContent=error.message;
           panel.open=true;
           get('when').textContent='Correct the choice to try this scene.';
@@ -147,7 +160,7 @@ export function trialRoom({button,template,canvas,prepare,save,restore,fail}){
         saving=dialog.inert=true;
         alert.textContent='Saving your rehearsal…';
         try{
-          await save(settings(values(),plan,pair),view);
+          await save(settings(values(),plan,pair,story),view);
         }catch(error){
           saving=dialog.inert=false;
           alert.textContent=error.message;

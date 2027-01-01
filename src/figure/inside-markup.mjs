@@ -9,7 +9,7 @@ function branchEditor(settings,clock,e,side){
   const mark=side==='left'?'Left':'Right';
   return `<fieldset class="ip-branch" data-ip-side="${side}"><legend>${mark} mark</legend>
     <div class="ip-twin">
-      <label>Action<input data-field="label" required maxlength="30" value="${e(choice.label)}"></label>
+      <label>Action<input data-field="label" required maxlength="60" value="${e(choice.label)}"></label>
       <label>Reaction<select data-field="gesture">${Object.entries(reactions).map(([key,label])=>
         `<option value="${key}"${choice.gesture===key?' selected':''}>${label}</option>`).join('')}</select></label>
     </div>
@@ -17,7 +17,7 @@ function branchEditor(settings,clock,e,side){
       <label>Cut to<select data-field="first"><option value="-1">End here</option>${shots(choice.first)}</select></label>
       <label>Play through<select data-field="last"><option value="-1">End here</option>${shots(choice.last)}</select></label>
     </div>
-    <label>Consequence<textarea data-field="reply" maxlength="144" rows="2" required>${e(choice.reply)}</textarea></label>
+    <label>Consequence<textarea data-field="reply" maxlength="200" rows="2" required>${e(choice.reply)}</textarea></label>
   </fieldset>`;
 }
 
@@ -127,6 +127,9 @@ export function front(){
       <button data-ip-restart disabled>Restart</button>
       <button data-ip-mute hidden>Mute</button>
     </div>
+    <div class="ip-caption" data-ip-story hidden role="status" aria-atomic="true">
+      <strong data-ip-beat></strong><span data-ip-caption dir="auto"></span><span data-ip-clue dir="auto"></span>
+    </div>
     <section class="ip-turn" data-ip-turn hidden>
       <section class="ip-exchange" data-ip-exchange hidden aria-label="Conversation">
         <div aria-live="polite"><strong data-ip-speaker dir="auto"></strong><p data-ip-line dir="auto"></p><span data-ip-memory></span></div>
@@ -186,11 +189,11 @@ function packagePanel(base,url,scene,pack,e){
   </details>`;
 }
 
-export function insideContent({base,url,record,source,settings,pack,working,drafts=[],team,castChoices=[],speaker,lines,tableId},e){
+export function insideContent({base,url,record,source,settings,pack,working,story,drafts=[],team,castChoices=[],speaker,lines,tableId},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
   const draft=working&&{id:working.id,number:working.number,note:working.note,department:working.department,parked:working.parked};
-  const spec={source:url,base,draft,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
+  const spec={source:url,base,draft,cues:story?.cues,figures:cast.map(r=>r.data),plan,settings,team,castChoices,speaker,lines,tableId};
   return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
     <header class="ip-top">
       <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
@@ -207,9 +210,14 @@ export function insideContent({base,url,record,source,settings,pack,working,draf
         <summary>History (<span data-ip-total>${drafts.length}</span>)</summary>
         <p>Each save keeps the choices, conversation, matching recordings, credits and unsent crew note. Unfinished words are welcome. Review sharing and media permissions again when you reopen.</p>
         <ol data-ip-versions>${drafts.map(d=>`<li><a href="${url}/${id}/inside?rehearsal=${d.id}" target="_blank" rel="noopener">
-          v${d.number}${d.fromNumber?' from v'+d.fromNumber:''} · <bdi>${e(d.name||'Untitled')}</bdi> · F${d.frame}${d.incomplete?' · In progress':''} ↗</a></li>`).join('')}</ol>
+          v${d.number}${d.fromNumber?' from v'+d.fromNumber:''} · <bdi>${e(d.name||'Untitled')}</bdi> · After frame ${d.frame+1}${d.incomplete?' · In progress':''} ↗</a></li>`).join('')}</ol>
       </details>
     </div>
+    ${story?`<div class="ip-story-link" data-ip-source>
+      <a href="${base}/story-lab/${story.id}" target="_blank" rel="noopener">Story Lab · v${story.version} ↗</a>
+      ${story.current?'':'<strong>Earlier decision. Review the current take before sharing.</strong>'}
+      <span>Private adaptation. Story captions stay in rehearsal. Builds still include the title, actions and results.</span>
+    </div>`:''}
     <div class="ip-desk">
       <div class="ip-monitor">
         ${front()}
@@ -231,14 +239,14 @@ export function insideContent({base,url,record,source,settings,pack,working,draf
         <aside data-ip-notes class="ip-notes" aria-label="Direction checks" hidden></aside>
         ${invitation(base,team,e,cast.length===2)}
         ${packagePanel(base,url,id,pack,e)}
-        <label>Title<input data-edit="name" required maxlength="72" value="${e(settings.name)}"></label>
+        <label>Title<input data-edit="name" required maxlength="80" value="${e(settings.name)}"></label>
         <fieldset><legend>Hand over control</legend>
           <label>Playable actor<select data-edit="slot">
             ${cast.map(({data},i)=>`<option value="${i?'b':'a'}">${i?'B':'A'} · ${e(data.name)}</option>`).join('')}
           </select></label>
           <label>Stop at the end of<select data-ip-shot>${clock.shots.map(({end,index})=>
             `<option value="${end-1}">Shot ${index+1} · ${displayClock(end-1)}</option>`).join('')}<option value="-1" disabled>Custom frame</option></select></label>
-          <label>Fine tune · frame <output data-ip-at></output><input aria-label="Handoff frame" type="range" min="0" max="${clock.frames-1}" data-edit="at" value="${settings.at}"></label>
+          <label>Hand over after frame <output data-ip-at></output><input aria-label="Handoff frame" type="range" min="0" max="${clock.frames-1}" data-edit="at" value="${settings.at}"></label>
           <label>Ask the player<input data-edit="question" maxlength="100" required value="${e(settings.question)}"></label>
         </fieldset>
         ${conversationPanel(cast.length===2,base,!!settings.talk)}

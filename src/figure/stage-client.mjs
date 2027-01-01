@@ -1013,7 +1013,7 @@ function sceneRequest(){
 
 let choiceRequest;
 const trial=trialRoom({
-  button:el('choice'),template:el('trial'),canvas,fail,
+  button:el('choice'),template:el('trial'),canvas,fail,story:setup.story,
   prepare(){
     if(!draw||busy||incomplete()||cameras.display())return;
     stop();video.pause();availability();
@@ -1030,7 +1030,7 @@ const trial=trialRoom({
     const key=JSON.stringify([destination,body,play,view.unchanged]);
     if(choiceRequest?.key!==key)choiceRequest={key,scene:crypto.randomUUID(),draft:crypto.randomUUID()};
     const {scene,draft}=choiceRequest;
-    const choice={id:draft,settings:play};
+    const choice={id:draft,settings:play,decision:setup.story?.key};
     if(view.unchanged){
       const path=destination+'/'+id+'/inside';
       const record=await request(path+'?rehearsal=save',{data:JSON.stringify({...choice,parent:null,note:'',department:'film'})});

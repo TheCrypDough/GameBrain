@@ -14,6 +14,7 @@ import {previewLine} from './inside-line-audio.mjs';
 import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {inviteInside,sceneCrew,buildTeam} from './inside-crew.mjs';
 import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} from './inside-save.mjs';
+import {stageStory,blockingFor} from './stage-story.mjs';
 import {firstPlay} from './inside-rules.mjs';
 import {fromPiece} from '../production/starters.mjs';
 import {stageStart} from './pitch.mjs';
@@ -85,6 +86,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(query.has('cast'))return reply(response,{rows:store.workflowOutputs.castChoices(p)});
     const team=query.has('crew')?sceneCrew(store,p,record,query.get('crew')):null;
     const working=query.has('rehearsal')?shots.rehearsals.open(p,id,query.get('rehearsal')):null;
+    const story=working?.decision?stageStory(store.storyLab,p,working.decision,true):undefined;
     const previous=query.has('revision')?playRecord(store,p,record,query.get('revision')):null;
     const base='/studio/projects/'+p,url=base+'/actors/'+take+'/stage';
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -106,7 +108,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         check();
       }
     }
-    return page(response,tools.insidePage({base,url,record,source,pack,working,drafts:shots.rehearsals.list(p,id),
+    return page(response,tools.insidePage({base,url,record,source,pack,working,story,drafts:shots.rehearsals.list(p,id),
       team:team??buildTeam(creditedRehearsal(working)??previous),settings,castChoices,speaker,
       lines:team?.lines??working?.lines??previous?.lines,tableId:table?.id}));
   }
@@ -144,7 +146,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }
     let plan=record?.plan??coverage(false,lead.data.light);
     let panel='camera',team=null,start=null,standby=null,finishTest=null,actingTest=null;
-    let match=null,recent=null,guest=null;
+    let match=null,recent=null,guest=null,story;
     let reference=id?shots.boardFor(p,id):null;
     if(record&&(query.has('finish')||query.has('acting'))&&query.size===1+Number(query.has('discussion'))){
       const acting=query.has('acting');
@@ -171,6 +173,9 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
       standby=shots.standIn('b');
       plan=coverage(true,lead.data.light);
+    }else if(!take&&!id&&query.size===1&&query.has('decision')){
+      story=stageStory(store.storyLab,p,query.get('decision'));
+      plan=blockingFor(story);
     }else if(!id&&query.size===1&&(!take&&query.has('idea')||query.has('startPiece'))){
       const {plan:initial,a,b,...hints}=query.has('startPiece')?fromPiece(store,p,query.get('startPiece'),'stage'):
         stageStart(store.studioIdea(p),project.media,query.get('idea'));
@@ -247,7 +252,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     const back=start?.back??store.production.work.back(p,'scene',id,query.get('trySetting'),query.get('recast'));
-    return page(response,render({project,lead,record,back,reference,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
+    return page(response,render({project,lead,record,back,reference,story,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
       game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),

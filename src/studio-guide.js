@@ -400,6 +400,7 @@
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],
     ['Direct the light', 'Try a set or choose a pinned background. Turn a panorama with the lens, or reframe a still. Match the shadow under the feet to the direction of the light.', '[data-fs-tab="set"]'],
     ['Compare two finishes', 'Open Look and try Anime. Compare colors keeps the same pose on each side. On twos, the actors hold each pose for two frames while the camera keeps moving.', '[data-fs-tab="look"]'],
+    ['Rehearse a story', 'In Try a choice, play through a clue or skip the opening. Confirm an action and wait for the payoff. Save from the choice to keep the film and the link to this decision.', '[data-fs-story]'],
     ['Try a choice', 'Pause before the decision. Use Try a choice to pick the actor and handover frame, then direct both paths. Compare watching the opening with taking control right away. Back to edit returns to the same frame.', '[data-fs-choice]'],
     ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
   ]);
@@ -1007,6 +1008,7 @@
     ['Ask the crew', 'Choose the action that worries you. You can replay its transition, compare lines and bring the crew’s notes back here.', '[data-test-transition]'],
     ['Keep this version', 'Save the browser version, then download its offline HTML to check both routes. Sharing has a separate review.', '[data-path-build], [data-path-saved]']]);
   else if (find('[data-lab]')) add('Follow the choice', [
+    ['Act it out', 'Use Act out this choice in 3D, then Try a choice. Watch for the clue. Restart and take control immediately. Does the reminder tell you enough to decide?', '[data-stage-choice]'],
     ['Connect scenes', 'What happens next? lets you follow each action into another approved scene. Try both paths before sharing the browser version.', '[data-connect-story]'],
     ['Return to the choice', 'Read the consequence and the new opening together. After approval, Preview this path lets you try the two scenes.', '[data-continued-from]'],
     ['Screen both endings', 'Pick each response once. Try Skip to choice. Does the clue still make sense? Wait five seconds on another run to check the film ending.', '.sl-movie'],
@@ -1733,7 +1735,7 @@
       for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief, [data-ch-progress], [data-ch-state], .sc-desk h1, .sc-parts h2, .sc-desk .sc-brief'))
         reserved.push(el.getBoundingClientRect());
       if (playable) for (const node of playable.querySelectorAll(
-        '.ip-exchange, .ip-quote, .ip-notes, [data-ip-reading], [data-ip-session], [data-ip-line-notice], [data-ip-using], [data-ip-stale], [data-ip-prompt], [data-ip-result]'))
+        '.ip-exchange, .ip-quote, .ip-notes, [data-ip-reading], [data-ip-session], [data-ip-line-notice], [data-ip-using], [data-ip-stale], [data-ip-story], [data-ip-source], [data-ip-question], [data-ip-prompt], [data-ip-result]'))
         reserved.push(node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -1798,7 +1800,7 @@
   for (const node of main.querySelectorAll('.stage-monitor, [data-story-run], [data-path-form], [data-transition], .ms-aloud .na-desk, .ms-aloud .na-play, .ms-aloud [data-na-missing], .match-voice')) games.observe(node);
   for (const player of main.querySelectorAll('[data-three-films] :is(video, #decision, #picture-text), .ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status], [data-views]')) games.observe(node);
-  if (playable) for (const node of playable.querySelectorAll('.ip-exchange, [data-ip-reads], [data-ip-notes], [data-ip-result]'))
+  if (playable) for (const node of playable.querySelectorAll('.ip-exchange, [data-ip-reads], [data-ip-notes], [data-ip-story], [data-ip-source], [data-ip-turn], [data-ip-result]'))
     games.observe(node);
   new MutationObserver(changes => {
     let changed = false;

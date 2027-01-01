@@ -614,6 +614,10 @@ Ask the story team to work on the consequence if you like. Check the brief first
 
 ### Try a choice on Film stage
 
+Already wrote the scene? In **Story Lab → Author review**, approve a take and choose **Act out this choice in 3D**. Open **Try a choice** on the stage. The stand-in, gestures and camera moves are starting points. Both paths use the closing shots. Your action determines which reaction and later payoff appear. Watch the opening, restart and skip it. Check whether the recovery line and clue give you enough to make the same decision.
+
+This private adaptation keeps a link to the exact take and review. Line breaks in titles, actions and immediate reactions become spaces. The stage fits 24 seconds including the ending. Longer scenes keep their full timing in Story Lab. Changing an action, result, handoff or ending range turns off the original captions. A new approval leaves old rehearsals in history. Saving from the choice keeps the link. Saving the film alone leaves the story behind.
+
 Pause on a decision in **Film stage** and choose **Try a choice**. You can do this before the scene has a name, a saved version or a movie file. Play the opening or **Take control** immediately. Walk to a mark with the arrows or WASD, or tap a choice. Confirm, watch the reaction, then try the other path.
 
 Under **Direct the choice**, set the question, character, action labels, movement, consequences and the shot to cut to on each side. **After frame** uses the same counting as the stage, starting at 1. At the beginning Studio suggests the end of shot one. **Use playhead** includes the frame you paused on. Pick **End here** for a reaction with no following shot.

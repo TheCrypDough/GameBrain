@@ -1,5 +1,6 @@
 import {setup} from './stage-frame.mjs';
 import {sceneModels,fps,frameAt,stageTime} from './stage.mjs';
+import {storyCaptions} from './inside-story.mjs';
 import {playerLayer} from './inside-frame.mjs';
 import {startWalk,walkStep,confirmMark,clockFor,displayClock,sides} from './inside-rules.mjs';
 import {cueFor} from './inside-voice.mjs';
@@ -79,6 +80,8 @@ export function playPicture(root,spec,draw,sound,session={}){
   const {figures,plan}=spec;
   const canvas=el('stage');
   const film=stageTime(plan);
+  const captions=spec.cues&&storyCaptions(el,spec.cues,film);
+  captions?.bind(spec.settings);
   const keys=new Set();
   const voice=soundtrack(sound,session.context,session.quiet);
   let lines=session.lines??{};
@@ -92,6 +95,7 @@ export function playPicture(root,spec,draw,sound,session={}){
     const {interval}=frameAt(plan,n);
     el('clock').textContent='Shot '+(interval.index+1)+' · '+displayClock(n);
     frame=n;lastDraw=n;
+    if(phase==='opening'||phase==='ending')captions?.show(phase,n,walk?.chosen);
     const pixels=Math.min(1280,Math.max(560,Math.round(canvas.clientWidth*Math.min(1.7,devicePixelRatio))));
     draw(n,plan,Math.min(1,pixels/film.width),false,sound?.mouths,control);
   }
@@ -121,6 +125,7 @@ export function playPicture(root,spec,draw,sound,session={}){
       el('answer').textContent=choice.label;
       el('outcome').textContent=choice.reply;
     }
+    captions?.show(phase,frame,walk?.chosen,entry==='Took control early');
     session.decided?.(phase==='done'?walk.chosen:null);
     shownSide=undefined;
   }
@@ -252,7 +257,7 @@ export function playPicture(root,spec,draw,sound,session={}){
   }
   function audition(settings,at=0,active=lines){
     lines=active;
-    clear();play=settings;phase='ready';
+    clear();play=settings;phase='ready';captions?.bind(play);
     drawFrame(at,true);refresh();
   }
   const events=new AbortController();

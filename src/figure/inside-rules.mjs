@@ -43,7 +43,7 @@ function direction(value,plan,pair,draft){
   const {slot,at}=value;
   check(slot==='a'||slot==='b'&&pair,'Choose an actor in this scene.');
   check(Number.isInteger(at)&&at>=0&&at<frames,'Choose a frame in this scene.');
-  const result={name:text(value.name,'the title',72),question:text(value.question,'the choice',100),slot,at};
+  const result={name:text(value.name,'the title',80),question:text(value.question,'the choice',100),slot,at};
   for(const side of sides){
     const route=value[side];
     exact(route,['label','reply','gesture','first','last']);
@@ -51,7 +51,7 @@ function direction(value,plan,pair,draft){
     check(typeof gesture==='string'&&Object.hasOwn(reactions,gesture),'Choose a reaction for the '+side+' mark.');
     check(Number.isInteger(first)&&Number.isInteger(last)&&
       (first===-1&&last===-1||first>=0&&first<=last&&last<shots.length),'Choose an ordered range of shots for the '+side+' mark.');
-    result[side]={label:text(route.label,'the '+side+' action',30),reply:text(route.reply,'the '+side+' result',144),
+    result[side]={label:text(route.label,'the '+side+' action',60),reply:text(route.reply,'the '+side+' result',200),
       gesture,first,last};
   }
   check(draft||result.left.label.toLowerCase()!==result.right.label.toLowerCase(),'Give each choice a different name.');

@@ -30,7 +30,7 @@ export function keepWork(spec,el,{collect,saved,busy,mark}){
       const line=document.createElement('li'),link=document.createElement('a');
       const {name,at}=JSON.parse(before).settings;
       link.href=url;link.target='_blank';link.rel='noopener';
-      link.textContent='v'+item.number+(number?' from v'+number:'')+' · '+(name||'Untitled')+' · F'+at+(item.incomplete?' · In progress':'')+' ↗';
+      link.textContent='v'+item.number+(number?' from v'+number:'')+' · '+(name||'Untitled')+' · After frame '+(at+1)+(item.incomplete?' · In progress':'')+' ↗';
       line.append(link);versions.prepend(line);
       el('total').textContent=versions.childElementCount;
       let same=false;

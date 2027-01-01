@@ -11,7 +11,7 @@ function ensure(test,why='Reopen this scene from its crew discussion.',status=40
 const flat=v=>typeof v==='string'&&v.trim().replace(/\s+/gu,' ');
 export function cameraOrder(record,settings,compact=false){
   const shots=record.plan.shots.map(({view,size,track},i)=>track?(i+1)+' Blender':`${i+1} ${compact?view[0].toUpperCase():view.toUpperCase()} ${size}`);
-  return `Control ${settings.slot.toUpperCase()} after frame ${settings.at}. Shots: ${shots.join(', ')}.`;
+  return `Control ${settings.slot.toUpperCase()} after frame ${settings.at+1}. Shots: ${shots.join(', ')}.`;
 }
 
 export async function inviteInside(tools,p,record){
