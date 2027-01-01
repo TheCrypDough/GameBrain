@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {kinds} from './store.mjs';
 import {intents} from './matches.mjs';
-import {invite,progress} from './progress.mjs';
+import {invite,overview,progress} from './progress.mjs';
 
 const option=(id,label,choice,e)=>`<option value="${e(id)}"${id===choice?' selected':''}>${e(label)}</option>`;
 const boardPath=(root,b)=>root+'/content/storyboards/'+b.id+'/'+b.version;
@@ -126,16 +126,13 @@ function inspect(view,e){
 }
 
 export function matchPage(view,e){
-  const {root,project,boards,base}=view;
+  const {root,project,boards}=view;
   return `<link rel="stylesheet" href="/register/matches.css">
     <section class="mc" data-shot-matches>
       <nav class="mc-links"><a href="${root}/content">← ${e(project.title)} · Content Studio</a>
         <a href="${root}/content/register">Asset register</a><a href="${root}/content/takes">Take log</a>
         <a href="${root}/content/storyboards">Storyboards</a></nav>
-      ${boards?`<h1>Match shots</h1>
-        <p>Open a board to find missing footage, keepers and changes in a character, costume, place or prop.</p>
-        ${boards.length?`<ul class="mc-boards">${boards.map(b=>`<li><a href="${base}/${b.id}/${b.version}">${e(b.title)} · v${b.version}</a>
-          <span>${b.shots.length} shots →</span></li>`).join('')}</ul>`:`<a class="action" href="${root}/content/storyboards">Start a storyboard</a>`}`:inspect(view,e)}
+      ${boards?overview(view,e):inspect(view,e)}
       <script type="module" src="/register/matches.js"></script>
     </section>`;
 }

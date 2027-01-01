@@ -151,6 +151,8 @@ In **Shot references → Directing rules**, search for any current accepted deci
 
 ### Shoot progress
 
+From **Storyboards → Shoot progress** or **Content Studio → Match shots**, search by board, shot name or code. Filter for gaps, waiting keepers or missing pins. Open the shot directly. Totals cover the latest version of each sequence. They count takes on shots still in those versions. The total trim time can include alternate sequences and repeated clips. **Take log** keeps the older records too.
+
 Open **Shoot progress** on a storyboard. Read down the shots in edit order. The time counts the trims of pinned clips, so a missing pin or a stand-in adds no time here. Open a clip, read a later decision or go directly to the take log for a gap. **Keeper waiting** opens the newest matching take by take number for an empty shot on the latest board. Its video must still be pinned, its latest decision must be Keeper and its original direction must still match. Check the take’s own references, even if you picked a different set for a comparison. Placing it is a separate decision.
 
 Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.

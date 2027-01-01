@@ -5426,7 +5426,8 @@ export function storyboardListPage(project, boards, brief, plan) {
       <h1>Storyboards</h1><p>${e(project.title)}</p>
       <a href="${base}/manuscript/screenplays">Screenplays</a> ·
       <a href="${base}/manuscript/find" target="_blank" rel="noopener">Find in this story ↗</a> ·
-      <a href="${base}/content/director">Review a Director sequence</a></div>
+      <a href="${base}/content/director">Review a Director sequence</a> ·
+      <a href="${base}/content/matches#production">Shoot progress</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>
       ${boards.length ? `<ul class="index">${boards.map(board => `<li><a href="${path}/${e(board.id)}">${e(board.title)}</a>
         <p class="muted">${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · Version ${board.version}</p></li>`).join('')}</ul>`

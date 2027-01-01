@@ -14,6 +14,7 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 
 const input=(file,extra={})=>({request:id(),file,reference:'',stage:'test',delta:'Hold one beat.',start:'0.25',end:'1.25',...extra});
 const decision=(extra={})=>({request:id(),decision:'keep',note:'Hand comes into light.',mark:'0',expected:'0',...extra});
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const noop=()=>{};
 function slate(store,p,picture='Look at the light.'){
   const b=store.storyboards;
@@ -34,6 +35,92 @@ function slate(store,p,picture='Look at the light.'){
   }
   return {anchor,board,b,shot,reverse,pin,set,log:store.takes};
 }
+
+test('the project shoot uses current boards, keeps shot ids local and excludes old placements and dropped pins',async t=>{
+  const {store,p,other}=await studio(t);
+  const {board,b,pin,shot,reverse,log,anchor}=slate(store,p);
+  const file=pin('Footage');
+  const first=await log.log(p,anchor,input(file),noop,noop);
+  log.review(p,first.id,decision());
+  const second=b.create(p,{requestId:id(),title:'Signal return',format:'landscape',intent:'The promise.'});
+  b.update(p,second,'add',shot,{expected:'1',title:'Lower hand',picture:'End.',videoId:file,start:'1',end:'1.875'});
+  b.update(p,board,'save',reverse,{expected:'3',title:'Response',picture:'The echo.',videoId:file,start:'0',end:'1.125'});
+  const index=()=>store.matches.index(p);
+  const list=id=>index().boards.find(b=>b.id===id).rows;
+  assert.deepEqual(index().counts,{shots:3,clips:2,ms:2000,logged:1});
+  assert.equal(list(board)[0].slate,first.slate);
+  assert.equal(list(second)[0].state,'clip');
+  assert.equal(list(second)[0].logged,0);
+  assert.equal(store.matches.index(other).boards.length,0);
+  assert.doesNotMatch(JSON.stringify(index()),/Footage|The promise|Hand comes|One hand|Lamp left/u);
+  store.library.unpin(p,file);
+  assert.deepEqual(list(board).map(r=>r.state),['gap','pin']);
+  assert.deepEqual(index().counts,{shots:3,clips:0,ms:0,logged:1});
+  b.update(p,board,'remove',shot,{expected:'4'});
+  assert.equal(index().counts.logged,0);
+  assert.equal(log.get(p,first.id).slate,first.slate);
+});
+
+test('a phone finds one keeper in hundreds of shots, clears filters and jumps to the precise gap',
+  {skip:!chrome},async t=>{
+    const {store,p,origin,accessKey}=await studio(t);
+    const {b,board,pin,log,anchor,shot}=slate(store,p);
+    const file=pin('Play');
+    const other=pin('Unavailable clip');
+    const first=await log.log(p,anchor,input(file),noop,noop);
+    log.review(p,first.id,decision());
+    b.update(p,board,'down',shot,{expected:'3'});
+    const blank=b.create(p,{requestId:id(),title:'Coming soon',format:'landscape',intent:'A curtain.'});
+    for(let i=1;i<=20;i++){
+      const id2=b.create(p,{requestId:id(),title:'Harbor '+i+' at dusk',format:'landscape',intent:'One long evening.'});
+      for(let j=1;j<=12;j++){
+        const location={board:id2,version:j+1,shot:id()};
+        const videoId=i===17&&j===10?other:file;
+        b.update(p,id2,'add',location.shot,{expected:String(j),title:'Barge '+j,picture:'Keep it still.',videoId,start:'0',end:'1'});
+        await log.log(p,location,input(videoId),noop,noop);
+      }
+    }
+    store.library.unpin(p,other);
+    const root=origin+'/studio/projects/'+p;
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:764},hasTouch:true});
+    page.setDefaultTimeout(8500);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const el=s=>page.locator(s);
+    const errors=[],wrote=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin))wrote.push(r.method())});
+    await page.goto(root+'/content/storyboards');
+    await page.getByRole('link',{name:'Shoot progress'}).tap();
+    await el('.mc-search input').waitFor();
+    const filter=el('.mc-search select'),find=el('.mc-search input');
+    assert.match(await el('.mc-tally').innerText(),/239\/242 with pinned footage/u);
+    assert.match(await el('.mc-tally').innerText(),/241 logged takes/u);
+    assert.equal(await el('.mc-boards [data-sequence]:visible').count(),22);
+    await find.fill('Coming soon');
+    assert.equal(await el('.mc-boards li:visible a').last().getAttribute('href'),'/studio/projects/'+p+'/content/storyboards/'+blank);
+    await find.fill('Harbor 17 Barge 10');
+    await filter.selectOption('pin');
+    assert.equal(await el('[data-status]:visible').count(),1);
+    assert.match(await el('[data-status]:visible').innerText(),/Shot 10/u);
+    assert.match(await el('[data-sequence]:visible summary').innerText(),/1 of 12/u);
+    await filter.selectOption('gap');
+    assert.match(await el('[data-mc-count]').innerText(),/No matches/u);
+    await el('.mc-search button').tap();
+    assert.equal(await el('[data-sequence] details[open]').count(),0);
+    await filter.selectOption('keeper');
+    await find.fill('Bridge '+first.code.toLowerCase());
+    assert.equal(await el('[data-status]:visible').count(),1);
+    assert.match(await el('[data-status]:visible').innerText(),/Shot 2/u);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('[data-status]:visible a').tap();
+    await page.waitForURL(root+'/content/matches/'+board+'/4#shoot-2');
+    assert.match(await el('#shoot-2').innerText(),/Signal/u);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(wrote,[]);
+});
 
 test('shoot progress distinguishes two trims, a missing pin and an actual gap before offering the cut',async t=>{
   const {store,p,send}=await studio(t);
@@ -187,7 +274,6 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   }finally{app.close()}
 });
 
-const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone compares real trims, marks a moment and places the keeper without losing the other shot',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'},async t=>{
     const folder=await mkdtemp(join(tmpdir(),'gb-log-browser-'));
