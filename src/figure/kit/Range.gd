@@ -7,24 +7,22 @@ var view := 0
 var marked := 0
 var course: Dictionary
 var spots: Array
-var planters := Node3D.new()
+var garden := preload("res://Garden.gd").new()
+var beacon := Node3D.new()
 var gem: MeshInstance3D
 var run := false
 
-func solid(parent: Node3D, shape: Mesh, center: Vector3, color: String) -> MeshInstance3D:
+func marker(shape: Mesh, y: float, gold: bool) -> MeshInstance3D:
     var obj := MeshInstance3D.new()
     obj.mesh = shape
     var surface := StandardMaterial3D.new()
-    surface.albedo_color = Color(color)
+    surface.albedo_color = Color("ffcf53") if gold else Color("524130")
+    surface.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     obj.material_override = surface
-    parent.add_child(obj)
-    obj.position = center
+    obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    beacon.add_child(obj)
+    obj.position.y = y
     return obj
-
-func box(parent: Node3D, center: Vector3, size: Vector3, color: String) -> MeshInstance3D:
-    var shape := BoxMesh.new()
-    shape.size = size
-    return solid(parent, shape, center, color)
 
 func _ready() -> void:
     course = actor.profile.course
@@ -52,21 +50,23 @@ func _ready() -> void:
     sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     sky.ambient_light_color = Color(lights.sky).lerp(Color(lights.earth), 0.38)
     sky.ambient_light_energy = lights.ambient * 0.28
+    sky.fog_enabled = true
+    sky.fog_density = 0.006
+    sky.fog_light_color = Color("f5d4ae")
+    sky.fog_sky_affect = 0.25
     camera.environment = sky
-    box(self, Vector3(0, -0.24, 0), Vector3(16, 0.48, 11), "bd8d70")
-    for i in range(-7, 8):
-        box(self, Vector3(i, 0.001, 0), Vector3(0.018, 0.002, 11), "8b6652")
-    for i in range(-5, 6):
-        box(self, Vector3(0, 0.002, i), Vector3(16, 0.002, 0.018), "8b6652")
-    add_child(planters)
-    for point in course.islands:
-        var pot := CylinderMesh.new()
-        pot.height = 0.7
-        pot.top_radius = 0.57
-        pot.bottom_radius = 0.46
-        solid(planters, pot, Vector3(point[0], 0.35, point[1]), "255d58")
-        solid(planters, SphereMesh.new(), Vector3(point[0], 0.79, point[1]), "75ad56")
-    gem = box(self, Vector3.ZERO, Vector3(0.35, 0.35, 0.35), "ffcc22")
+    add_child(garden)
+    add_child(beacon)
+    var base := CylinderMesh.new()
+    base.height = 0.038
+    marker(base, 0.022, false)
+    var ring := TorusMesh.new()
+    ring.inner_radius = 0.355
+    ring.outer_radius = 0.445
+    marker(ring, 0.046, true)
+    var stone := BoxMesh.new()
+    stone.size = Vector3(0.32, 0.32, 0.32)
+    gem = marker(stone, 0.92, true)
     gem.rotation.x = 0.8
     gem.rotation.z = 0.8
     change_view(0)
@@ -74,7 +74,7 @@ func _ready() -> void:
 func change_view(index: int) -> void:
     view = index
     actor.reset()
-    planters.visible = view != 1
+    garden.planters.visible = view != 1
     spots = course.lane if view == 1 else course.targets
     marked = 0
     update_goal()
@@ -99,8 +99,9 @@ func update_goal() -> void:
         if at.distance_to(Vector2(p.x, p.z)) < 0.47:
             marked += 1
     gem.visible = marked < spots.size()
+    beacon.visible = gem.visible
     if gem.visible:
-        gem.position = Vector3(spots[marked][0], 0.87, spots[marked][1])
+        beacon.position = Vector3(spots[marked][0], 0, spots[marked][1])
     var goal := "%d / %d" % [marked, spots.size()] if gem.visible else "Course complete"
     $HUD/Score.text = "%s     %s     %s     %.1f m" % [VIEWS[view], goal, actor.motion, actor.distance]
 

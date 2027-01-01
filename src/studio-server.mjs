@@ -532,7 +532,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/branch-client.mjs','figure/branch-captions.mjs','figure/branch-rules.mjs','figure/branch-memory.mjs',
   'figure/inside-voice.mjs','figure/inside-recordings.mjs','figure/inside-table.mjs','figure/inside-guide.mjs','figure/inside-drafts.mjs',
   'figure/inside-team.mjs','figure/inside-cast.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-story.mjs','figure/inside-frame.mjs','figure/inside-talk.mjs','figure/inside-rules.mjs',
-  'figure/visit-team-client.mjs','figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/conversation.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
+  'figure/visit-team-client.mjs','figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/conversation.mjs','figure/game-scene.mjs','figure/game-garden.mjs','figure/garden-layout.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-reading-client.mjs','figure/stage-arrange.mjs','figure/stage-acting.mjs','figure/stage-acting-client.mjs',

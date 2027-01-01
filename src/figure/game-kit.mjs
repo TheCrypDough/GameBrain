@@ -2,6 +2,7 @@ import {standalone} from './portable.mjs';
 import {readFile} from 'node:fs/promises';
 import {streamLibraryZip} from '../library-zip.mjs';
 import {actorGameContent} from './game-page.mjs';
+import {courtyard} from './garden-layout.mjs';
 import {movement,islands,targets,lane,edges,radius} from './game-motion.mjs';
 import {portableColor} from '../look/player-color.mjs';
 import {publicStyle} from './stage-style.mjs';
@@ -34,9 +35,10 @@ export async function actorKit(figure,model,gesture=null,style=null){
   const files={
     'index.html':await actorPlayer(figure,gesture,style),
     'godot/Player.glb':model,
+    'godot/garden.json':JSON.stringify(courtyard())+'\n',
     'godot/movement.json':JSON.stringify(movementProfile(figure,gesture,style),null,2)+'\n'
   };
-  for(const name of ['project.godot','Controller.gd','Range.gd','Range.tscn'])files['godot/'+name]=await source('kit/'+name);
+  for(const name of ['project.godot','Controller.gd','Range.gd','Range.tscn','Garden.gd'])files['godot/'+name]=await source('kit/'+name);
   files['README.md']=await source('kit/README.md');
   if(gesture)files['README.md']+='\nThe E key performs the captured upper-body gesture. Press it again to return to idle. The controller keeps the internal action name `greet`. The original motion video, capture mannequin and project identifiers are omitted.\n';
   if(style){
