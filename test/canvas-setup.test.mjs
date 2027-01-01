@@ -262,7 +262,7 @@ test('choose a starting team, customize and reopen it on a phone without sending
     assert.equal(details.state,'draft');
   });
 
-test('a focused roundtable sends a blind question separately from its prediction and defers unused nominees',async t=>{
+async function focusedReview(t){
   const room=await reviewSetup(t),{base,cookie,s,p}=room;
   const {scopeId}=await (await save(room,{...permission,mode:'yolo'})).json();
   const briefId=s.postBrief(p,{id:randomUUID(),brief:'Will they recognize the hidden exit?'});
@@ -285,8 +285,9 @@ test('a focused roundtable sends a blind question separately from its prediction
         content=JSON.stringify(qa?{ask,listenFor,nominee:''}:{proposal:'Try the door in silhouette.',
           check:'Ask which side feels open.',nominee:data.roleId==='art-assets-lead'?data.eligibleSpecialists[0].id:''});
       }else if(data.assignments){
-        const options=['Low angle','Wide shot'].map(title=>({title,goal,tradeoff:'Less foreground detail.',
-          tasks:[{assignment:data.assignments[0].number,action:'plan',instructions:'Prepare the framing.'}]}));
+        const options=['Low angle','Wide shot'].map((title,i)=>({title,goal,tradeoff:'Lose the 100 mm shot.',
+          tasks:[{assignment:data.assignments[0].number,action:'plan',instructions:i?
+            'Use a platformer in the rainforest with a 28 mm lens.':'Try stealth in a gallery with one guard and an 85 mm lens.'}]}));
         content=JSON.stringify({recommendation:2,rationale:'Show the space.',options});
       }
       return {complete:true,message:{role:'assistant',content}};
@@ -300,6 +301,11 @@ test('a focused roundtable sends a blind question separately from its prediction
     const result=s.missions.details(p,id).tasks.find(row=>row.id===task.id);
     assert.equal(result.run_state,'completed',result.last_error);
   }
+  return {room,id,seen,ask,listenFor,goal,guard};
+}
+
+test('a focused roundtable sends a blind question separately from its prediction and defers unused nominees',async t=>{
+  const {room:{base,cookie},id,seen,ask,listenFor}=await focusedReview(t);
   assert.equal(seen.length,17);
   assert.equal(seen.at(-1).assignments.filter(row=>row.roleId).length,1);
   assert.ok(seen.at(-2).reports.some(report=>report.report.includes(ask)&&report.report.includes(listenFor)));
@@ -312,6 +318,45 @@ test('a focused roundtable sends a blind question separately from its prediction
   const qa=focusedDepartment('qa-playtest-lead');
   assert.throws(()=>qa.read(JSON.stringify({ask:'Did you see the secret exit?',listenFor,nominee:''})));
   assert.throws(()=>qa.read(JSON.stringify({ask,listenFor,nominee:'npc-writer'})));
+});
+
+test('rehearse a completed proposal in four private editors without drafting another mission',async t=>{
+  const {room:{base,p,other,s,cookie},id,guard,goal}=await focusedReview(t);
+  const project=new URL(base).pathname;
+  const get=async path=>fetch(new URL(path,base),{headers:{cookie}});
+  const links=html=>Array.from(html.matchAll(/href="([^"]+\?lines=%7B%22option%22[^"]+)"/gu),m=>m[1]);
+  const urls=links(await (await get(base+'/missions/'+id)).text());
+  assert.equal(urls.length,8);
+  assert.deepEqual(links(await (await get(base+'/canvas')).text()),urls);
+  assert.deepEqual(links(await (await get(base)).text()),urls);
+  for(const [i,path] of urls.entries()){
+    const second=i>=4;
+    assert.ok(path.startsWith(project+'/'));
+    assert.doesNotMatch(decodeURIComponent(path),/guard|stealth|framing|platformer|angle|room/iu);
+    const response=await get(path);
+    assert.equal(response.status,200,path);
+    const html=await response.text();
+    assert.ok(html.includes(guard)&&html.includes(goal));
+    assert.ok(html.includes(second?'rainforest':'85 mm lens'));
+    assert.ok(!html.includes(second?'85 mm lens':'rainforest'));
+    assert.ok(html.includes(urls[(i+4)%8]));
+    if(i%4<2){
+      const settings=html.match(i%4===0?/data-film-stage="([^"]+)"/u:/data-lv-game="([^"]+)"/u)[1];
+      assert.doesNotMatch(settings,/85 mm lens|rainforest with|hidden exit|Tradeoff|Lose the|room unlit|open door/iu);
+      const config=JSON.parse(settings.replaceAll('&quot;','"'));
+      if(i%4===0)assert.equal(config.plan.shots[0].lens,second?28:85);
+      else if(second)assert.equal(config.data.theme,'Rainforest');
+      else assert.deepEqual([config.data.genre,config.data.route,config.data.guards],['stealth','Gallery','One']);
+    }
+  }
+  const query=new URL(urls[0],base).searchParams.get('lines');
+  const {option}=JSON.parse(query);
+  const wrong=[...option];wrong[2]=1;
+  for(const value of [{option:wrong},{option:[...option,0]},{option,trial:option},{option:option.slice(0,-1)}]){
+    assert.throws(()=>s.missions.canvasLines(p,JSON.stringify(value)),/original planning review/u);
+  }
+  assert.equal((await get(urls[0].replace(p,other))).status,409);
+  assert.equal(s.missions.list(p).length,1);
 });
 
 test('a phone keeps the focus separate by brief and scope and submits only the chosen team',

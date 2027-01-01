@@ -5514,6 +5514,12 @@ Open the mission to check the saved goal and constraints. Treat agent suggestion
 
 When a focused meeting includes QA, open the mission and look for **Ask before you explain**. The QA lead chooses a neutral question. **Save just the question** downloads a plain text file. The prediction stays folded on the mission page. The department list separates proposed tests with a nominated specialist from contributions that can wait. A nomination grants no authority to act.
 
+### Try a team proposal
+
+After a planning review on a posted brief, open either proposal from Canvas, the project home or the mission. Choose **Try option 1** or **Try option 2**. Each link opens a separate private tab. In Film stage and Level Studio, the title, goal and assignments suggest initial controls. Try a different lens, replay a level or change its genre. A cue the editor doesn't recognize stays available to read. The tradeoff and your audience goal and constraint stay alongside the controls so you can judge the result.
+
+For a short film or playable scene, highlight the words to place in a shot or scene. You decide what to copy and whether to save or send it. Reopening a proposal starts fresh. **Team review** goes back to the original decision. Opening a tab never starts the proposed mission or marks an idea as approved.
+
 ### Check a review’s models
 
 A Canvas planning review shows the configured service and model by role. With an explicit model assignment, the quick buttons open a team preview first. Check the subscription count and project context before continuing. Open **Manage models** to change assignments, then **Refresh choices** to keep your draft. Reading the list uses saved settings. It does not sign in, check live usage or send a prompt. The client checks the actual account and model again before accepting text.

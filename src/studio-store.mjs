@@ -1882,6 +1882,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           json_extract(first.input, '$.specialistWork.releaseObservation.stage') AS observation_stage,
           json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
           first.mission_id AS discussion_id,
+          first.input ->> '$.leadReview.intentReview' AS can_rehearse_option,
           first.input ->> '$.invitationReviewRequest.assetId' AS reader_asset,
           a.id AS review_copy,
           (SELECT id FROM marketing_asset WHERE source_task_id = posts.id AND revision_id = linked.id

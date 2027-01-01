@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {tryOption} from './option-rehearsal.mjs';
 import {pinRepair} from './library-restore.mjs';
 import {performanceTools} from './bloodshot/release.mjs';
 import {assemblyPage} from './assembly/page.mjs';
@@ -5028,7 +5029,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions, false, post.canvas_option, post.comparison_id,
-              post.canvas_reference && JSON.parse(post.canvas_reference))}
+              post.canvas_reference && JSON.parse(post.canvas_reference), post.can_rehearse_option)}
           </details>` : ''}
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
@@ -9237,7 +9238,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   </section>`;
 }
 
-export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, reference) {
+export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, reference, canRehearse = false) {
   const revisiting = comparisonId && reference?.repeat;
   if (proposal.experiment || revisiting) canEdit = false;
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
@@ -9275,6 +9276,7 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
           <button class="action">Post direction on Canvas</button>
         </form></details>`;
     const body = `${work}${direction}
+      ${canRehearse ? tryOption(base,sourceMission,taskId,index,option,e) : ''}
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
         : `<form method="post" action="${path}"${inline ? ' data-proposal' : ''}><input type="hidden" name="option" value="${index}">
           <button class="quiet">Draft this mission</button></form>`}
@@ -9956,7 +9958,7 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
         <p class="muted">Did the team change a choice, a cue or an outcome you wanted to keep?</p></details>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest,
-        edit?.canvasTeamReview?.comparisonId, edit?.leadReview?.canvasReference) : ''}
+        edit?.canvasTeamReview?.comparisonId, edit?.leadReview?.canvasReference, edit?.leadReview?.intentReview) : ''}
     ${edit?.qaPlanning?.previewGoal ? `<div class="review"><h4>QA Lead scenario</h4>
       <ol>${edit.qaPlanning.previewGoal.requests.map(({ action, count }) => `<li>${e(action)}${count > 1 ? ' × ' + e(count) : ''}</li>`).join('')}</ol>
       <p>${e(browserQaProfiles[edit.qaPlanning.profile])} · ${e(previewResults[edit.qaPlanning.previewGoal.operation.slice('expect '.length)])}</p>

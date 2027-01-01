@@ -15,6 +15,12 @@
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; line-height: 1.5; }
 a { color: inherit; text-underline-offset: .24em; }
+.try-option, .option-context { margin-block: .6rem; overflow-wrap: anywhere; }
+.try-option summary { padding-block: .65rem; font-weight: 650; cursor: pointer; }
+.try-option nav, .option-context nav { display:flex; flex-wrap:wrap; gap: 0 1rem; }
+.try-option nav a, .option-context nav a { display: inline-flex; min-height: 44px; align-items:center; font-weight: 600; }
+.try-option nav a { color: var(--accent); }
+.option-context p { margin: .45rem 0; line-height: 1.45; }
 a:hover { color: var(--accent); }
 button, input, textarea, select { font: inherit; }
 button, select, summary { cursor: pointer; }
