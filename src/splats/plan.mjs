@@ -1,5 +1,6 @@
 import { fps, frames, route } from '../scout/plan.mjs';
-import { footTravel, ground, playerClimbs } from './grade.mjs';
+import { footTravel, playerClimbs } from './grade.mjs';
+import {changing,levelField,levelOf,levelDuring,readLevel,checkStoreys,floorHeight} from './storeys.mjs';
 import { alignment, defaults } from './align.mjs';
 
 export const surfaces={stone:'Stone',wood:'Wood',gravel:'Gravel',paving:'Asphalt',silent:'No footsteps'};
@@ -13,11 +14,12 @@ export const wallLimit=40;
 export function playerWalls(walls=[]) {
   if(!Array.isArray(walls)||walls.length>wallLimit)throw new Error('Draw up to 40 player walls in a pass.');
   return walls.map(line=>{
-    if(!Array.isArray(line)||line.length!==4||line.some(n=>!Number.isFinite(n)||Math.abs(n)>500))
+    if(!Array.isArray(line)||![4,5].includes(line.length)||line.some(n=>!Number.isFinite(n)||Math.abs(n)>500))
       throw new Error('Keep both ends of the wall within 500 m east and north of the centre.');
     const [e,n,x,y]=line;
     if(Math.hypot(x-e,y-n)<.1)throw new Error('Place the other end at least 10 cm away.');
-    return [e,n,x,y];
+    const elevation=line.length===5?readLevel(line[4]):0;
+    return elevation?[e,n,x,y,elevation]:[e,n,x,y];
   });
 }
 
@@ -30,11 +32,19 @@ function cameraTrack(input,stops,climbs){
   if(typeof source!=='string'||!/^[a-f0-9]{64}$/u.test(source)||
       !Array.isArray(rows)||rows.length!==frames({stops}))
     throw Error('Use one Blender camera sample for each frame of the same shot.');
+  const times=[0];
+  for(const stop of stops.slice(0,-1))times.push(times.at(-1)+stop.seconds*fps);
+  times[times.length-1]--;
+  let leg=0;
   const samples=rows.map((q,i)=>{
     if(!Array.isArray(q)||q.length!==6||!q.every(Number.isFinite))
       throw Error('Check the six camera numbers at Studio frame '+i+'.');
     const [east,north,up,heading,pitch,fov]=q;
-    const h=up-ground(climbs,east,north);
+    if(leg+2<times.length&&i===times[leg+1])leg++;
+    const a=stops[leg],b=stops[leg+1],t=(i-times[leg])/(times[leg+1]-times[leg]);
+    if(changing(a,b)&&Math.hypot(east-a.east,north-a.north)>.001)
+      throw Error('Keep the lift vertical in Blender. Move the paired stops in Studio first.');
+    const h=up-levelDuring(climbs,a,b,t,east,north);
     if(Math.max(Math.abs(east),Math.abs(north))>bound||h<.25||h>10001||
        heading<0||heading>360||Math.abs(pitch)>89||fov<25||fov>100)
       throw Error('Check the camera at Studio frame '+i+'. Keep the eye at least 25 cm above the marked floor, tilt within 89° and field of view between 25° and 100°.');
@@ -43,7 +53,7 @@ function cameraTrack(input,stops,climbs){
   let i=0;
   for(const stop of stops){
     const [east,north,up,heading,pitch,fov]=samples[Math.min(i,samples.length-1)];
-    Object.assign(stop,{east,north,height:Math.max(.5,Math.min(10000,up-ground(climbs,east,north))),
+    Object.assign(stop,{east,north,height:Math.max(.5,Math.min(10000,up-floorHeight(climbs,{east,north,level:levelOf(stop)}))),
       heading:Math.round(heading)%360,pitch:Math.max(-85,Math.min(85,Math.round(pitch))),fov:Math.round(fov)});
     i+=stop.seconds*fps;
   }
@@ -66,10 +76,12 @@ export function cameraPlan(input) {
   const marks=stops.map(({east,north,heading,height,pitch,fov,seconds},i)=>{
     const {surface}=input.stops[i];
     if(typeof surface!=='string'||!Object.hasOwn(surfaces,surface))throw new Error('Choose a floor surface for every leg.');
-    return {east,north,heading,height,pitch,fov,seconds,surface};
+    const level=Object.hasOwn(input.stops[i],'level')?readLevel(input.stops[i].level):0;
+    return {east,north,heading,height,pitch,fov,seconds,surface,...levelField(level)};
   });
   const walls=playerWalls(input.walls),climbs=playerClimbs(input.climbs);
   const track=cameraTrack(input.track,marks,climbs);
+  checkStoreys(marks,climbs,walls);
   return {name,scale,motion:track?0:motion,stride,exposure,stops:marks,...(walls.length&&{walls}),
     ...(climbs.length&&{climbs}),...(track&&{track})};
 }
@@ -121,9 +133,13 @@ export function preview(plan) {
     const t=(f-stops[leg])/(stops[leg+1]-stops[leg]);
     const camera=plan.track?.frames[f];
     const east=camera?.[0]??x(leg,t),north=camera?.[1]??y(leg,t),heading=camera?.[3]??yaw(leg,t);
-    const level=raised?ground(plan.climbs,east,north):0;
-    const dl=!f?0:raised?Math.hypot(east-oldX,north-oldY,level-oldGround):Math.hypot(east-oldX,north-oldY);
-    const treads=f&&raised?footTravel(plan.climbs,oldX,oldY,east,north):0;
+    const a=marks[leg],b=marks[leg+1],ride=changing(a,b);
+    const story=levelOf(t===1?b:a);
+    const layer={...levelField(story),...(ride&&t>0&&t<1&&{riding:true})};
+    const level=levelDuring(plan.climbs,a,b,t,east,north);
+    const inLift=layer.riding||images.at(-1)?.riding;
+    const dl=!f||inLift?0:raised?Math.hypot(east-oldX,north-oldY,level-oldGround):Math.hypot(east-oldX,north-oldY);
+    const treads=f&&raised&&!story&&!inLift?footTravel(plan.climbs,oldX,oldY,east,north):0;
     oldX=east;oldY=north;oldGround=level;
     const speed=dl*fps;
     peak=Math.max(peak,speed);
@@ -137,17 +153,17 @@ export function preview(plan) {
     if(surface!=='silent'&&Math.floor(steps+rounding)>Math.floor(previous+rounding))
       contacts.push({frame:f,surface,left:contacts.length%2===0});
     if(camera){
-      images.push({leg,east,north,up:camera[2],heading,pitch:camera[4],fov:camera[5],exposure:plan.exposure});
+      images.push({leg,...layer,east,north,up:camera[2],heading,pitch:camera[4],fov:camera[5],exposure:plan.exposure});
       continue;
     }
     const rad=heading*Math.PI/180;
     const keep=Math.min(1,(f-stops[leg])/8,(stops[leg+1]-f)/8);
-    const motion=keep*keep*(3-2*keep)*plan.motion/100;
+    const motion=ride?0:keep*keep*(3-2*keep)*plan.motion/100;
     const pace=Math.min(1,speed*1.7),phase=steps*Math.PI;
     const offset=motion*(.028*Math.sin(phase-.65)*pace+.012*Math.sin(.061*f));
-    images.push({leg,east:east+Math.cos(rad)*offset,north:north-Math.sin(rad)*offset,
+    images.push({leg,...layer,east:east+Math.cos(rad)*offset,north:north-Math.sin(rad)*offset,
       up:h(leg,t)-motion*pace*.031*Math.cos(2*phase)+
-        (raised?ground(plan.climbs,east+Math.cos(rad)*offset,north-Math.sin(rad)*offset):0),
+        levelDuring(plan.climbs,a,b,t,east+Math.cos(rad)*offset,north-Math.sin(rad)*offset),
       heading:wrap(heading+motion*(.33*Math.sin(phase-.9)*pace+.43*Math.sin(f*.054))),
       pitch:pitch(leg,t)+motion*(.32*Math.cos(phase*2-.77)*pace+.28*Math.cos(.113*f)),
       fov:lens(leg,t),exposure:plan.exposure});

@@ -84,6 +84,7 @@ export function captures(db,write,project) {
            notes(p,from)[0]?.decision!=='approve')||
            JSON.stringify(plan.scale)!==JSON.stringify(old.scale)||
            JSON.stringify(plan.climbs)!==JSON.stringify(old.climbs)||
+           plan.stops.some((stop,i)=>stop.level!==old.stops[i]?.level)||
            JSON.stringify(report.stops)!==JSON.stringify(parentTake.report.stops))
           throw new StudioError('Reopen the original pass and check its picture approval, floor and timing.',409);
       }

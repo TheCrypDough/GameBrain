@@ -43,6 +43,7 @@ function walkControls(edit) {
           <canvas width="460" height="340" data-tracker aria-label="Floor plan. The teal arrow marks your position. North is up."></canvas>
         </div>
         <p data-room-readout></p>
+        <div class="gs-row" data-ride hidden></div>
         <div class="sp-step">
           <button type="button" data-look-left aria-label="Turn left">Left</button>
           <button type="button" data-ahead>Step</button>
@@ -94,6 +95,7 @@ function climbControls(edit,plan) {
 function wallControls(edit) {
   return `${edit?`<details data-walls name="draw-on-scan">
     <summary>Draw player walls <span data-wall-total></span></summary>
+    <p data-wall-floor hidden></p>
     <p>Tap two points on the map or enter both ends in metres. Leave a gap for a door. Close this panel to move camera stops.</p>
     <div class="gs-grid">
       <label>Wall east · m<input type="number" data-wall-east step="any" min="-500" max="500" value="0"></label>
@@ -164,6 +166,17 @@ function controls({edit,base,take}){
     <div class="gs-row"><strong data-mark>Camera</strong><span data-step></span></div>
     <canvas width="720" height="418" data-map role="img" aria-label="Floor plan from above. North is up. Numbered stops trace the route. Use position fields to move with the keyboard."></canvas>
     <p data-help>${edit?'Tap the map to place a stop. Drag the picture to aim.':'Select a numbered stop to check the picture.'}</p>
+    ${edit?`<details data-storeys>
+      <summary>Connect floors <span data-floor-count></span></summary>
+      <p>Place a stop at the lift. Enter the next floor’s height above ground, or a negative height for a basement. Use 0 to return to ground.</p>
+      <label>Destination · m<input data-destination type="number" min="-500" max="500" step="0.01" value="3"></label>
+      <div class="gs-row gs-small">
+        <button data-add-lift type="button">Add lift ride</button>
+        <button data-remove-lift type="button" hidden>Remove ride</button>
+      </div>
+      <p data-lift-note role="status"></p>
+      <p>A ride adds one stop and two seconds. Later stops move to the destination until the next lift. Draw walls on each floor separately. Stairs and slopes apply at ground level. Use a scan with both spaces.</p>
+    </details>`:''}
     ${wallControls(edit)}
     ${climbControls(edit,take?.plan)}
     <div class="gs-row gs-steps" data-stops></div>
@@ -213,7 +226,7 @@ function review({base,project,take,notes,next,movie:viewMovie},e) {
       <span>${n.decision==='approve'?'Approved':'Hold'} · ${e(n.note)}</span></li>`).join('')}</ol>`:''}
     <div class="gs-row">${viewMovie?'<a href="#film">Watch camera film</a>':''}
       <a href="${path}/edit">Edit a copy</a>
-      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">${take.plan.walls?.length||take.plan.climbs?.length?'Ask camera and gameplay':'Ask the camera team'}</a>
+      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">${take.plan.walls?.length||take.plan.climbs?.length||take.plan.stops.some(m=>m.level)?'Ask camera and gameplay':'Ask the camera team'}</a>
       <a href="${path}/path.json">Download camera path</a></div>
     <p>Private JSON includes positions, timing, credit and terms. The source file, path name and frame notes stay here.</p>
   </section>`;

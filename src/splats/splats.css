@@ -99,6 +99,9 @@ body:has(.sp-foot[open]) {overflow:hidden;}
 .sp-foot [data-knob] {width:38%;height:38%;border-radius:50%;background:#92e0d8;box-shadow:0 0 0 .3rem #29566c;}
 .sp-foot [data-room-readout] {font-variant-numeric:tabular-nums;text-align:center;color:#a8e7df;font-size:.84rem;}
 .sp-foot .sp-step {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.38rem;}
+.sp-foot [data-ride]:not([hidden]) {display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem;}
+.sp-foot [data-ride] button {flex:1;color:#ffda94;border-color:#d8a55c;min-height:44px;}
+.sp-desk [data-floor-count] {color:#ffda94;}
 .sp-foot .sp-step button {min-width:0;padding:.4rem .5rem;}
 .sp-foot .sp-views {display:grid;gap:.5rem;margin-top:.88rem;padding-top:.8rem;border-top:1px solid var(--line);}
 .sp-foot .sp-views button {flex-grow:1;}

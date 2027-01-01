@@ -996,6 +996,68 @@ test('mark stairs, cross the landing, update a rise and keep survey details out 
     assert.deepEqual(errors,[]);
   });
 
+test('on a phone, link two floors at one mark and complete that lift in an offline copy',
+  {skip:!chrome,timeout:65000},async t=>{
+    const {origin,base,p,store,dir,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
+    await page.goto(origin+base);
+    await page.waitForFunction(()=>!document.querySelector('[data-splats] [data-explore]')?.disabled);
+    await by('storeys').locator('summary').tap();
+    await by('destination').fill('2.8');
+    await by('add-lift').tap();
+    assert.match(await by('mark').innerText(),/Stop 2 · \+2.8 m/);
+    await by('walls').locator('summary').tap();
+    for(const n of [-1,1]){
+      await by('wall-east').fill('0');
+      await by('wall-north').fill(String(n));
+      await by('wall-point').tap();
+    }
+    assert.match(await by('wall-floor').innerText(),/Editing \+2.8 m/);
+    await by('stops').locator('button').first().tap();
+    assert.ok(await by('wall-clear').isDisabled());
+    await by('frame').fill('24');await by('explore').tap();
+    assert.match(await by('status').innerText(),/lift to arrive/);
+    await by('frame').fill('0');await by('explore').tap();
+    const ride=by('ride').locator('button');
+    await ride.filter({hasText:'+2.8'}).tap();
+    await by('room-readout').filter({hasText:'+2.8 m'}).waitFor();
+    await by('unmark').tap();
+    await ride.filter({hasText:'+2.8'}).tap();
+    await by('use-views').tap();
+    assert.equal(await by('stops').locator('button').count(),2);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await by('submit').tap();await by('note').waitFor();
+    const capture=store.captures,id=capture.list(p)[0].id;
+    const saved=capture.open(p,id);
+    assert.equal(saved.plan.stops[1].level,2.8);
+    assert.deepEqual(saved.plan.walls,[[0,-1,0,1,2.8]]);
+    capture.review(p,id,{id:randomUUID(),previous:'',digest:saved.digest,note:'Private detail',frame:'1',decision:'approve',checked:'yes'});
+    await page.goto(origin+base+'/'+id);
+    const form=by('trail');
+    await form.locator('summary').tap();
+    const [file]=await Promise.all([page.waitForEvent('download'),form.locator('[value=download]').tap()]);
+    const output=join(dir,'storeys.html');
+    await file.saveAs(output);
+    const out=await page.context().browser().newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:648},offline:true});
+    out.setDefaultTimeout(6500);
+    out.on('pageerror',e=>errors.push(e.message));
+    out.on('request',r=>{if(!r.url().startsWith('file:'))errors.push('unexpected request')});
+    const at=k=>out.locator('#'+k);
+    await out.goto(pathToFileURL(output).href);
+    await at('aim').filter({hasText:'Take lift'}).waitFor();
+    assert.equal(await at('capture').isDisabled(),true);
+    await at('aim').tap();
+    await at('hint').filter({hasText:'View matched'}).waitFor();
+    await at('capture').tap();
+    assert.equal(await at('count').textContent(),'Route complete');
+    assert.equal(await out.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await at('compare').tap();
+    await at('seek').fill('24');
+    await out.waitForFunction(()=>document.querySelector('#walk').disabled);
+    await at('seek').fill('47');
+    await at('walk').tap();
+    assert.deepEqual(errors,[]);
+  });
+
 test('step out of a shot, draft a move, undo and rehearse a saved wall without moving the review note',
   {skip:!chrome,timeout:60000},async t=>{
     const {origin,base,p,store,page,errors,by}=await cameraDisplay(t,{width:375,height:812});
