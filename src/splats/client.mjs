@@ -3,7 +3,7 @@ import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
 import { firstContact } from './foot.mjs';
-import { walker,wallDrawing } from './walk.mjs';
+import { walker,wallDrawing,climbDrawing } from './walk.mjs';
 import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
 import { lighting,receive } from './radiance.mjs';
 import { viewer } from './renderer.mjs';
@@ -119,9 +119,11 @@ function work(file) {
     if(ready()&&start===null)status(draft?'Draft uses 640 × 360 for smoother playback.':'Inspect the same points at 960 × 540.');
   };
   function showMap(){
-    map.show(plan,path,index,frame,walls?.anchor());
+    map.show(plan,path,index,frame,walls?.anchor()??climbs?.anchor());
   }
   const walls=edit?wallDrawing({by,place:lines=>change({...plan,walls:playerWalls(lines)},index,true,frame),
+    redraw:()=>{pause();showMap();}}):null;
+  const climbs=edit?climbDrawing({by,place:items=>change({...plan,climbs:items},index,true,frame),
     redraw:()=>{pause();showMap();}}):null;
   walkerUI=walker({by,edit,lens,draw:pose=>gpu.draw(pose),failed:dropped,
     finish:(replacement,heldFrame)=>{
@@ -148,7 +150,7 @@ function work(file) {
     const color=degree?' · View-dependent color · degree '+degree:
       directional?' · Constant color only. View-dependent lighting is omitted.':'';
     by('count').textContent=`${whole(model.data.length/16)} of ${whole(count)} points · ${subset<count?'Fixed sample of '+whole(subset):'All points loaded'}${color}`;
-    const fast=path.contacts.length&&path.peak/plan.stride>3.5;
+    const fast=path.rapid||path.contacts.length&&path.peak/plan.stride>3.5;
     by('caution').textContent=fast?'Fast for walking. Lengthen the shot or choose No footsteps for a moving camera.':'';
   }
   function set(indexOfStop,at){
@@ -179,7 +181,7 @@ function work(file) {
     range.max=path.images.length-1;range.disabled=false;
     by('back').disabled=false;
     by('lite').disabled=by('play').disabled=by('explore').disabled=!ready();
-    walls?.reset(plan);
+    walls?.reset(plan);climbs?.reset(plan,index);
     const hit=firstContact(plan,path);
     by('wall-hit').hidden=!hit;
     if(hit){
@@ -208,14 +210,14 @@ function work(file) {
   function adjust(values){
     const draft=structuredClone(plan);
     for(const [k,v] of Object.entries(values))scaleOf(draft,k)[k]=v;
-    const realign=draft.walls?.length&&(draft.scale.unit!==plan.scale.unit||draft.scale.axis!==plan.scale.axis);
-    if(realign)delete draft.walls;
+    const realign=(draft.walls?.length||draft.climbs?.length)&&(draft.scale.unit!==plan.scale.unit||draft.scale.axis!==plan.scale.axis);
+    if(realign){delete draft.walls;delete draft.climbs;}
     change(draft);
-    if(realign&&!plan.walls)status('Player walls cleared for the new alignment. Undo to restore both.');
+    if(realign&&!plan.walls&&!plan.climbs)status('Player walls and climbs cleared for the new alignment. Undo to restore both.');
   }
   by('map').onclick=event=>{
     const {near,east,north}=map.point(event,plan.stops);
-    if(walls?.point({east,north}))return;
+    if(walls?.point({east,north})||climbs?.point({east,north}))return;
     if(near>=0)set(near);
     else if(edit)adjust({east:round(east),north:round(north)});
   };

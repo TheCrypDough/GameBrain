@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cameraPlan,firstWalk,preview,playerWalls } from '../src/splats/plan.mjs';
+import { ground } from '../src/splats/grade.mjs';
 import { firstContact,onFoot } from '../src/splats/foot.mjs';
 
 const route=walls=>cameraPlan({...firstWalk([5,2,5]),walls,stops:[-2,2].map(north=>({
@@ -71,4 +72,58 @@ test('marking a walk proposes two to eight views and reports when interpolation 
   assert.equal(next.stops[1].height,shot.up);
   assert.equal(next.stops[1].surface,'wood');
   assert.equal(plan.stops.length,2);
+});
+
+const flight={east:0,north:-2,x:0,y:2,rise:1.6,width:2,landing:2,steps:8};
+test('scan climbs share one floor across film, free walking, reverse travel and re-marking',()=>{
+  const bare=route(),plan=cameraPlan({...bare,climbs:[flight]});
+  assert.deepEqual(cameraPlan({...bare,climbs:[]}),bare);
+  assert.deepEqual(cameraPlan(plan),plan);
+  const path=preview(plan),start=path.images[0];
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' vs '+b);
+  near(start.up,1.65);
+  near(path.images.at(-1).up,3.25);
+  assert.equal(path.contacts.length,8);
+  assert.equal(path.rapid,true);
+  const reverse=preview({...plan,stops:[...plan.stops].reverse()});
+  assert.equal(reverse.contacts.length,8);
+  path.images.forEach((image,i)=>near(image.up,reverse.images.at(-1-i).up));
+  const trip=onFoot(plan,start);
+  trip.advance({forward:2,right:0});
+  near(trip.state.pose.up,2.45);
+  trip.remember();
+  trip.advance({forward:3,right:0});
+  near(trip.state.pose.up,3.25);
+  trip.remember();
+  const {next}=trip.draft();
+  near(next.stops[1].height,1.65);
+  near(preview(next).images.at(-1).up,3.25);
+  trip.advance({forward:-5,right:0});
+  near(trip.state.pose.up,1.65);
+  for(const p of path.images){
+    const walk=onFoot(plan,p);
+    walk.advance({forward:2-p.north,right:0});
+    near(walk.state.pose.up,3.25);
+  }
+  const blocked=onFoot({...plan,walls:solid},start);
+  blocked.advance({forward:4,right:0});
+  assert.ok(blocked.state.pose.up>2&&blocked.state.pose.up<2.45);
+  const slope={...flight,steps:0};
+  near(ground([slope],0,-1.9),.04);
+  assert.ok(ground([flight],0,-1.9)<.04);
+  near(ground([slope],0,3.9),1.6);
+  near(ground([slope],0,5.2),.8);
+  near(ground([slope],2.2,3),.8);
+  near(ground([slope],4,3),0);
+  const turn={...slope,east:0,north:3,x:2,y:3,rise:.5};
+  near(ground([{...slope,width:6},turn],2,3),2.1);
+});
+
+test('climb limits protect the player and strip unrelated fields before saving',()=>{
+  const checked=climbs=>cameraPlan({...route(),climbs});
+  assert.deepEqual(checked([{...flight,note:'private'}]).climbs,[flight]);
+  for(const c of [null,'slope',{},[null],Array(13).fill(flight)])assert.throws(()=>checked(c));
+  for(const changes of [{rise:NaN},{x:501},{north:Infinity},{east:'0'},{steps:2.1},{steps:1},
+    {rise:-5},{width:.5},{rise:9},{landing:501},{landing:null},{y:-1.98},{steps:28}])
+    assert.throws(()=>checked([{...flight,...changes}]));
 });

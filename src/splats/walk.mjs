@@ -1,3 +1,4 @@
+import { playerClimbs,ground } from './grade.mjs';
 import { movement } from '../rooms/visit-input.mjs';
 import { onFoot } from './foot.mjs';
 import { compass } from './map.mjs';
@@ -31,7 +32,8 @@ export function walker({by,edit,lens,draw,finish,failed}) {
     const p=state.pose;
     try{draw(p);}catch(error){close();failed(error.message);return;}
     by('direction').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(p.heading/45)%8]+' · '+Math.round(p.heading)%360+'°';
-    by('room-readout').textContent=`E ${p.east.toFixed(2)} · N ${p.north.toFixed(2)} · tilt ${Math.round(p.pitch)}°`;
+    by('room-readout').textContent=`E ${p.east.toFixed(2)} · N ${p.north.toFixed(2)} · tilt ${Math.round(p.pitch)}°`+
+      (snapshot.plan.climbs?.length?' · floor +'+ground(snapshot.plan.climbs,p.east,p.north).toFixed(2)+' m':'');
     tracker(snapshot.plan,snapshot.path,p,edit?trip.views:[]);
     if(move.active)refresh();
   }
@@ -60,7 +62,8 @@ export function walker({by,edit,lens,draw,finish,failed}) {
     by('return').textContent='Back to frame '+frame;
     const count=plan.walls?.length??0;
     const barrier=count?'Only the teal walls block movement.':'No walls drawn. You can pass through scenery.';
-    by('foot-note').textContent=`Level walk at ${state.pose.up.toFixed(2)} m. ${barrier} Range ±500 m per axis.`;
+    by('foot-note').textContent=(plan.climbs?.length?'Violet arrows point uphill.':`Level walk at ${state.pose.up.toFixed(2)} m.`)+
+      ` ${barrier} Range ±500 m per axis.`;
     message(edit?'Start marked. Move to your next view.':'Explore freely. Edit a copy to mark new views.');
     lens.inert=true;stage.prepend(lens);
     panel.showModal();panel.scrollTop=0;focus();
@@ -141,8 +144,82 @@ export function wallDrawing({by,place,redraw}) {
   by('wall-pop').onclick=()=>place(lines.slice(0,-1));
   by('wall-clear').onclick=()=>place([]);
   box.ontoggle=()=>{
-    help.textContent=box.open?'Drawing player walls · tap two ends.':normal;
+    if(box.open)by('climbs').open=false;
+    if(!by('climbs').open)help.textContent=box.open?'Drawing player walls · tap two ends.':normal;
     setAnchor(null);redraw();
+  };
+  return {reset,point,anchor:()=>anchor};
+}
+
+// Draw and tune a climb in the same undo history as the camera stops.
+// Keep a single provisional bottom out of the saved pass.
+export function climbDrawing({by,place,redraw}) {
+  const box=by('climbs'),help=by('help'),normal=help.textContent;
+  const field=k=>by('climb-'+k),value=k=>field(k).valueAsNumber;
+  const message=t=>{field('instruction').textContent=t;};
+  const dimensions=()=>({rise:value('rise'),width:value('width'),steps:value('steps'),landing:value('landing')});
+  let plan,index,anchor;
+  function start(at){
+    anchor=at;
+    field('cancel').hidden=!at;
+    field('point').textContent=at?'Mark top':'Mark bottom';
+    message(at?'Bottom placed. Mark the top.':'Choose the bottom first.');
+  }
+  function save(items,label){
+    try{
+      place(playerClimbs(items));
+      message(label+' Check it with Walk from here.');
+    }catch(error){message(error.message);}
+  }
+  function reset(next,at){
+    plan=next;index=at;start(null);
+    const list=plan.climbs??[];
+    field('leg').disabled=index===plan.stops.length-1;
+    field('total').textContent=list.length?'· '+list.length:'';
+    field('list').replaceChildren(...list.map((c,i)=>{
+      const group=document.createElement('div'),title=document.createElement('strong');
+      const id='Climb '+(i+1);
+      group.className='gs-row gs-small';
+      title.textContent=id+' · ↑ '+c.rise+' m · '+(c.steps?c.steps+' steps':'Slope');
+      group.append(title);
+      function button(text,fn){
+        const b=document.createElement('button');
+        b.type='button';b.textContent=text;b.setAttribute('aria-label',text+' · '+id);
+        b.onclick=fn;group.append(b);
+      }
+      button('Read settings',()=>{
+        for(const k of Object.keys(dimensions()))field(k).value=c[k];
+        message(id+' loaded. Adjust the fields, then choose Update for this climb.');
+        field('rise').focus();
+      });
+      button('Update',()=>save(list.map((a,j)=>i===j?{...a,...dimensions()}:a),id+' updated.'));
+      button('Remove',()=>save(list.filter((_,j)=>j!==i),id+' removed.'));
+      return group;
+    }));
+  }
+  function add(a,b){
+    const list=plan.climbs??[];
+    const c={east:a.east,north:a.north,x:b.east,y:b.north,...dimensions()};
+    save([...list,c],'Climb '+(list.length+1)+' added.');
+  }
+  function point({east,north}){
+    if(!box.open)return false;
+    if(![east,north].every(n=>Number.isFinite(n)&&Math.abs(n)<=500)){
+      message('Keep both ends within 500 m east and north.');return true;
+    }
+    const p={east:+east.toFixed(3),north:+north.toFixed(3)};
+    field('east').value=p.east;field('north').value=p.north;
+    if(!anchor){start(p);redraw();}
+    else add(anchor,p);
+    return true;
+  }
+  field('leg').onclick=()=>add(plan.stops[index],plan.stops[index+1]);
+  field('point').onclick=()=>point({east:value('east'),north:value('north')});
+  field('cancel').onclick=()=>{start(null);redraw();};
+  box.ontoggle=()=>{
+    if(box.open)by('walls').open=false;
+    if(!by('walls').open)help.textContent=box.open?'Drawing a climb · tap bottom, then top.':normal;
+    start(null);redraw();
   };
   return {reset,point,anchor:()=>anchor};
 }

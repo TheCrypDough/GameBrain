@@ -1,4 +1,5 @@
 import { fps, frames, route } from '../scout/plan.mjs';
+import { footTravel, ground, playerClimbs } from './grade.mjs';
 import { alignment, defaults } from './align.mjs';
 
 export const surfaces={stone:'Stone',wood:'Wood',gravel:'Gravel',paving:'Asphalt',silent:'No footsteps'};
@@ -32,8 +33,8 @@ export function cameraPlan(input) {
     if(typeof surface!=='string'||!Object.hasOwn(surfaces,surface))throw new Error('Choose a floor surface for every leg.');
     return {east,north,heading,height,pitch,fov,seconds,surface};
   });
-  const walls=playerWalls(input.walls);
-  return {name,scale,motion,stride,exposure,stops:marks,...(walls.length&&{walls})};
+  const walls=playerWalls(input.walls),climbs=playerClimbs(input.climbs);
+  return {name,scale,motion,stride,exposure,stops:marks,...(walls.length&&{walls}),...(climbs.length&&{climbs})};
 }
 
 export function firstWalk([w,h,d],sample=false,scale=defaults) {
@@ -76,20 +77,26 @@ export function preview(plan) {
   const keys=['east','north','height','pitch','fov'];
   const [x,y,h,pitch,lens]=keys.map(k=>curve(marks.map(m=>m[k]),stops));
   const images=[],contacts=[];
-  let leg=0,distance=0,oldX,oldY,peak=0;
+  let leg=0,distance=0,oldX,oldY,peak=0,oldGround=0,steps=0,rapid=false;
+  const raised=plan.climbs?.length>0;
   for(let f=0;f<=stops.at(-1);f++){
     if(leg+2<stops.length&&f===stops[leg+1])leg++;
     const t=(f-stops[leg])/(stops[leg+1]-stops[leg]);
     const east=x(leg,t),north=y(leg,t),heading=yaw(leg,t);
-    const dl=f?Math.hypot(east-oldX,north-oldY):0;
-    oldX=east;oldY=north;
+    const level=raised?ground(plan.climbs,east,north):0;
+    const dl=!f?0:raised?Math.hypot(east-oldX,north-oldY,level-oldGround):Math.hypot(east-oldX,north-oldY);
+    const treads=f&&raised?footTravel(plan.climbs,oldX,oldY,east,north):0;
+    oldX=east;oldY=north;oldGround=level;
     const speed=dl*fps;
     peak=Math.max(peak,speed);
     distance+=dl;
-    const steps=distance/plan.stride;
+    const previous=raised?steps:(distance-dl)/plan.stride;
+    steps=raised?steps+Math.max(dl/plan.stride,treads):distance/plan.stride;
     const surface=marks[leg].surface;
     // One event per frame at most. Impossible gaits are flagged for review.
-    if(surface!=='silent'&&Math.floor(steps)>Math.floor((distance-dl)/plan.stride))
+    if(surface!=='silent'&&treads*fps>3.5)rapid=true;
+    const rounding=raised?1e-9:0;
+    if(surface!=='silent'&&Math.floor(steps+rounding)>Math.floor(previous+rounding))
       contacts.push({frame:f,surface,left:contacts.length%2===0});
     const rad=heading*Math.PI/180;
     const keep=Math.min(1,(f-stops[leg])/8,(stops[leg+1]-f)/8);
@@ -97,10 +104,11 @@ export function preview(plan) {
     const pace=Math.min(1,speed*1.7),phase=steps*Math.PI;
     const offset=motion*(.028*Math.sin(phase-.65)*pace+.012*Math.sin(.061*f));
     images.push({leg,east:east+Math.cos(rad)*offset,north:north-Math.sin(rad)*offset,
-      up:h(leg,t)-motion*pace*.031*Math.cos(2*phase),
+      up:h(leg,t)-motion*pace*.031*Math.cos(2*phase)+
+        (raised?ground(plan.climbs,east+Math.cos(rad)*offset,north-Math.sin(rad)*offset):0),
       heading:wrap(heading+motion*(.33*Math.sin(phase-.9)*pace+.43*Math.sin(f*.054))),
       pitch:pitch(leg,t)+motion*(.32*Math.cos(phase*2-.77)*pace+.28*Math.cos(.113*f)),
       fov:lens(leg,t),exposure:plan.exposure});
   }
-  return {stops,images,contacts,distance,peak};
+  return {stops,images,contacts,distance,peak,...(rapid&&{rapid})};
 }
