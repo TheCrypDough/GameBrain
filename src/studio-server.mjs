@@ -123,6 +123,7 @@ import {serveLook} from './look/route.mjs';
 import {serveSheets} from './sheets/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveStageCrew} from './figure/stage-crew-route.mjs';
+import {rigModules} from './figure/rig-modules.mjs';
 import {stageLibraries} from './figure/stage-libraries.mjs';
 import {serveBranchFilm} from './figure/branch-route.mjs';
 import {pitchDestination,entranceScript} from './workspace/entrance.mjs';
@@ -541,7 +542,8 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/speech-shapes.mjs','figure/stage-voice.mjs','figure/stage-listen.mjs','figure/stage-voice-client.mjs',
   'figure/stage.mjs','figure/stage-optics.mjs','figure/stage-optics-client.mjs','figure/stage-focus.mjs','figure/stage-roll.mjs','figure/stage-cut-check.mjs','figure/stage-choice.mjs','figure/camera-return.mjs','figure/stage-client.mjs','figure/canvas-direction-client.mjs','figure/stage-look-wall.mjs','figure/stage-finish-client.mjs','figure/stage-frame.mjs','figure/stage-blocking.mjs','figure/stage-site.mjs','figure/stage-ground.mjs','figure/stage-landscape.mjs','figure/stage-set.mjs','figure/stage-dressing.mjs','figure/stage-floor.mjs','figure/stage-furniture.mjs','figure/stage-props-client.mjs','figure/set-direction.mjs','figure/stage-insert.mjs','figure/stage-insert-client.mjs','figure/stage-angle.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs','figure/stage-foreground-client.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
-  'figure/crew-client.mjs','figure/recipe.mjs','figure/poses.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
+  ...rigModules.map(name=>'figure/'+name+'.mjs'),
+  'figure/crew-client.mjs','figure/pose-focus.mjs','figure/pose-crew-client.mjs','figure/client.mjs',
   'figure/cast-fitting.mjs','figure/fit-client.mjs','figure/fitting-sheet.mjs','figure/study-client.mjs','figure/pose-client.mjs','figure/compare-client.mjs',
   'workspace/transfer-review-client.mjs','workspace/step-brief-client.mjs','workspace/step-brief.mjs','workspace/pattern-client.mjs','workspace/check-brief.mjs','workspace/check-client.mjs','workspace/collect-client.mjs','workspace/compare-client.mjs','workspace/producer-client.mjs','workspace/rehearsal-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs','workspace/lineup-editors-client.mjs','workspace/order-file.mjs','workspace/draft-round.mjs',
   'workspace/staff-list.mjs','workspace/staff-client.mjs','workspace/studio-call-client.mjs',

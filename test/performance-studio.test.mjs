@@ -28,7 +28,9 @@ import {readStage} from '../src/figure/stage.mjs';
 import {castFitting,optionsForFit} from '../src/figure/cast-fitting.mjs';
 import {stageStyles} from '../src/figure/stage-style.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
-import {defaultFigure,readFigure,moves,timing,bodies} from '../src/figure/recipe.mjs';
+import {wardrobeContract,checkAudition} from '../src/figure/wardrobe.mjs';
+import {stageSetup} from '../src/figure/pitch.mjs';
+import {defaultFigure,readFigure,moves,timing,bodies,suits} from '../src/figure/recipe.mjs';
 
 const project=(s,media)=>s.createProject({media,title:'Animation',creator:'Crew',description:'A moment in motion'});
 function savePlan(s,p,key){
@@ -369,6 +371,39 @@ test('direct, copy, ease, undo, change speed and reopen poses on a phone without
   assert.deepEqual(errors,[]);
 });
 
+test('the wardrobe team, film pitch, game clips and performance GLB use the same equipped actor',async t=>{
+  const {s,p,path,send}=await host(t);
+  for(const [suit,mark,key] of [['solar','GuardPlate','lowpoly'],['wing','FlightFin','comic'],
+    ['trail','Bedroll','gouache'],['pulse','Resonator','neon']]){
+    const label=suits[suit],data={...defaultFigure,suit,motion:'run'};
+    const outfit=wardrobeContract.setting('fittingCostume','outfit',label);
+    assert.deepEqual(outfit,{control:'suit',value:suit});
+    assert.equal(stageSetup('A film of an actor wearing the '+label+' running.').a.suit,suit);
+    assert.equal(castFitting(defaultFigure,key).look.clothes.suit,suit);
+    const notes=checkAudition([{name:'Wardrobe',settings:[{held:true,control:'suit',value:'knit',text:'Street knit'}],
+      notes:[{text:'Compare the '+label+'.'}],check:'',handoff:''}]);
+    assert.equal(notes[0].mention,label);
+    const take=s.actors.save(p,payload(data));
+    for(const [endpoint,count] of [['model',1],['game/moves.glb',6]]){
+      const file=await send(path+'/'+take.id+'/'+endpoint);
+      assert.equal(file.status,200);
+      const {scene,animations}=await new GLTFLoader().parseAsync(await file.arrayBuffer(),'');
+      assert.equal(animations.length,count);
+      const piece=scene.getObjectsByProperty('isMesh',true).find(n=>n.name.startsWith('Wardrobe_'+mark+'_'));
+      assert.ok(piece,label);
+      const mixer=new T.AnimationMixer(scene);
+      mixer.clipAction(animations.find(clip=>clip.name==='run')).play();
+      mixer.setTime(0);
+      const first=point(piece);
+      mixer.setTime(.11);
+      assert.ok(first.distanceTo(point(piece))>.001);
+      assert.ok(new T.Box3().setFromObject(scene,true).getSize(new T.Vector3()).toArray().every(n=>n>0&&n<4));
+    }
+  }
+  assert.equal(stageSetup('An actor in solar armour on a roof').a.suit,'solar');
+  assert.equal(stageSetup('A neon future film with a mariner coat').a.suit,'mariner');
+});
+
 test('a saved coat exports actual deforming fabric for a single performance and all playable actions',async t=>{
   const {s,p,path,send}=await host(t);
   const data={...defaultFigure,suit:'mariner',weave:'silk',motion:'jump',breeze:-80};
@@ -615,7 +650,7 @@ test('film a saved action from a phone, render its camera, then open the same pr
   const libraryFiles=createLibraryFiles({storageDirectory});
   const filmPrinter=createFilmPrinter({browser,scratchRoot:join(temp,'work'),enabled:true});
   const {s,p,q,cookie,origin,path,send}=await host(t,{libraryFiles,filmPrinter});
-  const take=s.actors.save(p,payload({...defaultFigure,motion:'run',tempo:150}));
+  const take=s.actors.save(p,payload({...defaultFigure,suit:'wing',motion:'run',tempo:150}));
   const url=path+'/'+take.id;
   const {chromium}=await import('playwright-core');
   const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});

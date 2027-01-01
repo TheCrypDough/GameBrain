@@ -1,5 +1,6 @@
 import {makeCharacter} from '../cast/model.mjs';
 import {looks} from '../cast/look.mjs';
+import {costume} from './costume.mjs';
 import {dress} from './drape.mjs';
 import {bodies} from './recipe.mjs';
 
@@ -73,6 +74,7 @@ export function buildActor(T,data){
   }
   const band=(o,key,c,y,w,d,h,wide=1)=>form(o,key,c,[
     [y-h*.5,w*.85,d*.85],[y-h*.42,w,d],[y+h*.42,w,d],[y+h*.5,w*.88,d*.88]],wide);
+  const kit=costume(T,{suit,cloth,edge,deep,leather,silver,ink,cream,mesh,box,ball,band,form,seam});
   const torso=joint(chest,'Jacket');
   torso.scale.x=width;
   const hip=.096*width;
@@ -88,7 +90,8 @@ export function buildActor(T,data){
   if(!formal)band(torso,'WaistPiping',edge,-.132,.171,.126,.01);
   form(neck,'Throat',skin,[[-.1,.083,.082],[-.032,.073,.07],[.027,.06,.062],[.113,.062,.069,.006]]);
   band(torso,'Neckline',street?deep:formal?cream:ink,.243,.103,.097,.072);
-  if(cape){
+  if(kit)kit.body(torso);
+  else if(cape){
     form(torso,'Mantle',cloth,[[.136,.216,.155],[.17,.201,.159],[.204,.188,.143],
       [.237,.156,.141],[.267,.11,.112],[.278,.085,.08]]);
     band(torso,'Braid',edge,.144,.216,.16,.017);
@@ -142,7 +145,7 @@ export function buildActor(T,data){
   for(const s of [-1,1]){
     const suffix=s>0?'_L':'_R';
     if(formal)seam(torso,deep,.012,[[0,.012,.135],[.074*s,.13,.144],[.105*s,.223,.091]]);
-    if(!space&&!formal&&!coat&&!cape){
+    if(!kit&&!space&&!formal&&!coat&&!cape){
       seam(torso,deep,.008,[[.07*s,-.11,.115],[.106*s,-.063,.1],[.136*s,-.017,.075]]);
     }
     if(space||!street){
@@ -169,11 +172,12 @@ export function buildActor(T,data){
       [-.086,.071,.074],[-.037,.069,.071],[.01,.059,.065]]);
     band(elbow,'Cuff',formal?cream:ink,-.227,.056,.062,.056);
     band(elbow,'CuffEdge',formal?silver:edge,-.207,.061,.066,.013);
-    if(s>0){
+    kit?.arm(s,arm,elbow);
+    if(s>0&&!kit){
       ball(elbow,'Watch',silver,.054,-.226,0,.014,.028,.03,.49);
       ball(elbow,'Crystal',ink,.064,-.226,0,.008,.024,.026);
     }
-    const glove=space?ink:cape||coat?leather:skin;
+    const glove=space||['solar','wing','pulse'].includes(suit)?ink:cape||coat?leather:skin;
     ball(hand,'Wrist',glove,0,-.004,0,.034,.043,.039);
     ball(hand,'Palm',glove,0,-.056,0,.032,.063,.05);
     ball(hand,'Thumb',glove,-.017*s,-.069,.043,.017,.045,.02).rotation.x=-.43;
@@ -200,10 +204,12 @@ export function buildActor(T,data){
     ball(shin,'Knee',pants,0,0,.003,.068,.075,.078);
     form(shin,'Trouser',pants,[[-.355,.056,.063],[-.319,.059,.061],[-.244,.068,.071,-.007],
       [-.144,.076,.081,-.012],[-.081,.076,.079,-.01],[.002,.066,.067]]);
+    kit?.leg(shin);
     if(space)ball(shin,'KneePad',cream,0,-.019,.064,.065,.083,.035);
     const shoe=formal?leather:space?cream:deep;
     form(shin,'Boot',shoe,[[-.426,.06,.064],[-.344,.061,.069],[-.286,.069,.076]]);
-    band(shin,'BootTop',formal?leather:edge,-.29,.073,.081,.028);
+    if(suit==='solar')band(shin,'BootTop',silver,-.29,.084,.094,.033);
+    else band(shin,'BootTop',formal?leather:edge,-.29,.073,.081,.028);
     form(foot,'Sole',formal?ink:cream,[[-sole,.001,.001,.067],[-sole,.052,.132,.067],[-.088,.07,.142,.069],[-.066,.071,.144,.07],
       [-.057,.068,.14,.07],[-.057,.001,.001,.07]]);
     form(foot,'Shoe',shoe,[[-.071,.07,.14,.07],[-.04,.066,.137,.068],[-.021,.061,.109,.042],

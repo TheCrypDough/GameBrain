@@ -72,7 +72,8 @@ const otherTerms={
   suit:{
     rally:/\b(?:rally |leather )?jacket\b/iu,orbit:/\b(?:orbital|space) suit\b/iu,
     tailor:/\btailored (?:vest|suit)\b/iu,knit:/\bstreet knit\b/iu,
-    mantle:/\b(?:courier )?mantle\b/iu,scarf:/\b(?:wind )?scarf\b/iu,mariner:/\b(?:mariner|split) coat\b/iu
+    mantle:/\b(?:courier )?mantle\b/iu,scarf:/\b(?:wind )?scarf\b/iu,mariner:/\b(?:mariner|split) coat\b/iu,
+    solar:/\bsolar armou?r\b/iu,wing:/\bwing pilot suit\b/iu,trail:/\btrail scout pack\b/iu,pulse:/\bpulse suit\b/iu
   },
   motion:{
     still:/\b(?:stand(?:ing)? still|still pose)\b/iu,walk:/\b(?:walk cycle|walking pose)\b/iu,
