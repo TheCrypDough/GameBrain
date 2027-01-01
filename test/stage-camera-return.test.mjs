@@ -50,6 +50,18 @@ test('the editable exchange follows the new motion exactly at a cut',async()=>{
   assert.notDeepEqual(film.scenes[0].camera[2],track[0]);
 });
 
+test('low rig clearance reaches the editable exchange without lifting a returned camera',async()=>{
+  const track=[sample(),sample(1).with(1,.04),sample(2)];
+  const plan={...coverage(false),shots:[
+    {...shot('stage',12),size:'full',height:'low',lens:85,move:'in'},
+    {...shot('a',3),height:'low',track}
+  ]};
+  const {film}=await performanceExchange({scene:{figures:[defaultFigure],plan},assets:[]});
+  const samples=film.scenes[0].camera;
+  assert.ok(samples.slice(0,12).every(row=>row[1]>.12));
+  assert.deepEqual(samples.slice(12),track);
+});
+
 test('the longest camera edit fits a regular private save and cannot add extra metadata',async t=>{
   const {s,p,base,send}=await stageHost(t);
   const plan={...coverage(false),shots:Array.from({length:12},(_,i)=>({...shot('a',48),
