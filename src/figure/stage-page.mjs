@@ -105,7 +105,7 @@ function controlRoom(){
   </template>`;
 }
 
-export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,advice=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,canPin=false,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({game,blender,project,back,sites=[],lead,record,plan,source,story,fitting,finishTest,finishHistory=[],actingTest,actingHistory=[],drafts=[],reference=null,match=null,recent=null,plays=null,script=null,start=null,advice=null,guest=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,canPin=false,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -172,6 +172,11 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
         <p>Choose <strong>Try a choice</strong> to act out both paths with a stand-in. Watch for the clue, then try skipping it. Save from there to keep the story link.</p>
       </div>
       <a href="${base}/story-lab/${story.id}">Back to the scene</a>
+    </div>`:''}
+    ${fitting?`<div class="fs-desk-link" data-fs-fitting>
+      <div><strong>${e(fitting.label)} · Take v${lead.version} · Three shots</strong>
+        <p>${e(fitting.tip)}</p></div>
+      <a href="${actor}">← Performance Studio</a>
     </div>`:''}
     ${start?`<div data-fs-pitch class="fs-desk-link">
       <div><strong>${e(start.labels.join(' · '))}</strong>

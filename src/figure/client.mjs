@@ -103,7 +103,17 @@ const team=directTeam({root,data,saved:credits,offers,usable,describe,...(focus&
   }
   applySettings();
 }});
-const fitting=tryFitting({root,$,data,project:fitLook,team,apply:applySettings});
+const modified=()=>team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
+const fitting=tryFitting({root,$,data,project:fitLook,team,apply:applySettings,
+  saved:()=>previous&&!modified(),
+  screen(key){
+    const path='/stage?fitting='+encodeURIComponent(key);
+    if(previous&&!modified()){
+      if(ask.hasDraft?.())window.open(studio+'/'+previous+path,'_blank','noopener');
+      else location.assign(studio+'/'+previous+path);
+    }else save(true,key);
+  }
+});
 fitting.connect(compare);
 function applySettings(){
   for(const field of root.querySelectorAll('[data-actor]')){
@@ -121,7 +131,7 @@ function changed(speedTrial=false){
     beforeSpeed=null;
     $('speed-change').hidden=true;
   }
-  dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
+  dirty=modified();
   ask.show(dirty);
   if(focus){
     root.querySelector('[data-pt-blocked]').textContent=canDirect(data,focus)?'':
@@ -333,7 +343,7 @@ async function request(url,body){
   if(!response.ok)throw new Error(result.error||'Review this take and try again.');
   return result;
 }
-async function save(fork){
+async function save(fork,fittingKey){
   if(saving||!control('name').reportValidity())return;
   saving=true;
   root.inert=true;
@@ -347,8 +357,9 @@ async function save(fork){
     if(result?.id!==pending.id)throw new Error('No matching take receipt. Try saving again.');
     dirty=false;
     // Preserve unsent intent on this tab. A save never sends the question.
-    ask.carry?.(result.id);
-    location.assign(studio+'/'+result.id);
+    const returnToQuestion=ask.carry?.(result.id,fittingKey);
+    const next=fittingKey&&!returnToQuestion?'/stage?fitting='+encodeURIComponent(fittingKey):'';
+    location.assign(studio+'/'+result.id+next);
   }catch(error){
     saving=false;root.inert=false;
     issue(error);$('error').scrollIntoView({block:'nearest'});

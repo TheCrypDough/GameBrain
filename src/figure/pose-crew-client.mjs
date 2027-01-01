@@ -12,14 +12,15 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
   // Transfer an unsent question only to the newly saved take in this
   // tab. Never put the draft in a URL, request payload or actor settings.
   const keyFor=id=>'gb-pose-question:'+studio+'/'+id;
-  function carry(id){
+  function carry(id,fitting){
     if(!goal.value.trim())return;
     const key=keyFor(id);
     try{
-      const body=JSON.stringify({text:goal.value,crew:crew.value,frame:now(),until:Date.now()+120000});
+      const body=JSON.stringify({text:goal.value,crew:crew.value,frame:now(),fitting,until:Date.now()+120000});
       sessionStorage.setItem(key,body);
       if(sessionStorage.getItem(key)!==body)throw new Error();
       leaving=true;
+      return true;
     }catch{
       box.open=true;
       const saved=get('saved');
@@ -40,6 +41,11 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     if(!Number.isFinite(item?.until)||item.until<Date.now()||!Number.isInteger(item.frame)||
       item.frame<0||item.frame>=timing(data).frames||typeof item.text!=='string'||item.text.length>420)return;
     goal.value=item.text;
+    if(typeof item.fitting==='string'&&/^[a-z0-9-]{1,36}$/u.test(item.fitting)){
+      const film=get('film');
+      film.href=studio+'/'+previous+'/stage?fitting='+encodeURIComponent(item.fitting);
+      film.hidden=false;
+    }
     if(item.crew==='facekey')crew.value=item.crew;
     root.querySelector('[data-ac-tab="poses"]').click();
     seek(item.frame);box.open=true;
@@ -97,5 +103,5 @@ export function requestPose({root,data,studio,previous,request,stop,now}){
     if(event.persisted&&leaving){goal.value='';pending=null;leaving=false;}
     if(event.persisted&&busy){root.inert=false;busy=false;show(unsaved);}
   });
-  return {show,carry,restore};
+  return {show,carry,restore,hasDraft:()=>!!goal.value.trim()};
 }

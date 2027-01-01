@@ -18,6 +18,7 @@ import {buildInside,sceneMaterials,playRecord,saveRehearsal,creditedRehearsal} f
 import {stageStory,blockingFor} from './stage-story.mjs';
 import {firstPlay} from './inside-rules.mjs';
 import {fromPiece} from '../production/starters.mjs';
+import {filmFitting} from './film-fitting.mjs';
 import {stageSetup,stageStart} from './pitch.mjs';
 import {canvasBrief} from '../canvas-brief.mjs';
 import {loadStageModel,stageSources,movementFor} from './stage-glb.mjs';
@@ -148,7 +149,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       }
     }
     let plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera',team=null,start=null,standby=null,finishTest=null,actingTest=null,advice=null;
+    let panel='camera',team=null,start=null,fitting=null,standby=null,finishTest=null,actingTest=null,advice=null;
     let match=null,recent=null,guest=null,story;
     let reference=id?shots.boardFor(p,id):null;
     if(record&&(query.has('finish')||query.has('acting'))&&query.size===1+Number(query.has('discussion'))){
@@ -163,6 +164,14 @@ export async function serveFilmStage([,p,take,id,inside],tools){
         trial.access={scope:scope.id,auto:scope.mode==='yolo',request:randomUUID()};
       if(acting){actingTest=trial;panel='voices';}
       else{finishTest=trial;panel='look';}
+    }else if(take&&!id&&query.size===1&&query.has('fitting')){
+      const selected=query.get('fitting');
+      const record=selected.length===36?store.looks.open(p,selected):null;
+      const trial=filmFitting(lead,record?'project':selected,record);
+      if(!trial)throw new StudioError('Choose a Film stage look from Performance Studio.');
+      plan=trial.plan;
+      fitting={label:trial.label,tip:trial.tip};
+      panel='look';
     }else if(!take&&!id&&query.has('board')&&query.size===1+Number(query.has('match'))){
       const initial=shots.fromBoard(p,query.get('board'));
       plan=initial.plan;
@@ -279,7 +288,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(plan.site&&!locations.some(v=>v.id===plan.site.id))locations.unshift(store.landscapes.open(p,plan.site.id));
     const sites=locations.map(({id,title,version,data})=>({id,title,version,site:siteFor({id,data})}));
     const back=start?.back??store.production.work.back(p,'scene',id,query.get('trySetting'),query.get('recast'));
-    return page(response,render({project,lead,record,back,reference,story,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
+    return page(response,render({project,lead,record,back,reference,story,fitting,source:sources(store,p,reference?.board),plan,panel,match,recent,guest,finishTest,actingTest,
       game:project.media==='game'&&libraryFiles&&tools.webBuilds&&levelReturn(store,p,record,levels.get(record?.plan.piece?.version)?.take),
       blender:record&&{source:cameraSource(p,record),native:!!tools.performanceExporter,media:sceneMaterials(record,undefined,true)},
       drafts:shots.rehearsals.list(p,id),

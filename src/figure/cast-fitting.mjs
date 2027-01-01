@@ -60,6 +60,10 @@ export function fitPanel(project,base,e){
       <button type="button" data-ac-undress hidden>Undo fitting</button>
     </div>
     <span class="ac-hint" data-ac-fitting role="status"></span>
+    <div class="ac-screening">
+      <button type="button" data-ac-screen-test>Film this fitting →</button>
+      <p class="ac-hint" data-ac-screen-note></p>
+    </div>
     <p class="ac-note" data-ac-watch></p>
     <p class="ac-hint">Keeps the face, action, timing and pose keys. Build and gesture can change stride. Film stage adds the surface treatment. The rig stays stylized.</p>
     <div class="ac-links"><a href="${base}/look" target="_blank" rel="noopener">Design a look ↗</a>

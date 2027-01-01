@@ -1,6 +1,6 @@
 import {castFitting} from './cast-fitting.mjs';
 
-export function tryFitting({root,$,data,project,team,apply}){
+export function tryFitting({root,$,data,project,team,apply,saved,screen}){
   const select=$('direction'),use=$('dress'),undo=$('undress');
   const parts=[...root.querySelectorAll('[data-ac-part]')];
   const samples=[...root.querySelectorAll('#ac-style [data-swatch]')];
@@ -19,6 +19,10 @@ export function tryFitting({root,$,data,project,team,apply}){
     Object.values(look.colors).forEach((color,i)=>samples[i].setAttribute('fill',color));
     $('watch').textContent=note;
     use.disabled=!Object.keys(patch).some(k=>patch[k]!==data[k]);
+    const reuse=use.disabled&&saved();
+    $('screen-test').textContent=reuse?'Film this take →':use.disabled?'Save a new take & film →':'Fit, save a new take & film →';
+    $('screen-note').textContent=(reuse?'Uses the saved actor':use.disabled?'Saves your draft':'Includes the checked changes')+
+      ' and opens three editable shots in this style. The scene stays private and unsaved.';
     if(after&&after!==current())before=after=null;
     undo.hidden=!before;
     message.textContent=use.disabled?Object.keys(patch).length?'Selected settings match the draft.':'Select a setting to try.':
@@ -30,6 +34,10 @@ export function tryFitting({root,$,data,project,team,apply}){
     function show(){refresh();compare.tryFit();}
     select.onchange=show;
     for(const input of parts)input.onchange=show;
+    $('screen-test').onclick=()=>{
+      if(!use.disabled)use.click();
+      screen(select.value==='project'?project.id:select.value);
+    };
     use.onclick=()=>{
       if(use.disabled)return;
       const original=Object.fromEntries(Object.keys(patch).map(k=>[k,data[k]]));
