@@ -42,6 +42,9 @@
 .mc [data-mc-form] form{display:grid;gap:14px;grid-template-columns:minmax(150px,1fr) minmax(0,2.4fr) auto;align-items:end}
 .mc [data-mc-form] output{grid-column:1/-1;color:var(--accent)}
 .mc [data-mc-form] output:empty{display:none}
+.mc-invite{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:end;border-block:1px solid var(--ln);padding:16px 0;margin-top:12px}
+.mc-invite small{grid-column:1/-1}
+.mc-progress li:target{outline:2px solid var(--accent);outline-offset:2px;scroll-margin-top:18px}
 .mc-progress{scroll-margin-top:14px}
 .mc-progress h2{margin:10px 0}
 .mc-progress ol{list-style:none;padding:0;margin:0 0 8px}
@@ -58,6 +61,7 @@
  .mc-progress li{grid-template-columns:minmax(0,.96fr) minmax(0,1fr);gap:0 10px;padding:7px 8px;align-items:start}
  .mc-flags{grid-column:1/-1}
  .mc-progress .mc-bar{gap:0}
+ .mc-invite{grid-template-columns:minmax(0,1fr)}
 }
 .mc-tally[hidden]{display:none}
 @media(max-width:740px){

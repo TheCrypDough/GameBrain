@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {kinds} from './store.mjs';
 import {intents} from './matches.mjs';
-import {progress} from './progress.mjs';
+import {invite,progress} from './progress.mjs';
 
 const option=(id,label,choice,e)=>`<option value="${e(id)}"${id===choice?' selected':''}>${e(label)}</option>`;
 const boardPath=(root,b)=>root+'/content/storyboards/'+b.id+'/'+b.version;
@@ -100,6 +100,8 @@ function inspect(view,e){
       ${latest!==b.version?`<a href="${view.base}/${b.id}/${latest}">Latest board · v${latest} →</a>`:''}
       <a href="${view.base}">All boards</a></div>
     ${progress(view,e)}
+    ${invite(view,e)}
+    <h2>Continuity</h2>
     <p>Compare planned references in story order. Check the footage yourself. One change can be a clue, another a mistake.</p>
     <div class="mc-tally" data-selection><span><b>${selected}/${shots.length}</b> sets</span><span><b>${open}</b> to review</span>
       <span><b>${fixes}</b> to repair</span><span><b>${issues}</b> shot${issues===1?'':'s'} with checks</span></div>

@@ -15,11 +15,11 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 const input=(file,extra={})=>({request:id(),file,reference:'',stage:'test',delta:'Hold one beat.',start:'0.25',end:'1.25',...extra});
 const decision=(extra={})=>({request:id(),decision:'keep',note:'Hand comes into light.',mark:'0',expected:'0',...extra});
 const noop=()=>{};
-function slate(store,p){
+function slate(store,p,picture='Look at the light.'){
   const b=store.storyboards;
   const board=b.create(p,{requestId:id(),title:'Bridge',format:'landscape',intent:'Wait for the signal.'});
   const shot=id(),reverse=id();
-  b.update(p,board,'add',shot,{expected:'1',title:'Signal',picture:'Look at the light.',notes:'Hold the wind.'});
+  b.update(p,board,'add',shot,{expected:'1',title:'Signal',picture,notes:'Hold the wind.'});
   b.update(p,board,'add',reverse,{expected:'2',title:'Reverse',picture:'One hand.'});
   const anchor={board,shot,version:3};
   const set=store.references.save(p,{id:id(),title:'North light',method:'hybrid',action:'Wait.',
@@ -389,6 +389,108 @@ test('a phone compares real trims, marks a moment and places the keeper without 
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
+
+import {shootExercise} from '../src/register/shoot-exercise.mjs';
+
+test('a shot plan follows one saved position through reorder and limits each specialist to a rehearsal',async t=>{
+  const {store,other}=await studio(t);
+  const p=store.createProject({title:'Private game',media:'game',description:'Hidden choice',creator:'Creator'});
+  const {board,b,shot,reverse,pin}=slate(store,p,'Look at the light.\r\nTurn slowly.');
+  const videoId=pin('Private video');
+  b.update(p,board,'save',reverse,{expected:'3',title:'Private reaction',picture:'One hand.',videoId,start:'0',end:'1.625'});
+  const subject='shoot.'+board+'.4.1';
+  const read=()=>studioWorkReview(store,p,subject);
+  const draft=read();
+  assert.equal(draft.version,4);
+  assert.equal(draft.link,'/content/matches/'+board+'/4#shoot-1');
+  assert.match(draft.question,/Shot 2 · clip · 1.625 s/u);
+  assert.doesNotMatch(draft.question,/Look at the light/u);
+  assert.match(draft.direction,/Look at the light/u);
+  const browser=draft.direction.replaceAll('\r\n','\n');
+  assert.ok(browser.includes('light.\nTurn slowly.'));
+  for(const role of draft.crew){
+    const scoped=reviewPart(draft,browser,role);
+    assert.equal(scoped.kind,'shoot');
+    assert.equal(scoped.ask,draft.parts.asks[role]);
+    assert.ok(!scoped.shared.includes('Film Director'));
+    assert.deepEqual(scoped,reviewPart(draft,browser.replaceAll('\n','\r\n'),role));
+  }
+  assert.deepEqual(draft.crew,['film-director','continuity-editor','asset-librarian','gameplay-designer']);
+  for(const text of [draft.question,draft.direction]){
+    assert.ok(text.length<1800);
+    for(const secret of [board,p,shot,reverse,videoId,'Private','Hidden','Signal','One hand.','Bridge','wind'])
+      assert.ok(!text.includes(secret),secret);
+    for(const role of draft.crew){
+      const {shared,ask,shoot}=reviewPart(draft,text,role);
+      assert.equal(shared.includes('Look at the light.'),text===draft.direction);
+      assert.equal(ask,draft.parts.asks[role]);
+      assert.deepEqual(shoot,{number:1,version:4});
+      const plan=shootExercise(role,shoot);
+      assert.equal(plan.read('{"test":"approve","reason":"ok"}'),undefined);
+      for(const choice of plan.format.properties.test.enum){
+        const answer=plan.read(JSON.stringify({test:choice,reason:'Keep the gesture clear.'}));
+        assert.ok(answer.startsWith('Shot 1 · Board v4 · '));
+        if(role==='gameplay-designer')assert.match(answer,/skip/iu);
+      }
+    }
+  }
+  assert.ok(!reviewPart(draft,draft.question+' New instruction','film-director')?.shoot);
+  assert.throws(()=>studioWorkReview(store,other,subject),e=>e.status===404);
+  assert.throws(()=>studioWorkReview(store,p,'shoot.'+board+'.4.3'),e=>e.status===404);
+  for(const part of ['4.0','4.13','4.01','04.1','4.1.foo'])
+    assert.throws(()=>studioWorkReview(store,p,'shoot.'+board+'.'+part),e=>e.status===400);
+  const post={id:id(),brief:draft.question};
+  assert.throws(()=>store.postBrief(p,post,undefined,undefined,{studioWork:'shoot.'+board+'.4.3'}),e=>e.status===404);
+  store.postBrief(p,post,undefined,undefined,{studioWork:subject});
+  b.update(p,board,'up',reverse,{expected:'4'});
+  assert.deepEqual(read(),draft);
+  assert.equal(b.get(p,board).shots[1].id,shot);
+});
+
+test('the shot plan on a phone opens an unsent film crew draft and returns to that version',
+  {skip:!chrome},async t=>{
+    const {store,origin,accessKey}=await studio(t,{runner:{validateTask(){}}});
+    const p=store.createProject({title:'Train platform',media:'film',description:'The final departure',creator:'Creator'});
+    const dir=await mkdtemp(join(tmpdir(),'gb-board-crew-'));
+    t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+    store.missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+    const {pin,board,b,anchor,shot,log}=slate(store,p);
+    const file=pin('Private waiting clip');
+    const waiting=await log.log(p,anchor,input(file),noop,noop);
+    log.review(p,waiting.id,decision());
+    const root=origin+'/studio/projects/'+p;
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:764},hasTouch:true});
+    page.setDefaultTimeout(8900);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const errors=[],sent=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')sent.push(r.url())});
+    const el=s=>page.locator(s);
+    const url=root+'/content/matches/'+board+'/3';
+    await page.goto(url);
+    const subject='shoot.'+board+'.3.2';
+    assert.equal(await el('.mc-invite select').inputValue(),subject);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('.mc-invite button').tap();
+    await page.waitForURL(root+'/canvas?studioWork='+subject);
+    assert.equal(await el('[data-use-piece]').isChecked(),false);
+    await el('[data-reference-crew]').tap();
+    assert.match(await el('#lc-text').inputValue(),/Plan shot 2 of 2/u);
+    assert.doesNotMatch(await el('#lc-text').inputValue(),/Private|One hand|Hold the wind/u);
+    assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+      ['asset-librarian','continuity-editor','film-director','supervising-sound-editor']);
+    b.update(p,board,'down',shot,{expected:'3'});
+    await page.keyboard.press('Escape');
+    await el('a[href$="#shoot-2"]').first().tap();
+    await page.waitForURL(url+'#shoot-2');
+    assert.match(await el('#shoot-2').innerText(),/Reverse/u);
+    assert.deepEqual(sent,[]);
+    assert.deepEqual(errors,[]);
+    assert.equal(store.missions.list(p,4).length,0);
+});
 
 test('a game sends one playback question to each specialist and keeps the exact decision through a reversal',async t=>{
   const {store,other}=await studio(t);

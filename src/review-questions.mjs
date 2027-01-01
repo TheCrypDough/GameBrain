@@ -9,9 +9,13 @@ export function reviewQuestions(lines,asks){
 
 export function reviewPart(draft,goal,roleId){
   if(!draft?.parts)return;
-  const message=goal.replaceAll('\r\n','\n');
-  const parts=draft.question===message?draft.parts:draft.direction===message?draft.selectedParts:
-    draft.alternative===message?draft.alternativeParts:selectedPhrases(draft,message);
+  // A browser normalizes a multiline textarea, then form encoding may
+  // restore CRLF. Compare on the same lines without rewriting the source.
+  const lines=text=>text.replace(/\r\n?/gu,'\n');
+  const message=lines(goal);
+  const unchanged=text=>typeof text==='string'&&lines(text)===message;
+  const parts=unchanged(draft.question)?draft.parts:unchanged(draft.direction)?draft.selectedParts:
+    unchanged(draft.alternative)?draft.alternativeParts:selectedPhrases(draft,message);
   if(!parts)return;
   const {shared,asks}=parts;
   if(!Object.hasOwn(asks,roleId))return;
@@ -20,6 +24,7 @@ export function reviewPart(draft,goal,roleId){
     return {kind:'script',shared:facts,ask:asks[roleId],...(text&&{scriptText:text}),
       ...(parts.screenplay.alternative&&{scriptAlternative:true,spoken:parts.screenplay.spoken})};
   }
+  if(parts.shoot&&draft.subject?.startsWith('shoot.'))return {kind:'shoot',shared,ask:asks[roleId],shoot:parts.shoot};
   if(parts.take&&draft.subject?.startsWith('slate.'))return {kind:'slate',shared,ask:asks[roleId],take:parts.take};
   if(parts.challenge&&/^(?:connection|opinion)\./u.test(draft.subject))return {kind:'connection',shared,ask:asks[roleId],challenge:parts.challenge};
   if(draft.subject?.startsWith('variant.'))return {kind:'variant',shared,ask:asks[roleId]};
