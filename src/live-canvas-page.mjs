@@ -17,7 +17,7 @@ import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { replyOffers, trialKey } from './selected-replies.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
-import { leadReviewTeam } from './lead-review.mjs';
+import { leadReviewTeam,roundtableTeam } from './lead-review.mjs';
 import { replayLimit, replayPractice } from './replay-coach.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
@@ -149,6 +149,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
       ${brief && leads ? `<form data-leads method="post" action="${base}/missions/lead-review">
         <input type="hidden" name="briefId" value="${id}"><input type="hidden" name="expectedScopeId" value="${e(scopeId)}">
+        <details data-option="inspect-leads"><summary>Who will see this?</summary><p>The Producer, Creative Director and Main Studio Agent review this brief, project context, design and recent decisions. ${roundtable?'A full roundtable adds the Project Lead and '+(roundtableTeam.length-4)+' department heads and includes up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p></details>
         <button>${mode === 'yolo' ? 'Run studio leads · Scoped YOLO' : 'Ask studio leads'}</button>
         ${roundtable ? `<button name="group" value="roundtable">${mode === 'yolo' ? 'Run roundtable · Scoped YOLO' : 'Convene roundtable'}</button>` : ''}
       </form>` : ''}
@@ -269,11 +270,31 @@ export function workingPanel(projectId, working, selectedId) {
   </div>`;
 }
 
+function meetingInfo(base,all){
+  return `<p>The Producer and Creative Director consider this brief. The Main Studio Agent compares their advice and proposes two next missions.</p>
+    ${all?`<p>The roundtable adds the Project Lead and ${roundtableTeam.length-4} department heads. They can nominate specialists. Allow for ${roundtableTeam.length} assignments and their model usage.</p>
+      <details><summary>Who takes part?</summary><ol>${roundtableTeam.map(r=>`<li>${e(r.name)}</li>`).join('')}</ol></details>`:''}
+    <p>Reviews include project context, design and recent decisions.${all?' The roundtable also uses up to three earlier briefs.':''} <a ${open} href="${base}/providers">Review models ↗</a></p>`;
+}
+
+function expandPlanning(base,chat){
+  return `<dialog class="lc-setup" aria-labelledby="lc-add-title" data-expand-plan data-prior="${e(chat.scopeId)}" data-mode="${chat.mode}">
+    <header><h2 id="lc-add-title">Studio lead reviews</h2><button type="button" data-close-extra>Cancel</button></header>
+    <p>Add planning permission for the Producer and Creative Director to this project. Keep your workspace, specialists and Main Studio Agent.</p>
+    <p><b data-extra-mode></b></p>
+    ${meetingInfo(base,true)}
+    <p>This replaces the planning permission record. Review any unsent questions again. Nothing runs now. No permission to build, render or publish.</p>
+    <p role="status" data-extra-status></p>
+    <a ${open} href="${base}/missions?agents=1#scope">Review permissions ↗</a>
+    <button type="button" class="action" data-add-extra>Enable lead reviews</button>
+  </dialog>`;
+}
+
 function setupPlanning(base,setup){
   return `<dialog class="lc-setup" aria-labelledby="lc-setup-title" data-setup-plan>
     <header><h2 id="lc-setup-title">Set up team chat</h2>
       <button type="button" data-leave-plan>Cancel</button></header>
-    <p data-plan-purpose>Give the Main Studio Agent and specialists permission to plan in a private workspace for this project.</p>
+    <p data-plan-purpose>Allow the Main Studio Agent and specialists to plan privately in this project.</p>
     <fieldset>
       <legend>When should they reply?</legend>
       <label><input type="radio" name="planning" value="mission" checked>
@@ -281,6 +302,11 @@ function setupPlanning(base,setup){
       <label><input type="radio" name="planning" value="yolo">
         <span><strong>Scoped YOLO</strong>Planning missions can start as soon as you send them. This applies across this project.</span></label>
     </fieldset>
+    <div data-lead-option>
+      <label><input type="checkbox" data-plan-leads>
+        <span><strong>Include studio lead reviews</strong>Also allow the Producer and Creative Director to plan. Choose three leads or a full roundtable after posting a brief.</span></label>
+      <details><summary>What would they review?</summary>${meetingInfo(base,true)}</details>
+    </div>
     <p data-plan-limit>Setup sends nothing to a model. It gives no permission to build, render or publish.</p>
     <p class="lc-setup-models">${setup.assigned?'Assign a model to each role before sending.':'Review the selected models before you send a question.'}
       <a ${open} href="${base}/providers">Models ↗</a> · <a ${open} href="${base}/missions?agents=1#scope">Advanced permissions ↗</a></p>
@@ -1118,6 +1144,7 @@ export function liveCanvasPage(project, settings) {
               ${prepare?'<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>':''}
               ${feed.chat?'':`<a ${open} data-setup-chat href="${base}/missions?agents=1#scope">Set up team chat ↗</a>`}
             </div>
+            ${setup||settings.addLeads?'<button type="button" class="quiet" data-more-planning hidden>Enable studio lead reviews</button><p data-meeting-hint role="status" hidden></p>':''}
             ${settings.checkIn ? `<details class="release-step" data-saved-check="${e(settings.checkIn.taskId)}"
               data-lead="${e(settings.checkIn.report.lead)}"><summary>Earlier check-in · ${e(settings.checkIn.revision)}</summary>
               ${settings.checkIn.report.kit ? `<p>${e(settings.checkIn.report.kit.scene)} · ${e(settings.checkIn.report.kit.title)}</p>
@@ -1159,6 +1186,7 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
+      ${setup||settings.addLeads?expandPlanning(base,feed.chat??{scopeId:'',mode:'mission'}):''}
       ${setup?`${setupPlanning(base,setup)}<template data-canvas-team>${teamTools}</template>`:teamTools}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }
