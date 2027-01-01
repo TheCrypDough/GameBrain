@@ -79,6 +79,26 @@ test('a long lens still shows both performers in a vertical full-stage shot',()=
   assert.deepEqual(screenMarks(T,camera,actors).map(m=>m.label),['A','B']);
 });
 
+test('a low camera stays off the set floor throughout a long push and a vertical dolly zoom',()=>{
+  const actor=x=>({top:1.75,headRadius:.17,face:new T.Vector3(x,1.55,0)});
+  for(const pair of [false,true]){
+    const tall=pair;
+    const actors=pair?[actor(-1.5),actor(1.5)]:[actor(0)];
+    const setup={...shot('stage',72),height:'low',size:pair?'room':'full',lens:85,move:'in',...(pair&&{endLens:200})};
+    const plan=readStage({...coverage(pair),gap:300,...(tall&&{format:'tall'}),shots:[setup]},pair);
+    const centre=new T.Vector3(0,1.75*(pair ? .59 : .48),0);
+    const camera=stageCamera(T);
+    for(let i=0;i<72;i++){
+      const {distance}=frameCamera(T,camera,actors,plan,i,tall?720:1280,tall?1280:720);
+      assert.ok(camera.position.y>.12&&camera.position.y<centre.y,'lens height at frame '+i+' = '+camera.position.y);
+      assert.ok(Math.abs(camera.position.distanceTo(centre)-distance)<1e-8);
+      assert.equal(screenMarks(T,camera,actors).length,actors.length);
+      const target=centre.clone().project(camera);
+      assert.ok(Math.hypot(target.x,target.y)<1e-8);
+    }
+  }
+});
+
 test('zoom changes the face size, dolly zoom changes perspective, split keeps the same camera samples',()=>{
   const stage=coverage(),actor={top:1.75,headRadius:.17,face:new T.Vector3(0,1.55,0)};
   const s={...shot('a',17),lens:35,size:'close'};

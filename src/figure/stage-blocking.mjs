@@ -117,7 +117,15 @@ export function frameCamera(T,camera,actors,plan,n,w,h){
   const arc=shot.move==='left'?-1:shot.move==='right'?1:0;
   const reverse=pair&&!stage&&plan.marks==='inward'?(shot.view==='a'?29:-29):0;
   const yaw=(reverse+shot.yaw+arc*(t-.5)*24)*Math.PI/180;
-  const pitch=shot.height==='high' ? .23 :shot.height==='low'?-.095:full ? .016 :.007;
+  let pitch=shot.height==='high' ? .23 :shot.height==='low'?-.095:full ? .016 :.007;
+  // A long lens can put the low rig below the deck. Ease the optical
+  // centre toward 12 cm above the floor, keeping the target and arm length
+  // intact. Match the incoming slope at 20 cm so a push has no hard stop.
+  const y=centre.y+arm*Math.sin(pitch);
+  if(shot.height==='low'&&y<.2){
+    const lift=.12+.08/(1+(.2-y)/.08);
+    pitch=Math.asin(Math.min(1,(lift-centre.y)/arm));
+  }
   camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
   camera.position.multiplyScalar(arm).add(centre);
   camera.lookAt(centre);camera.updateProjectionMatrix();
