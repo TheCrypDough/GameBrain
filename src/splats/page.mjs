@@ -26,6 +26,64 @@ function choose({source,canImport,options,base},e) {
       </form></details>`:'<p>Enable Library storage on the Studio host to add a capture.</p>'}
   </details>`;
 }
+function walkControls(edit) {
+  return `<dialog class="sp-foot" data-on-foot aria-labelledby="sp-explore-title">
+    <header class="gs-row">
+      <strong id="sp-explore-title">On foot</strong>
+      <button data-return type="button">Return to frame</button>
+    </header>
+    <div class="sp-walk-layout">
+      <div data-stage class="sp-stage" role="group" aria-label="Explore the scan" tabindex="0" aria-describedby="sp-guide">
+        <span data-direction></span>
+      </div>
+      <aside>
+        <div class="sp-bearing">
+          <div data-pad aria-hidden="true"><span data-knob></span></div>
+          <canvas width="460" height="340" data-tracker aria-label="Floor plan. The teal arrow marks your position. North is up."></canvas>
+        </div>
+        <p data-room-readout></p>
+        <div class="sp-step">
+          <button type="button" data-look-left aria-label="Turn left">Left</button>
+          <button type="button" data-ahead>Step</button>
+          <button type="button" data-look-right aria-label="Turn right">Right</button>
+          <button type="button" data-reset>Reset</button>
+        </div>
+        ${edit?`<div class="sp-views">
+          <div class="gs-row">
+            <button data-record type="button">Mark view</button>
+            <button data-unmark type="button">Undo mark</button>
+          </div>
+          <button class="gs-primary" type="button" data-use-views disabled>Use marked views</button>
+          <small>Two seconds per move. You can adjust the timing or undo in the editor.</small>
+        </div>`:''}
+        <p data-guide role="status"></p>
+      </aside>
+    </div>
+    <p id="sp-guide">Drag to look around. Walk with the pad or WASD. Turn with Q and E. Tilt with I and K.</p>
+    <p data-foot-note></p>
+  </dialog>`;
+}
+
+function wallControls(edit) {
+  return `${edit?`<details data-walls>
+    <summary>Draw player walls <span data-wall-total></span></summary>
+    <p>Tap two points on the map or enter both ends in metres. Leave a gap for a door. Close this panel to move camera stops.</p>
+    <div class="gs-grid">
+      <label>Wall east · m<input type="number" data-wall-east step="any" min="-500" max="500" value="0"></label>
+      <label>Wall north · m<input type="number" data-wall-north step="any" min="-500" max="500" value="0"></label>
+    </div>
+    <div class="gs-row gs-small">
+      <button type="button" data-wall-point>Start wall</button>
+      <button type="button" data-wall-cancel hidden>Cancel start</button>
+      <button type="button" data-wall-pop>Remove last</button>
+      <button type="button" data-wall-clear>Clear walls</button>
+    </div>
+    <p data-wall-instruction role="status"></p>
+    <p>Walls are 10 cm thick. They stay with this pass. Changing the up direction or scale clears them. Undo restores the earlier setup.</p>
+  </details>`:''}
+  <button type="button" data-wall-hit hidden></button>`;
+}
+
 function controls({edit,base,take}){
   const ro=edit?'':'readonly';
   const num=(key,title,min,max,step='any')=>`<label>${title}<input type="number" min="${min}" max="${max}" data-key="${key}" step="${step}" required ${ro}></label>`;
@@ -34,6 +92,7 @@ function controls({edit,base,take}){
     <div class="gs-row"><strong data-mark>Camera</strong><span data-step></span></div>
     <canvas width="720" height="418" data-map role="img" aria-label="Floor plan from above. North is up. Numbered stops trace the route. Use position fields to move with the keyboard."></canvas>
     <p data-help>${edit?'Tap the map to place a stop. Drag the picture to aim.':'Select a numbered stop to check the picture.'}</p>
+    ${wallControls(edit)}
     <div class="gs-row gs-steps" data-stops></div>
     ${edit?`<div class="gs-row gs-small"><button type="button" data-add>Add stop</button><button type="button" data-remove>Remove</button>
       <button type="button" data-undo disabled>Undo</button></div>`:`<a href="${base}/${take.id}/edit">Edit a copy</a>`}
@@ -81,7 +140,7 @@ function review({base,project,take,notes,next,movie:viewMovie},e) {
       <span>${n.decision==='approve'?'Approved':'Hold'} · ${e(n.note)}</span></li>`).join('')}</ol>`:''}
     <div class="gs-row">${viewMovie?'<a href="#film">Watch camera film</a>':''}
       <a href="${path}/edit">Edit a copy</a>
-      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">Ask the camera team</a>
+      <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">${take.plan.walls?.length?'Ask camera and gameplay':'Ask the camera team'}</a>
       <a href="${path}/path.json">Download camera path</a></div>
     <p>Private JSON includes positions, timing, credit and terms. The source file, path name and frame notes stay here.</p>
   </section>`;
@@ -154,10 +213,11 @@ export function splatContent(view,e) {
         </div>
         <div class="gs-row gs-transport">
           <button class="gs-primary" data-play disabled>Preview silent pass</button>
+          <button data-explore disabled aria-haspopup="dialog">Walk from here</button>
           <button data-back disabled>Start over</button>
           <button data-lite disabled aria-pressed="true">Draft</button>
         </div>
-        <label class="gs-timeline"><span data-time>Frame 0</span><input type="range" data-frame min="0" max="1" value="0" aria-label="Camera frame"></label>
+        <label class="gs-timeline"><span data-time>Frame 0</span><input type="range" data-frame min="0" max="1" value="0" aria-label="Camera frame" disabled></label>
         <p role="status" data-status>Loading the private capture…</p>
         ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
@@ -168,7 +228,7 @@ export function splatContent(view,e) {
       ${edit?`<form class="gs-save" data-save method="post" action="${base}">
         ${hidden('id',next)}${hidden('latest',versions[0]?.id??'')}${hidden('from',take?.id??'')}
         ${hidden('key',key)}${hidden('stamp',stamp)}${hidden('plan','')}
-        <label>Pass name<input data-title maxlength="80" required></label>
+        <label>Pass name<input data-title maxlength="80" required disabled></label>
         ${pin?`<label class="gs-confirm"><input type="checkbox" name="permissions" value="yes" required>I can use this capture privately in this project.</label>`:''}
         <button data-submit disabled>Save silent pass</button>
         ${take?`<a href="${base}/${take.id}">Cancel</a>`:''}
@@ -180,11 +240,12 @@ export function splatContent(view,e) {
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>
-      <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. Complete PLY color sets of degree 1–3 respond to the viewing angle. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>
-      <p>In the map, the origin is the middle of the capture after trimming the outer 1% on each side. Heading 0° looks north. A capture provides no collision mesh.</p>
+      <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. Complete SPZ and PLY color sets of degree 1–3 respond to the viewing angle. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>
+      <p>In the map, the origin is the middle of the capture after trimming the outer 1% on each side. Heading 0° looks north. During a walk, the amber line shows the camera path. Only the walls drawn in teal stop the player. A capture provides no collision mesh.</p>
     </details>
     ${versions.length?`<section id="passes" class="gs-more"><h2>Saved passes</h2>
       ${versions.map(v=>`<p><a href="${base}/${v.id}">v${v.version} · ${e(v.name)}</a> · ${e(v.created.slice(0,10))}</p>`).join('')}</section>`:''}
+    ${walkControls(edit)}
     <script type="module" src="/splats/client.mjs"></script>
   </section>`;
 }

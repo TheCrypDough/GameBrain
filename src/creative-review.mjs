@@ -1,4 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
+import { firstContact } from './splats/foot.mjs';
+import { preview as splatPreview } from './splats/plan.mjs';
 import { productionReview } from './production/review.mjs';
 import {choiceReview} from './production/choice-review.mjs';
 import {choiceKey} from './production/choice-meeting.mjs';
@@ -72,10 +74,20 @@ const types={
     label:'Splat camera',
     reference:'SELECT version FROM splat_walk WHERE project_id=? AND id=?',
     view(store,p,id){
-      const {version,report}=store.captures.open(p,id);
+      const {version,report,plan}=store.captures.open(p,id);
       const assembly=[`${report.stops.length} stops · ${report.frames} frames · 24 fps`,
         `${report.visible} of ${report.count} splats in the picture set`,
         `${report.contacts} foot cues · peak speed ${report.peak.toFixed(2)} m/s`];
+      if(plan.walls?.length){
+        const blocked=firstContact(plan,splatPreview(plan));
+        assembly.push(plan.walls.length+' player wall'+(plan.walls.length===1?'':'s')+' · '+
+          (blocked?'first contact at frame '+blocked.frame:'no contact along this camera path'));
+        return {title:'Splat camera',version,assembly,
+          question:`A private camera pass with a handoff to play.\n${assembly.join('\n')}\nBlender Camera and Shots Specialist, pick a frame to step in. Controls Designer, explain how to check direction on touch and keyboard. Gameplay Designer, propose a route through a doorway and one way to test getting stuck. Playability Specialist, compare watching the approach and skipping straight to control. You have timing and counts only. Suggest checks the creator can run. Leave the cut unchanged.`,
+          crew:['blender-camera-and-shots-specialist','controls-designer','gameplay-designer','playability-specialist'],
+          link:'/splats/'+id,reopen:'Open camera review',
+          disclosure:'The draft includes timing, speed, counts and the first contact frame if present. The scan, coordinates, walls, names and notes stay private.'};
+      }
       return {title:'Splat camera',version,assembly,
         question:`A private Gaussian camera walk.\n${assembly.join('\n')}\nBlender Camera and Shots Specialist, propose a test for a turn or close approach. Lighting Artist, identify a way to check exposure and baked highlights. Performance QA Specialist, suggest a test for missing detail on a phone. Sound Effects Designer, propose one way to check foot cadence against the move. Explain what the creator needs to see or hear. You only have the counts.`,
         crew:['blender-camera-and-shots-specialist','lighting-artist','performance-qa-specialist','sound-effects-designer'],

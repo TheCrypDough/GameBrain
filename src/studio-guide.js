@@ -1157,6 +1157,12 @@
     ['Look for a shift', 'Watch the silent pass first. On The Orrery, notice how the small planets move past the sun as you walk. Pause and scrub to a favorite frame.', '[data-splats] [data-play]'],
     ['Find eye level', 'Open Orientation & scale. Check a known distance and the direction of the floor. Adjust your height before judging the move.', '[data-splats] [data-align]'],
     ['Keep the decision', 'Save a pass to review it. Type a note to pin a frame, then hold or approve the picture. Editing a copy keeps the previous decision in place.', '[data-splats] [data-save], [data-splats] [data-note]']]);
+  if (find('[data-splats] [data-explore]')) add('Step into a shot', [
+    ['Start at the door', 'Pause at eye level and choose Walk from here. Move with the pad or WASD. Back to frame returns to the same shot and keeps your note.', '[data-splats] [data-explore]'],
+    find('[data-splats] [data-walls]') ?
+      ['Leave a gap', 'After checking scale, draw two walls on the map with a metre between them. Walk through in both directions. Only the teal walls stop you.', '[data-splats] [data-walls]'] :
+      ['Keep this pass', 'Try approaching from a different frame. To mark views or draw player walls, edit a copy. Your saved picture keeps its own decision.', '[data-splats] [data-verdict]'],
+    ['Check the turn', 'In a draft, mark views before and after the corner. Try the new path and check where the camera cuts across a wall. You can undo the move.', '[data-splats] [data-map]']]);
   if (find('[data-scout]')) add('Scout a location', [
     ['See the whole route', 'Preview the move. Pause at a turn and choose Step into this frame. If the ground is clear, look around on foot, then return to the same frame.', '[data-scout] [data-play]'],
     ['Get to ground level', 'Choose a numbered stop on open ground, then Walk here. The first-person view can reveal a wall a flying camera misses.', '[data-scout] [data-walk]'],

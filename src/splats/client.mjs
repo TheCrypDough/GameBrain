@@ -2,7 +2,9 @@ import { filmControls } from '../film-print/controls.mjs';
 import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
-import { cameraPlan,firstWalk,preview } from './plan.mjs';
+import { firstContact } from './foot.mjs';
+import { walker,wallDrawing } from './walk.mjs';
+import { cameraPlan,firstWalk,preview,playerWalls } from './plan.mjs';
 import { lighting,receive } from './radiance.mjs';
 import { viewer } from './renderer.mjs';
 import { mapView } from './map.mjs';
@@ -25,7 +27,7 @@ function work(file) {
   let plan=cameraPlan(info.plan??firstWalk(model.size,key==='orrery'));
   let path=preview(plan),frame=info.frame,index=path.images[frame].leg;
   let start=null,request,undo=[],drag;
-  let gpu,error,sound;
+  let gpu,error,sound,walkerUI;
   const lens=by('view'),range=by('frame'),map=mapView(by('map'));
   const fields=[...root.querySelectorAll('[data-key]')];
   const note=by('note'),permission=by('checked');
@@ -36,6 +38,8 @@ function work(file) {
   function dropped(message){
     sound?.halt();
     error=message;
+    walkerUI?.close();
+    by('explore').disabled=true;
     status(message);
     by('mode').textContent='Map only';
     by('lite').disabled=by('play').disabled=true;
@@ -69,7 +73,7 @@ function work(file) {
     if(ready()){
       try{gpu.draw(pose);}catch(e){dropped(e.message);}
     }
-    map.show(plan,path,index,frame);
+    showMap();
     by('time').textContent='Frame '+frame;
     by('clock').textContent=clock(frame)+' / '+clock(path.images.length);
     range.value=frame;
@@ -114,6 +118,28 @@ function work(file) {
     picture(frame);
     if(ready()&&start===null)status(draft?'Draft uses 640 × 360 for smoother playback.':'Inspect the same points at 960 × 540.');
   };
+  function showMap(){
+    map.show(plan,path,index,frame,walls?.anchor());
+  }
+  const walls=edit?wallDrawing({by,place:lines=>change({...plan,walls:playerWalls(lines)},index,true,frame),
+    redraw:()=>{pause();showMap();}}):null;
+  walkerUI=walker({by,edit,lens,draw:pose=>gpu.draw(pose),failed:dropped,
+    finish:(replacement,heldFrame)=>{
+      if(!ready())return;
+      if(!replacement){seek(heldFrame);return;}
+      change(replacement.next,0);
+      const hit=replacement.hit;
+      status(hit?'The new path touches wall '+hit.id+' at frame '+hit.frame+'. Move a stop or undo.':
+        'Views placed. Preview the timing, adjust stops or undo. Save when you’re ready.');
+    }
+  });
+  by('explore').onclick=()=>{
+    pause();
+    if(!ready())return;
+    try{walkerUI.open({plan,path,frame});}
+    catch(error){status(error.message);}
+  };
+  by('wall-hit').onclick=()=>seek(Number(by('wall-hit').value));
   function metrics(){
     const {size}=model;
     by('metrics').textContent=`${path.images.length/fps} seconds · ${path.distance.toFixed(1)} m · ${path.contacts.length} foot cues`;
@@ -150,14 +176,21 @@ function work(file) {
       by('add').disabled=plan.stops.length>=8||path.images.length>=fps*20;
       by('submit').disabled=false;
     }
-    range.max=path.images.length-1;
+    range.max=path.images.length-1;range.disabled=false;
     by('back').disabled=false;
-    by('lite').disabled=by('play').disabled=!ready();
+    by('lite').disabled=by('play').disabled=by('explore').disabled=!ready();
+    walls?.reset(plan);
+    const hit=firstContact(plan,path);
+    by('wall-hit').hidden=!hit;
+    if(hit){
+      by('wall-hit').textContent='Player meets wall '+hit.id+' · frame '+hit.frame;
+      by('wall-hit').value=hit.frame;
+    }
     metrics();
     picture(at??path.stops[index]);
     if(ready())status(edit?'Move a stop on the map or drag this view to aim.':'Scrub to a frame, then write a note to hold or approve this version.');
   }
-  function change(draft,to=index,remember=true) {
+  function change(draft,to=index,remember=true,at) {
     try{
       const next=cameraPlan(draft);
       if(JSON.stringify(next.scale)!==JSON.stringify(plan.scale)){
@@ -166,31 +199,36 @@ function work(file) {
         model=scene;
       }
       if(remember){
-        undo.push({plan,index});
+        undo.push({plan,index,frame});
         if(undo.length>40)undo.shift();
       }
-      plan=next;path=preview(plan);set(to);
+      plan=next;path=preview(plan);set(to,at);
     }catch(e){set(index);status(e.message);}
   }
   function adjust(values){
     const draft=structuredClone(plan);
     for(const [k,v] of Object.entries(values))scaleOf(draft,k)[k]=v;
+    const realign=draft.walls?.length&&(draft.scale.unit!==plan.scale.unit||draft.scale.axis!==plan.scale.axis);
+    if(realign)delete draft.walls;
     change(draft);
+    if(realign&&!plan.walls)status('Player walls cleared for the new alignment. Undo to restore both.');
   }
   by('map').onclick=event=>{
     const {near,east,north}=map.point(event,plan.stops);
+    if(walls?.point({east,north}))return;
     if(near>=0)set(near);
     else if(edit)adjust({east:round(east),north:round(north)});
   };
   if(edit){
     by('title').value=plan.name;
+    by('title').disabled=false;
     for(const field of fields)field.onchange=()=>{
       if(!field.checkValidity()){set(index);status('Use a value within the indicated range.');return;}
       adjust({[field.dataset.key]:field.type==='number'?field.valueAsNumber:field.value});
     };
     by('undo').onclick=()=>{
       const before=undo.pop();
-      if(before)change(before.plan,before.index,false);
+      if(before)change(before.plan,before.index,false,before.frame);
     };
     by('fit').onclick=()=>{
       const next=firstWalk(model.size,false,plan.scale);
@@ -214,6 +252,7 @@ function work(file) {
       change(draft,Math.min(index,draft.stops.length-1));
     };
     lens.onkeydown=e=>{
+      if(lens.inert)return;
       if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
       e.preventDefault();
       const m=plan.stops[index];
@@ -221,13 +260,13 @@ function work(file) {
         pitch:clamp(m.pitch+(e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0),-85,85)});
     };
     lens.onpointerdown=e=>{
-      if(!e.isPrimary||e.button!==0)return;
+      if(lens.inert||!e.isPrimary||e.button!==0)return;
       set(index);
       lens.setPointerCapture(e.pointerId);
       drag={x:e.clientX,y:e.clientY,stop:plan.stops[index],id:e.pointerId};
     };
     lens.onpointermove=e=>{
-      if(drag?.id!==e.pointerId)return;
+      if(lens.inert||drag?.id!==e.pointerId)return;
       const {stop,x,y}=drag,ratio=stop.fov/lens.clientWidth;
       const draft=structuredClone(plan);
       Object.assign(draft.stops[index],{heading:rotation(stop.heading+(x-e.clientX)*ratio),
