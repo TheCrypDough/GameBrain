@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {setupOptions,signedRelease,runtimeHint} from '../ops/setup-bloodshot.mjs';
+import {bloodshotRelease,performanceTools} from '../src/bloodshot/release.mjs';
 
 const linux=process.platform==='linux'&&process.arch==='x64'&&process.getuid()!==0;
 const script=fileURLToPath(new URL('../ops/setup-bloodshot.mjs',import.meta.url));
@@ -16,11 +17,27 @@ test('private setup accepts only a pinned release and explicit build and offline
   const sha='81e318b5fcd81b150e132d4a982801979933cabb27cb2b17d537fe5045decb1f';
   assert.equal(signedRelease(sha),true);
   assert.equal(signedRelease('0'+sha.slice(1)),false);
-  assert.deepEqual(setupOptions([]),{build:false,offline:undefined});
+  const latest='37a3842021b63577173ffcdda221608a6ac5f36ffa27f74e648754028fe73e2c';
+  assert.equal(signedRelease(latest,'0.1.2'),true);
+  assert.equal(signedRelease(latest,'0.1.1'),false);
+  assert.equal(signedRelease(sha,'0.1.2'),false);
+  assert.equal(signedRelease(latest,'0.1.3'),false);
+  assert.deepEqual(setupOptions([]),{build:false,offline:undefined,release:'0.1.2'});
   const local='--offline='+tmpdir();
-  assert.deepEqual(setupOptions([local,'--build-ffmpeg']),{build:true,offline:tmpdir()});
-  for(const flags of [['--offline=relative'],['--install'],[local,local],['--build-ffmpeg','--build-ffmpeg'],['--url=https://example.org']])
+  assert.deepEqual(setupOptions([local,'--build-ffmpeg']),{build:true,offline:tmpdir(),release:'0.1.2'});
+  assert.equal(setupOptions(['--version=0.1.1']).release,'0.1.1');
+  for(const flags of [['--offline=relative'],['--install'],[local,local],['--build-ffmpeg','--build-ffmpeg'],
+    ['--version=0.1.1','--version=0.1.2'],['--version=0.1.3'],['--version=../cli'],['--url=https://example.org']])
     assert.throws(()=>setupOptions(flags),/setup:bloodshot/);
+});
+
+test('only the two measured CLI releases can label a performance',()=>{
+  for(const version of ['0.1.1','0.1.2']){
+    assert.equal(bloodshotRelease('bloodshot '+version),version);
+    assert.ok(performanceTools.includes('Bloodshot '+version+' · Performance'));
+  }
+  for(const reply of ['bloodshot 0.1.2-dev','bloodshot 0.1.20','bloodshot 0.1.3','bloodshot 0.1.2\nother','0.1.1',null])
+    assert.equal(bloodshotRelease(reply),undefined);
 });
 
 test('Linux setup distinguishes private FFmpeg libraries from host GLU dependencies',()=>{
@@ -40,15 +57,17 @@ async function fixture(t){
   return {root,parent,data,launch};
 }
 
-test('offline setup refuses truncated, same-size altered and linked archives before extraction',{skip:!linux},async t=>{
-  const {root,parent,launch}=await fixture(t);
-  const file=join(root,'bloodshot-0.1.1-linux-x64.tar.gz');
+for(const [version,bytes] of [['0.1.1',10185789],['0.1.2',72162343]])
+test('offline setup refuses truncated, altered and linked archives for '+version,{skip:!linux},async t=>{
+  const {root,parent,launch:run}=await fixture(t);
+  const launch=(...args)=>run('--version='+version,...args);
+  const file=join(root,'bloodshot-'+version+'-linux-x64.tar.gz');
   await symlink(join(root,'absent'),file);
   await assert.rejects(launch(),/size and SHA-256/);
   await rm(file);
   await writeFile(file,'wrong');
   await assert.rejects(launch(),/size and SHA-256/);
-  await truncate(file,10185789);
+  await truncate(file,bytes);
   await assert.rejects(launch('--build-ffmpeg'),/size and SHA-256/);
   assert.deepEqual(await readdir(parent),[]);
 });
@@ -66,6 +85,9 @@ test('an existing install and linked tools directories remain untouched',{skip:!
   await mkdir(existing,{recursive:true,mode:0o700});
   const tool=join(existing,'bloodshot');
   await writeFile(tool,'keep');
+  await assert.rejects(launch('--version=0.1.1'),/Kept the existing/);
+  await assert.rejects(launch(),/size and SHA-256/);
+  await mkdir(join(parent,'0.1.2-linux-x64'));
   await assert.rejects(launch(),/Kept the existing/);
   assert.equal(await readFile(tool,'utf8'),'keep');
 });

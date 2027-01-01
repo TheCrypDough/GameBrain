@@ -1,9 +1,9 @@
 import {skyProfile,skyReading} from './daylight.mjs';
 
-// Two original synthetic 1024 × 512 RGBE domes measured in Bloodshot 0.1.1.
+// Two original synthetic 1024 × 512 RGBE domes measured in Bloodshot 0.1.2.
 // These are worked examples. They never stand in for a failed Library read.
 const sample={
-  low:{sun:{toward:[-.56785023,.42477593,-.70506144],radius_deg:.42199767,beam:[10.775906,8.376412,5.584275]},
+  low:{sun:{toward:[.56785023,.42477593,-.70506144],radius_deg:.42199767,beam:[10.775906,8.376412,5.584275]},
     fill:[1.2516994,1.6934757,2.5647569],exposure:.5870359},
   soft:{sun:null,fill:[1.7303303,2.000311,2.3316507],exposure:1.5972828}
 };

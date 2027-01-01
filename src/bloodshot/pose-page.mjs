@@ -124,7 +124,7 @@ export function poseDesk(e,project,detector,host,library,performances,order){
           </select></label>
           <p data-style-note></p>
           <button type="button" data-solve class="action">Fit in 3D</button>`:
-            `<p>To fit the movement to an actor, enable Bloodshot 0.1.1 and local FFmpeg on the Studio host.</p>`}
+            `<p>To fit the movement to an actor, enable Bloodshot 0.1.1 or 0.1.2 and local FFmpeg on the Studio host.</p>`}
         </section>
         <p data-status role="status" tabindex="-1"></p>
         <button type="button" data-stop hidden>Stop</button>

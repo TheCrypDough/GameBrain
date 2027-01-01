@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {performanceTools} from './bloodshot/release.mjs';
 import {assemblyPage} from './assembly/page.mjs';
 import {studioShelf} from './content-shelf-page.mjs';
 import {poseDesk} from './bloodshot/pose-page.mjs';
@@ -1641,7 +1642,7 @@ function rehearsalPath(projectId, cameraId, scoreId) {
 function stageUse(base,filename,id,project,size,tool){
   const prefix=project?e(project)+' · ':'';
   if(size<=32*1024*1024&&/\.glb$/iu.test(filename)){
-    const extra=filename==='performance.glb'&&tool==='Bloodshot 0.1.1 · Performance'?
+    const extra=filename==='performance.glb'&&performanceTools.includes(tool)?
       `<a href="${base}/film-stage?performance=${e(id)}">Film the performance</a>
        · <a href="${base}/actors/practice/game?performance=${e(id)}">Play the gesture</a> · `:
       (filename==='gesture.glb'||filename==='gesture-player.glb')&&tool==='GameBrain · Gesture transfer'?

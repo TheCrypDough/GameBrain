@@ -1,3 +1,4 @@
+import {bloodshotRelease} from './release.mjs';
 import {createHash} from 'node:crypto';
 import {mkdir,mkdtemp,rm,statfs,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -118,7 +119,7 @@ async function derive(dir,version,report,spec,options,host,current,signal){
       const point={x:Math.min(width-1,Math.round(x*width/1000)),y:Math.min(height-1,Math.round(y*height/1000)),fixed:true};
       return await readMotion(range,size,Array(range.frames).fill(point),handle,receipt);
     }
-    if(await runPreviewCommand(host,dir,['--version'],signal,10000)!=='bloodshot 0.1.1')throw failed();
+    if(!bloodshotRelease(await runPreviewCommand(host,dir,['--version'],signal,10000)))throw failed();
     const command=async args=>{
       current();
       return JSON.parse(await runPreviewCommand(host,dir,args,signal,30000));

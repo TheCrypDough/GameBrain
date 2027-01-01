@@ -29,7 +29,7 @@ export async function servePose([,p,file],{store,request,response,query,formData
     return page(response,render(project,!!dir,!!performanceFit,!!libraryFiles,libraryFiles?store.library.performances(p):[],order));
   }
   if(request.method!=='POST'||file)throw new StudioError('Open the capture page first.',405);
-  if(!performanceFit)throw new StudioError('Enable Bloodshot 0.1.1 and local FFmpeg on the host.',409);
+  if(!performanceFit)throw new StudioError('Enable Bloodshot 0.1.1 or 0.1.2 and local FFmpeg on the host.',409);
   const fields=await formData(request,1024*1024,['take','style'],['keep','title']);
   check();
   const result=await performanceFit({store,p,response,fields,check});

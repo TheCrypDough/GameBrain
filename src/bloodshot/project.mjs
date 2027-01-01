@@ -3,7 +3,7 @@ import { timestamp, subRip, webVtt } from '../workspace/caption-text.mjs';
 import { editClock } from '../joins/timing.mjs';
 import {clockInstructions} from './clock-copy.mjs';
 
-// Bloodshot v0.1.1 project v1. Time is measured in project frames. One
+// Bloodshot v0.1.1 and v0.1.2 project v1. Time is measured in project frames. One
 // placement can reuse a source without sharing any of its trim controls.
 const extension={'video/mp4':'mp4','video/webm':'webm','audio/mpeg':'mp3','audio/wav':'wav'};
 export const numbered=(kind,n)=>kind+String(n+1).padStart(2,'0');
@@ -100,9 +100,9 @@ export function guide({rate,frames},marks,{captions=false,sound=false,extra=[],r
     'A marker identifies a placement, even when the same media appears twice.','',
     ...clockInstructions(files),
     '## With the official Bloodshot CLI','',
-    'Built for the project v1 format of Bloodshot 0.1.1. Confirm the format before changing versions.',
+    'Built for the project v1 format of Bloodshot 0.1.1 and 0.1.2. Confirm the format before changing versions.',
     'Use FFmpeg 8 or newer on the rendering PATH. An older ffmpeg can report that the scale filter has no reset_sar option.',
-    'https://github.com/anomalyco/bloodshot/releases/tag/v0.1.1',
+    'https://github.com/anomalyco/bloodshot/releases/tag/v0.1.2',
     'In a terminal inside this extracted folder, run these commands one at a time. Choose new output names to keep earlier renders.','',
     '    ffmpeg -version',
     '    bloodshot project validate cut.json',

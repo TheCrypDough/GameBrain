@@ -170,6 +170,9 @@ test('real fit binds 73 poses, keeps just the reviewed actor once and respects p
   assert.equal((await send(film(other))).status,409);
   assert.deepEqual(await readdir(storageDirectory),[v]);
   assert.equal(store.library.performanceModel(p,v).sha256,move.digest);
+  assert.ok(['0.1.1','0.1.2'].includes(move.release));
+  assert.equal(store.library.projectAssets(p)[0].tool,'Bloodshot '+move.release+' · Performance');
+  assert.equal(store.library.performances(p)[0].version_id,v);
   store.library.unpin(p,v);
   assert.equal((await send(film(p))).status,409);
   assert.deepEqual(await readdir(scratchRoot),[]);

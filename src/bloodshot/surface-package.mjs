@@ -51,7 +51,7 @@ function instructions(state){
     'To send just the playable result, make a printed MP4, choose Make the print playable and download the playable HTML.','',
     ...(state.span?['Players can act on visible ink from frame '+(state.span[0]+1)+' through '+(state.span[1]+1)+
       ' of the opening, counting from 1. The linear timelines keep the whole shot.','']:[]),
-    'Bloodshot 0.1.1 · Extract to a new folder and work on a copy.',
+    'Bloodshot 0.1.1 or 0.1.2 · Extract to a new folder and work on a copy.',
     'The opening starts at frame 0 in this folder. It began at f'+state.first+' of the selected source at '+state.fps+' fps.',
     'layers.json pairs the clean MP4 with art.png and surface.json. Replace the square PNG to change the design.',
     'The track hides the mark during loss. The PNG keeps your position and scale. Opacity is on the clip.',

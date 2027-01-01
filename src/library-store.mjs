@@ -1,3 +1,4 @@
+import {performanceTools,releases as bloodshotReleases} from './bloodshot/release.mjs';
 import { moonLibrary } from './moon/study.mjs';
 import { placeBook } from './places/store.mjs';
 import { photoLibrary } from './splats/photo-store.mjs';
@@ -924,10 +925,11 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return saved;
       });
     },
-    keepPerformance(projectId,{title,frames,fps,style,sample},snapshot){
+    keepPerformance(projectId,{title,frames,fps,style,sample,release},snapshot){
       return write(()=>{
         project(projectId);
-        const tool='Bloodshot 0.1.1 · Performance';
+        const tool=performanceTools[bloodshotReleases.indexOf(release)];
+        if(!tool)throw new StudioError('Check the Bloodshot renderer version.',409);
         const label=style+' · '+frames+' poses at '+fps+' fps';
         const credit=sample?'GameBrain · Practice wave':'Local movement study';
         const previous=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.filename='performance.glb'
@@ -961,12 +963,12 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return item;
     },
     performances(projectId){
-      return db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance' AND v.filename='performance.glb'
-        ORDER BY p.created_at DESC,p.rowid DESC LIMIT 40`).all(projectId);
+      return db.prepare(`${pinnedAssets} AND v.tool IN (${performanceTools.map(()=>'?')}) AND v.filename='performance.glb'
+        ORDER BY p.created_at DESC,p.rowid DESC LIMIT 40`).all(projectId,...performanceTools);
     },
     performanceModel(projectId,id){
-      const item=db.prepare(`${pinnedAssets} AND v.tool='Bloodshot 0.1.1 · Performance'
-        AND v.filename='performance.glb' AND v.id=?`).get(projectId,id);
+      const item=db.prepare(`${pinnedAssets} AND v.tool IN (${performanceTools.map(()=>'?')})
+        AND v.filename='performance.glb' AND v.id=?`).get(projectId,...performanceTools,id);
       if(!item)throw new StudioError('Open a performance pinned to this project.',409);
       return item;
     },

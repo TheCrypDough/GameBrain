@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {previewHost} from '../src/bloodshot/host.mjs';
+import {bloodshotRelease} from '../src/bloodshot/release.mjs';
 import {projectFile} from '../src/bloodshot/project.mjs';
 import {runPreviewCommand,verifyMovie} from '../src/bloodshot/preview.mjs';
 import {readEnvelope} from '../src/bloodshot/pulse.mjs';
@@ -44,7 +45,7 @@ export async function interruptible(action){
   }
 }
 
-export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe'},report,root=tmpdir(),stop){
+export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe',expectedRelease},report,root=tmpdir(),stop){
   const dir=await mkdtemp(join(root,'bloodshot-'));
   let hint='Check access to your temporary folder.';
   try{
@@ -53,10 +54,11 @@ export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe'},re
     const run=(args,limit=15000)=>runPreviewCommand(host,dir,args,signal,limit);
     const command=async args=>JSON.parse(await run(args));
     const expect=ok=>{if(!ok)throw Error(hint);};
-    hint='Check the executable, its runtime libraries and the required Bloodshot version 0.1.1.'+
+    hint='Check the executable, its runtime libraries and Bloodshot 0.1.1 or 0.1.2.'+
       (host.wsl?' Check the WSL distribution, non-root Linux account and mounted Windows temp folder.':'');
-    expect(await run(['--version'])==='bloodshot 0.1.1');
-    report('Bloodshot 0.1.1 started'+(host.wsl?' in WSL.':'.'));
+    const release=bloodshotRelease(await run(['--version']));
+    expect(release&&(!expectedRelease||release===expectedRelease));
+    report('Bloodshot '+release+' started'+(host.wsl?' in WSL.':'.'));
 
     // A renderer-only FFmpeg build may omit lavfi input. Supply raw
     // pictures and a short test pulse, then reverse the two half-seconds.
@@ -77,7 +79,7 @@ export async function checkBloodshot({host,ffmpeg='ffmpeg',ffprobe='ffprobe'},re
       '-t','1','-threads','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-ac','2','shot.mp4'],signal,15000);
     report('Local FFmpeg made a one-second picture and sound test.');
 
-    hint='Check project validation and inspection in Bloodshot 0.1.1.';
+    hint='Check project validation and inspection in Bloodshot '+release+'.';
     const clips=[0,12].map((at,i)=>({id:'shot'+i,src:'source',track:0,at,in:12-at,duration:12,fit:'contain'}));
     const project=projectFile([320,180],24,[{key:'source',path:'shot.mp4'}],clips,['shot1']);
     await writeFile(join(dir,'cut.json'),JSON.stringify(project),{mode:0o600,flag:'wx'});
