@@ -7,6 +7,7 @@ var scene: Dictionary
 var company: Array = []
 var prop: Dictionary = {}
 var rings: Array = []
+var details: Array = []
 var focus := 0.0
 var last_time := 0.0
 var plate: Sprite2D
@@ -30,6 +31,10 @@ func bind_body(node: Node3D, data: Dictionary) -> Dictionary:
 func setup(journey) -> void:
     scene = journey.scene
     fps = int(journey.film.fps)
+    for detail in scene.get("details", []):
+        var target := $Location.find_child(detail.name, true, false) as Node3D
+        if target:
+            details.append({"node": target, "data": detail})
     for person in scene.cast:
         company.append(bind_body(get_node("Actor" + person.slot.to_upper()), person))
     if scene.has("prop"):
@@ -246,7 +251,35 @@ func rejoin_player(state) -> void:
             camera.position += node.position - before
         break
 
+# The GLB keeps pivots in object space. Drive only a named part on the set
+# from the same sampled curves as the Studio and the offline player.
+func respond(state) -> void:
+    for part in details:
+        var data: Dictionary = part.data
+        var progress := 0.0
+        if data.event == "control":
+            if state.interactive or state.chosen != "":
+                progress = state.time / float(data.seconds)
+        elif state.chosen != "" and (data.event == "either" or data.event == state.chosen):
+            progress = state.phase if state.interactive else 1.0
+        var keys: Array = data.samples
+        var x := clampf(progress, 0.0, 1.0) * (keys.size() - 1)
+        var idx := mini(int(x), keys.size() - 2)
+        var value := lerpf(float(keys[idx]), float(keys[idx + 1]), x - idx)
+        var node: Node3D = part.node
+        match data.channel:
+            "position":
+                node.position.z = value
+            "scale":
+                node.scale.y = value
+            "rotation":
+                if data.axis == "x":
+                    node.rotation.x = value
+                else:
+                    node.rotation.z = value
+
 func draw_frame(state) -> void:
+    respond(state)
     if state.time < last_time or not state.interactive:
         focus = 0
     for index in company.size():
@@ -266,8 +299,21 @@ func draw_frame(state) -> void:
         diamond.rotation.y = state.time * 1.6
     if foreground:
         foreground.visible = not state.interactive
+    camera.near = 0.04
     if state.interactive:
         direct(state)
+        if state.mode == "react" and state.phase < 0.94:
+            for part in details:
+                if part.data.event != state.chosen or not part.data.has("insert"):
+                    continue
+                var cue: Dictionary = part.data.insert
+                var origin: Array = cue.position
+                var target: Array = cue.center
+                camera.fov = cue.fov
+                camera.near = cue.near
+                camera.position = Vector3(origin[0], origin[1], origin[2])
+                camera.look_at(Vector3(target[0], target[1], target[2]))
+                break
     else:
         var v: Array = scene.camera[state.frame]
         camera.position = Vector3(v[0], v[1], v[2])

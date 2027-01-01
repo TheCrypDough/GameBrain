@@ -133,7 +133,10 @@ test('a phone director can start two playable actions from scenery, watch or ski
   await get('suggest').tap();
   assert.match(await get('path').innerText(),/Left · Panelled door . Right · Open arch/u);
   assert.equal(await get('role').inputValue(),'left');
+  await get('response').selectOption('detail');
+  assert.match(await get('cue').innerText(),/handle dips twice/);
   await get('copy').tap();
+  assert.equal(await get('response').inputValue(),'none');
   assert.equal(await get('role').inputValue(),'scenery');
   await at('undo').tap();
   const byName=async word=>{
@@ -141,10 +144,12 @@ test('a phone director can start two playable actions from scenery, watch or ski
     await get('choice').selectOption(String(choices.findIndex(line=>line.includes(word))));
   };
   await byName('Panelled door');
+  assert.equal(await get('response').inputValue(),'detail');
   await get('role').selectOption('right');
   assert.ok(await get('blocked').isVisible());
   assert.equal(await get('role').inputValue(),'left');
   await get('role').selectOption('scenery');
+  assert.equal(await get('response').inputValue(),'none');
   assert.match(await get('path').innerText(),/Left · Open floor/u);
   await at('undo').tap();
   assert.match(await get('path').innerText(),/Left · Panelled door/u);

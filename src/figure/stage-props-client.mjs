@@ -1,5 +1,5 @@
 import {footprint,walkMap,withChoices} from './stage-floor.mjs';
-import {props,prop,layouts,maxDressing,stageLayout,distances,gameRoles} from './stage-dressing.mjs';
+import {props,prop,layouts,maxDressing,stageLayout,distances,gameRoles,responses} from './stage-dressing.mjs';
 import {setCues,stageDirection} from './set-direction.mjs';
 
 const limit=(key,value)=>Math.min(distances[key][2],Math.max(distances[key][1],Math.round(value)));
@@ -139,6 +139,13 @@ export function dressingDesk(panel,change,finish){
     replace(next,next.findIndex(o=>o.role==='left'));
     panel.querySelector('[data-fs-play-floor]').focus({preventScroll:true});
   };
+  const response=find('response');
+  response.onchange=()=>{
+    const item={...items[index]};
+    if(response.value==='none')delete item.response;
+    else item.response=response.value;
+    replace(items.with(index,item),index);
+  };
   const role=find('role'),warning=find('blocked'),path=find('path');
   let floor;
   function roleNote(item){
@@ -158,8 +165,14 @@ export function dressingDesk(panel,change,finish){
   role.onchange=()=>{
     const use=role.value;
     const next=items.map((item,i)=>{
-      if(i!==index)return use!=='block'&&item.role===use?{...item,role:'block'}:item;
+      if(i!==index){
+        if(use==='block'||item.role!==use)return item;
+        const other={...item,role:'block'};
+        if(other.response==='detail')delete other.response;
+        return other;
+      }
       const copy={...item};
+      if(copy.response==='detail'&&!['left','right'].includes(use))delete copy.response;
       if(use==='scenery')delete copy.role;
       else copy.role=use;
       return copy;
@@ -193,7 +206,7 @@ export function dressingDesk(panel,change,finish){
       marks=[plan.a.glance,plan.b.glance].flatMap((cue,i)=>cue?[{x:i?gap/2:-gap/2,point:cue.point}]:[]);
       find('transform').hidden=!items.length;
       floor=walkMap(items,pair,gap);
-      panel.querySelector('[data-fs-play-floor]').hidden=!floor;
+      panel.querySelector('[data-fs-play-floor]').hidden=!floor&&!items.some(o=>o.response);
       warning.hidden=true;
     }
     preview();
@@ -213,6 +226,11 @@ export function dressingDesk(panel,change,finish){
     const item=items[index];
     select.value=String(index);paint.value=item.paint;
     role.value=item.role??'scenery';roleNote(item);
+    const motion=responses[item.kind];
+    find('action').hidden=!motion;
+    response.querySelector('[value=detail]').disabled=!['left','right'].includes(item.role);
+    response.value=item.response??'none';
+    find('cue').textContent=motion?motion.label+(item.response?' Watch or skip to test it.':' Choose a trigger to try it.'):'';
     for(const node of axes){
       const key=node.dataset.dressValue,label=readout(key,item[key]);
       node.value=String(item[key]);
@@ -268,6 +286,7 @@ export function dressingDesk(panel,change,finish){
     const item=items[index];
     const copy={...item,x:item.x>510?item.x-64:item.x+64};
     delete copy.role;
+    delete copy.response;
     replace([...items,copy],items.length);
   };
   find('remove').onclick=()=>{

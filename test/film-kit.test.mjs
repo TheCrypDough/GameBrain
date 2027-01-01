@@ -104,9 +104,10 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   assert.deepEqual(plan.shots,[{...shot('stage',72),size:'room'}]);
   plan.set='nightcourt';
   plan.dressing=[...stageLayout('grove'),prop('chair',152,-146,'red')];
-  plan.dressing[10]={...plan.dressing[10],x:-165,z:-160,role:'left'};
+  plan.dressing[10]={...plan.dressing[10],x:-165,z:-160,role:'left',response:'detail'};
   plan.dressing[12].role='right';
-  plan.dressing.push({...prop('crate',-118,-14),role:'block'});
+  plan.dressing.push({...prop('crate',-118,-14),role:'block',response:'left'},
+    {...prop('clock',238,-220),response:'control'},{...prop('door',-63,-322),response:'right'});
   const opening=firstPlay(plan);
   const insert={...shot('detail',12),size:'full',lens:32,target:[1520,486,-1460,524,972,528]};
   plan.shots=cutToObject(plan.shots,0,insert,24,12).shots;

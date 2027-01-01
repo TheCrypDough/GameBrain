@@ -79,6 +79,63 @@ test('stage objects have a strict public shape and named editable meshes in ever
   assert.equal(readDressing(Array(maxDressing).fill(item)).length,maxDressing);
 });
 
+test('responses travel with the editable parts, reset exactly and frame a trigger only at its own destination',async()=>{
+  const T=await import('three');
+  const {responses,motionName,responseCamera}=await import('../src/figure/stage-dressing.mjs');
+  const {dressingRig}=await import('../src/figure/stage-furniture.mjs');
+  const rows=Object.keys(responses).map(kind=>({...prop(kind),response:'either'}));
+  rows.push({...prop('clock',216,-120,'ivory',-24,75),response:'detail',role:'right'},
+    {...prop('clock',-186,-110,'ivory'),response:'control'});
+  const saved=readDressing(rows),still=prop('clock');
+  assert.deepEqual(saved,rows);
+  assert.deepEqual(readDressing([still]),[still]);
+  for(const broken of [{...still,response:'none'},{...still,response:'detail'},
+    {...still,response:'detail',role:'block'},{...still,response:'constructor'},{...still,response:['left']},
+    {...prop('rug'),response:'left'},{...still,response:'control',extra:'private'}])
+    assert.throws(()=>readDressing([broken]));
+  const rig=dressingRig(T);
+  try{
+    rig.arrange(rows);
+    const marks=rows.map((_,i)=>rig.group.getObjectByName(motionName(i)));
+    assert.ok(marks.every(node=>node.children.length));
+    const pose=node=>{node.updateMatrix();return node.matrix.toArray();};
+    const atRest=marks.map(pose);
+    rig.respond({time:1.5,chosen:null,phase:.5});
+    assert.deepEqual(marks.slice(0,-1).map(pose),atRest.slice(0,-1));
+    assert.equal(marks.at(-1).rotation.z,1.5707963);
+    rig.respond({time:2,chosen:'left',phase:.5});
+    assert.equal(marks.at(-2).rotation.z,0);
+    assert.equal(marks.at(-1).rotation.z,1.5707963);
+    rig.respond({time:2,chosen:'right',phase:.5});
+    for(const [i,node] of marks.entries()){
+      assert.notDeepEqual(pose(node),atRest[i],rows[i].kind);
+      for(const aspect of [16/9,9/16,1]){
+        const {position,center,near,arm}=responseCamera(rows[i],aspect);
+        assert.ok([...position,...center].every(Number.isFinite)&&arm>near&&near>0);
+      }
+    }
+    const {playbackState}=await import('../src/figure/stage-blocking.mjs');
+    const outcome={time:3,chosen:'right',phase:1};
+    const active={reaction:outcome};
+    assert.equal(playbackState(active).control,active);
+    rig.respond(playbackState(active).reaction);
+    const held=marks.map(pose);
+    assert.notDeepEqual(held,atRest);
+    const ending=playbackState({outcome});
+    assert.equal(ending.control,null);
+    assert.equal(ending.arrival,null);
+    rig.respond(ending.reaction);
+    assert.deepEqual(marks.map(pose),held);
+    outcome.floor={routes:{right:{face:[1,0]}}};
+    assert.equal(playbackState({outcome}).arrival,outcome);
+    rig.respond(playbackState().reaction);
+    assert.deepEqual(marks.map(pose),atRest);
+    const packed=Buffer.from(await worldGlb({set:'studio',dressing:saved}));
+    const document=JSON.parse(packed.subarray(20,20+packed.readUInt32LE(12)));
+    assert.equal(document.nodes.filter(n=>n.name?.startsWith('Cue_')).length,rows.length);
+  }finally{rig.close();}
+});
+
 test('a phone director can place, drag, copy, undo, save and reopen a furnished stage',
   {skip:!chrome,timeout:50000},async t=>{
   const {s,p,base,launch,cookie}=await stageHost(t);
