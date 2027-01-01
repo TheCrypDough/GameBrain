@@ -429,6 +429,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...((work.suggestCrew || work.effectBrief || work.scoreBrief || practice?.kind === 'control') && creator.packet),
       ...(work.leadCues && { creatorCues: work.leadCues }),
       ...(work.creatorHandoff && { craft: handoffFocus(role,work.creatorHandoff.watchPlay), creatorCues: work.creatorHandoff.watchPlay,
+        ...(work.creatorHandoff.setEdits && { availableSetEdits:work.creatorHandoff.setEdits }),
         ...(practice && { practice: practice.kind === 'control' ? inputLesson(practice) : practice }) }),
       ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(input.playableDetail?.words&&{originalLines:input.playableDetail.original,wordsToKeep:input.playableDetail.terms}),

@@ -306,8 +306,8 @@ test('try chosen Canvas settings in all six game editors and save only the move 
 
 test('compare crew directions in Film stage and save the chosen camera without the prose',{skip:!chrome,timeout:60000},async t=>{
   const {chromium}=await import('playwright-core');
-  const sample=['Pull back with a high angle in the moonlit courtyard for the sailor. Other note.',
-    'Try a low angle with an 85 mm or 90 mm lens, shallow focus and an anime look. Private detail.',
+  const sample=['Pull back with a high angle in the moonlit courtyard for the sailor and add two ivory chairs on the right. Other note.',
+    'Try a low angle with an 85 mm or 90 mm lens, shallow focus and an anime look and place 2 white chairs to the right. Private detail.',
     'The child never answers the letter. Extra line.'];
   const {origin,path,seed,accessKey,packets}=await start(t,undefined,sample);
   await seed();
@@ -345,8 +345,20 @@ test('compare crew directions in Film stage and save the chosen camera without t
     assert.equal(await button.getAttribute('aria-pressed'),'true',value);
   };
   await line('sailor');
+  const add=panel.getByRole('button',{name:'Try set change'});
+  assert.match(await panel.locator('article:visible [data-fs-set-preview]').textContent(),/Add Ivory Chair × 2 · right/u);
+  const count=root.locator('[data-dress-count]');
+  await add.tap();
+  assert.equal(await add.isDisabled(),true);
+  assert.equal(await count.textContent(),'· 2');
+  await panel.locator('[data-fs-undo-setting]').tap();
+  assert.equal(await count.textContent(),'');
+  assert.equal(await add.isEnabled(),true);
+  await add.tap();
   await choose('nightcourt');await choose('out');await choose('high');
   await line('anime');
+  assert.equal(await add.isDisabled(),true);
+  assert.equal(await count.textContent(),'· 2');
   await choose('low');
   const height=root.locator('[data-fs-shot="height"]');
   assert.equal(await height.inputValue(),'low');
@@ -388,6 +400,7 @@ test('compare crew directions in Film stage and save the chosen camera without t
   await film.waitForURL(/\/stage\/[a-f0-9-]{36}$/u);
   const {plan}=JSON.parse(await root.getAttribute('data-film-stage'));
   assert.equal(plan.set,'nightcourt');
+  assert.deepEqual(plan.dressing.map(p=>[p.kind,p.paint,p.x>0]),[['chair','ivory',true],['chair','ivory',true]]);
   assert.equal(plan.shots[0].move,'out');
   assert.equal(plan.shots[0].height,'high');
   assert.equal(plan.shots[0].look.source,'anime');
@@ -396,7 +409,7 @@ test('compare crew directions in Film stage and save the chosen camera without t
   assert.ok(!plan.shots[0].distanceLens);
   assert.ok(!plan.shots[1].look);
   assert.equal(posts.length,1);
-  assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail/);
+  assert.doesNotMatch(posts[0],/sailor|letter|high angle|Private detail|ivory chairs/);
   assert.equal(packets.length,3);
   assert.deepEqual(errors,[]);
 });

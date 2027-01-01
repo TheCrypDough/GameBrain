@@ -1,5 +1,6 @@
 import {tryLens} from './stage-optics.mjs';
 import {shotStyle} from './stage-style.mjs';
+import {setCues,stageDirection} from './set-direction.mjs';
 
 // Use the editor's own select controls and single undo stack. The reading
 // copy and button state never become part of a scene.
@@ -8,6 +9,37 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
   if(!panel)return;
   const hint=el('try-note'),original=hint.textContent,undo=el('undo-setting');
   const choices=all('try'),pages=all('suggestion'),tabs=all('line-index');
+  // Two specialists may phrase the same operation differently. Remember
+  // its effect across lines. Undo or a different arrangement reopens it.
+  const results=new Map();
+  const trials=Array.from(all('set-trial'),button=>{
+    const card=button.closest('article'),label=card.querySelector('[data-fs-set-preview]');
+    const cues=setCues(card.querySelector('p').textContent);
+    const key=JSON.stringify([cues.layout,cues.edits]);
+    let next;
+    button.onclick=()=>{
+      pause();
+      if(button.disabled||!next)return;
+      results.set(key,JSON.stringify(next));
+      change(n=>{
+        if(next.length)n.plan.dressing=next;
+        else delete n.plan.dressing;
+      });
+      hint.textContent='Set changed for the whole scene. Undo edit to compare.';
+    };
+    return (plan,blocked)=>{
+      const items=plan.dressing??[];
+      const current=JSON.stringify(items);
+      const active=results.get(key)===current;
+      const draft=stageDirection(cues,items);
+      next=draft.items;
+      button.disabled=blocked||active||!draft.modified||JSON.stringify(next)===current;
+      const preview=active?'Applied to the whole scene.':draft.warning||
+        (draft.layout&&items.length?'Replace objects · ':'')+draft.notes.join(' · ')+
+        (draft.modified?' · '+next.length+' on set':'');
+      if(label.textContent!==preview)label.textContent=preview;
+    };
+  });
   const scene=key=>key==='light'||key==='set';
   const field=key=>key==='style'?el('style'):el((scene(key)?'plan':'shot')+'="'+key+'"');
   const lensMode=button=>button.closest('article').querySelector('[data-fs-lens-trial]').value;
@@ -53,6 +85,7 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset}){
       hint.textContent=original;
     }
     undo.disabled=blocked||el('undo').disabled;
+    for(const update of trials)update(plan,blocked);
     for(const node of all('lens-trial'))node.disabled=blocked||!!shot.track;
     for(const button of choices){
       const key=button.dataset.fsTry;

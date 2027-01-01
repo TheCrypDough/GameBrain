@@ -13,7 +13,7 @@ const kinds={
   chair:'chairs?',table:'(?:dining )?tables?',stool:'(?:round )?stools?',couch:'(?:sofas?|couch(?:es)?)',
   books:'(?:bookcases?|bookshel(?:f|ves))',lamp:'(?:standing )?lamps?',plant:'(?:potted )?plants?',
   rug:'(?:woven )?rugs?',clock:'(?:tall )?clocks?',wall:'wall panels?',door:'(?:panelled |paneled )?doors?',
-  arch:'(?:open )?arch(?:es)?',window:'(?:tall )?windows?',crate:'(?:cargo )?crates?',
+  arch:'(?:open )?arch(?:es|ways?)?',window:'(?:tall )?windows?',crate:'(?:cargo )?crates?',
   console:'(?:control )?consoles?',gate:'signal gates?',tree:'(?:pine trees?|pines?)',stone:'rocks?',
   post:'(?:trail )?lanterns?',bench:'bench(?:es)?'
 };

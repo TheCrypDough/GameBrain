@@ -1,3 +1,6 @@
+import {setRequest,setChoices} from '../src/figure/art-direction.mjs';
+import {props,prop} from '../src/figure/stage-dressing.mjs';
+import {setCues,stageDirection} from '../src/figure/set-direction.mjs';
 import { roleSkill } from '../src/role-skills.mjs';
 import { adviceExcerpt } from '../src/dispatch-task.mjs';
 import assert from 'node:assert/strict';
@@ -33,7 +36,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
-import { creativeGuides, creatorHandoff, delegationReport, handoffFocus } from '../src/creative-guide.mjs';
+import { creativeGuides, creatorHandoff, delegationFormat, delegationReport, handoffFocus } from '../src/creative-guide.mjs';
 import { audienceComparison, playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -96,6 +99,36 @@ test('a directed handoff keeps the film cue and player action distinct and binds
   for (const bad of [{ filmDirection:'The second bell' },{ filmDirection:'?' },{ response:'approved' },{ playerResponse:null },
     { playerResponse:proposal.filmDirection },{ grant:'yes' }]) {
     assert.throws(() => advice.read(JSON.stringify({ ...proposal,...bad })),/Give concrete directions/u);
+  }
+});
+
+test('a set handoff offers only supported scene changes and leaves an edited request open ended',()=>{
+  for(const dressing of [[],[prop('door'),prop('chair')],Object.keys(props).map(kind=>prop(kind))]){
+    const plan={dressing},goal='A quiet doorway.\n'+setRequest(plan);
+    assert.ok(goal.length<705);
+    assert.equal(setChoices('character-designer',goal,plan),undefined);
+    for(const id of ['environment-artist','prop-artist']){
+      const setEdits=setChoices(id,goal,plan);
+      assert.equal(setChoices(id,goal.replace('Now on set','Custom'),plan),undefined);
+      assert.ok(setEdits.length>1);
+      const work={creatorHandoff:{setEdits},delegatedTask:{lead:'Art & Assets Lead'}};
+      const advice=creatorHandoff(work,findSpecialist(id),goal);
+      const pass={response:'change',reason:'The silhouette could blend into the wall.',
+        next:'Look for the doorway at half size.'};
+      assert.deepEqual(advice.format.properties.proposal.enum,setEdits);
+      for(const proposal of setEdits){
+        const reading=advice.read(JSON.stringify({...pass,proposal}));
+        assert.ok(reading.answer.includes(proposal));
+        if(proposal.startsWith('Keep'))continue;
+        const draft=stageDirection(setCues(proposal),dressing);
+        assert.ok(draft.modified,proposal);
+        assert.equal(draft.items.length,dressing.length+(proposal.startsWith('Add')?1:-1));
+      }
+      assert.throws(()=>advice.read(JSON.stringify({...pass,proposal:'Add a stone pillar.'})),/available change/u);
+      const repair=advice.repair();
+      assert.deepEqual(repair.format.required,['proposal']);
+      assert.ok(repair.read(JSON.stringify({proposal:setEdits[0]})).answer.includes(setEdits[0]));
+    }
   }
 });
 
@@ -349,6 +382,14 @@ test('playable proposals can name a fork but cannot select footage or add work',
 test('the department lead can only address the selected roles with distinct plain assignments', () => {
   const crew = ['editor', 'film-director'];
   const plan = { editor: 'Trim the opening.', 'film-director': 'Choose the angle.' };
+  const format=delegationFormat(crew);
+  for(const id of crew){
+    const sentence=new RegExp(format.properties[id].pattern,'u');
+    assert.match(plan[id],sentence);
+    assert.match("Choose the actor’s eyeline at 2.5 seconds.",sentence);
+    assert.doesNotMatch(JSON.stringify({task:plan[id]}),sentence);
+    assert.doesNotMatch(JSON.stringify([plan[id]]),sentence);
+  }
   assert.deepEqual(delegationReport(crew, JSON.stringify(plan)).data.delegation.map(job => job.id), crew);
   for (const invalid of [null, { editor: 'Unfinished.' }, { ...plan, producer: 'Send it.' }, { ...plan, editor: '' },
     { ...plan, editor: 'a'.repeat(241) }, { ...plan, editor: '{"task":"send"}' }, { ...plan, editor: plan['film-director'] }]) {
