@@ -185,7 +185,7 @@ func acting(rig: Dictionary, state, lead: bool) -> void:
     var point: Vector2 = state.point
     var yaw: float = state.turn if lead else atan2(point.x - data.x, point.y)
     if data.external:
-        yaw += deg_to_rad(data.yaw - (data.mark if state.settings.has("talk") else 0.0))
+        yaw += deg_to_rad(data.yaw - (data.mark if state.settings.has("talk") or scene.has("floor") else 0.0))
     node.rotation.y = yaw
     node.position = Vector3(point.x, 0, point.y) if lead else Vector3(data.x, 0, 0)
     var motion: String = state.motion if lead else state.guest
@@ -227,6 +227,25 @@ func direct(state) -> void:
     camera.position = center + tilt.normalized() * lerpf(wide, close, focus)
     camera.look_at(center)
 
+# Continue the film from the actual approach point, even if a player
+# stopped short of the centre of the mark. Keep authored object cameras.
+func rejoin_player(state) -> void:
+    if state.chosen == "" or not scene.has("floor") or not scene.floor.routes[state.chosen].has("face"):
+        return
+    var player: Dictionary = company[state.actor]
+    var data: Dictionary = player.data
+    var node: Node3D = player.node
+    var before := node.position
+    node.position = Vector3(state.point.x, 0, state.point.y)
+    node.rotation.y = state.turn + deg_to_rad(data.yaw - data.mark)
+    for part in scene.shots:
+        if state.frame >= part.end:
+            continue
+        var shot: Dictionary = scene.plan.shots[int(part.index)]
+        if not shot.has("track") and (shot.view == data.slot or shot.view == "stage" and company.size() == 1):
+            camera.position += node.position - before
+        break
+
 func draw_frame(state) -> void:
     if state.time < last_time or not state.interactive:
         focus = 0
@@ -254,6 +273,7 @@ func draw_frame(state) -> void:
         camera.position = Vector3(v[0], v[1], v[2])
         camera.quaternion = Quaternion(v[3], v[4], v[5], v[6]).normalized()
         camera.fov = v[7]
+        rejoin_player(state)
     if weather:
         weather.sample_at(float(state.frame) / fps + (state.time if state.interactive else 0.0), camera.global_position)
     last_time = state.time

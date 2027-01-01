@@ -41,13 +41,23 @@ func run() -> void:
     tick(94)
     assert(s.side == "left" and player.assigned_animation == "Take1")
     assert(s.point.distance_to(s.goal("left")) < 0.04)
+    # Reuse the object cut as a film reaction after this choice.
+    s.settings.left.first = 1
+    s.settings.left.last = 1
     app.perform("confirm")
     tick(25)
     assert(s.motion == "greet" and player.assigned_animation == "Take5")
     assert(absf(player.current_animation_position - 25.0 / 24.0) < 0.005)
     tick(49)
+    assert(s.mode == "ending")
+    var mark: Vector3 = app.stage.company[0].node.position
+    assert(mark.distance_to(Vector3(s.point.x, 0, s.point.y)) < 0.001)
+    assert(absf(app.stage.camera.position.x - 1.52) < 0.001)
+    tick(12)
     assert(s.mode == "done")
     app.perform("restart")
+    tick(1)
+    assert(absf(app.stage.company[0].node.position.x) < 0.001)
     app.perform("skip")
     tick(1)
     assert(s.mode == "move" and s.frame == 71)
@@ -60,5 +70,10 @@ func run() -> void:
     assert(s.motion == "guard" and player.assigned_animation == "Take6")
     tick(50)
     assert(s.mode == "done")
+    s.watch(36, 72, "ending")
+    tick(1)
+    var pos: Vector3 = app.stage.company[0].node.position
+    assert(pos.distance_to(Vector3(s.point.x, 0, s.point.y)) < 0.001)
+    assert(absf(app.stage.camera.position.x - s.point.x - s.scene.camera[s.frame][0]) < 0.001)
     print("Both paths played")
     quit()

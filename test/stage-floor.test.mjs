@@ -1,7 +1,10 @@
 import {test} from 'node:test';
+import * as T from 'three';
+import {performer,stageCamera,frameCamera,rejoinPlayer} from '../src/figure/stage-blocking.mjs';
+import {insertView} from '../src/figure/stage-insert.mjs';
 import assert from 'node:assert/strict';
 import {stageHost,chrome} from './fixtures/stage-host.mjs';
-import {coverage,readStage} from '../src/figure/stage.mjs';
+import {coverage,shot,readStage} from '../src/figure/stage.mjs';
 import {prop,stageLayout,layouts} from '../src/figure/stage-dressing.mjs';
 import {footprint,withChoices} from '../src/figure/stage-floor.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
@@ -9,6 +12,51 @@ import {firstPlay,startWalk,walkStep,confirmMark,readPlay} from '../src/figure/i
 
 const mark=(kind,x,z,role,yaw=0)=>({...prop(kind,x,z,'oak',yaw),role});
 const play=(items,pair=false)=>readStage({...coverage(pair),dressing:items},pair);
+
+test('a reaction keeps the manual position and moves a following camera without shifting a fixed cut',()=>{
+  const plan=play([mark('clock',160,-110,'right')]);
+  const landing={slot:'a',x:1.54,z:-.36,yaw:2.98};
+  const actor=performer(T,new T.Scene(),{...defaultFigure,motion:'walk'});
+  const camera=stageCamera(T);
+  plan.a.finish='enter';
+  try{
+    const put=()=>{
+      actor.place(plan,2,false,1);
+      return frameCamera(T,camera,[actor],plan,2,1280,720);
+    };
+    for(const [s,follow] of [[shot('a'),true],[shot('stage'),true],
+      [insertView(shot(),[1600,1070,-1100,660,2140,498]),false],
+      [{...shot('a'),track:Array(48).fill([0,1,4,0,0,0,1,34,4,0])},false]]){
+      plan.shots=[{...s,pull:Array(48).fill(0)}];
+      const focus=put(),before=camera.position.clone();
+      const rig=actor.animation.rig;
+      const base=actor.monitor.localToWorld(new T.Vector3(0,0,rig.base.position.z+rig.frame.position.z));
+      const result=rejoinPlayer(T,landing,camera,[actor],plan,2,focus);
+      assert.deepEqual(actor.monitor.position.toArray(),[landing.x,0,landing.z]);
+      assert.equal(actor.monitor.rotation.y,landing.yaw);
+      assert.ok(Math.abs(rig.base.position.z+rig.frame.position.z)<1e-8);
+      assert.ok(actor.face.distanceTo(rig.head.getWorldPosition(new T.Vector3()))<1e-6);
+      const moved=before.clone();
+      if(follow)moved.add(actor.monitor.position).sub(base);
+      assert.ok(camera.position.distanceTo(moved)<1e-6);
+      assert.ok(result.distance>0);
+      put();
+      assert.ok(camera.position.distanceTo(before)<1e-6);
+      assert.equal(actor.monitor.position.z,0);
+    }
+  }finally{actor.dispose();}
+});
+
+test('an imported performer keeps its forward calibration while facing the destination',()=>{
+  const root=new T.Group();
+  root.scale.setScalar(.65);
+  const subject={monitor:root,face:new T.Vector3(0,1.6,0)};
+  const plan=coverage(false);
+  plan.a.avatar={yaw:-90};
+  rejoinPlayer(T,{slot:'a',x:.73,z:.18,yaw:Math.PI/2},stageCamera(T),[subject],plan,0,{});
+  assert.equal(root.rotation.y,0);
+  assert.ok(subject.face.distanceTo(new T.Vector3(.73,1.6,.18))<1e-6);
+});
 
 test('a free walk stops and slides, assisted walks can turn corners from either side',()=>{
   const plan=play([mark('crate',-115,0,'block'),mark('clock',-208,-163,'left',29),
