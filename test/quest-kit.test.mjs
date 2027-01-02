@@ -50,6 +50,7 @@ test('an RPG kit keeps the branching quest, geometry and dialogue without privat
   const dir=await mkdtemp(join(tmpdir(),'gb-quest-kit-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','level.json','godot/project.godot','godot/course.json','godot/Rules.gd',
+    'godot/gamebrain-godot.json','godot/Ready.gd','godot/smoke.gd','godot/export_presets.cfg',
     'godot/Quest.gd','godot/Quest.tscn','godot/Hud.gd','godot/Scenery.glb','godot/Portrait.gd',
     'godot/maker.glb','godot/envoy.glb','godot/keeper.glb','godot/ally.glb'];
   const files=new Map();

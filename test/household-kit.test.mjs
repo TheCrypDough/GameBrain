@@ -55,6 +55,7 @@ test('a household kit preserves resident names and the exact home without leakin
   const dir=await mkdtemp(join(tmpdir(),'gb-day-kit-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','level.json','godot/project.godot','godot/course.json','godot/Rules.gd',
+    'godot/gamebrain-godot.json','godot/Ready.gd','godot/smoke.gd','godot/export_presets.cfg',
     'godot/Home.gd','godot/Home.tscn','godot/Hud.gd','godot/Scenery.glb','godot/A.glb','godot/B.glb'];
   const files=new Map();
   try{

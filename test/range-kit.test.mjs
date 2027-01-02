@@ -64,6 +64,7 @@ test(kind+' kits keep the level and controls private until the owner downloads t
   const dir=await mkdtemp(join(tmpdir(),'gb-course-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const names=['README.md','index.html','level.json','godot/project.godot','godot/course.json','godot/Rules.gd',
+    'godot/gamebrain-godot.json','godot/Ready.gd','godot/smoke.gd','godot/export_presets.cfg',
     ...(island?['godot/Scenery.glb','godot/Island.tscn','godot/Island.gd','godot/Hud.gd','island.vox']:
       shooter?['godot/Scenery.glb','godot/Course.tscn','godot/Course.gd','godot/Hud.gd']:
       ['godot/Level.tscn','godot/Level.gd','godot/Board.gd'])];

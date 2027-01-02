@@ -7484,6 +7484,10 @@ On any of the twelve game starters choose **Download Godot project**. You can do
 
 This downloads editable source and the original player, with no assignment, pitch, mission, play history or later attachments. Read **README.md** before building for a target platform. Engine edits stay in that folder.
 
+To build a player, install matching Godot export templates. Choose **Project → Export**, pick **Linux Desktop**, **Windows Desktop**, **macOS** or **Web**, and export into a separate empty folder. Keep the executable and data pack together. Serve Web builds over HTTP. The macOS bundle ID is a placeholder. Replace it before distributing. Test each device and check signing, rights and credits first.
+
+The extracted **godot** folder also works with the [local Godot worker](../src/godot-runner.mjs). If you authorize it as a workspace, the smoke script opens the main scene and checks its saved state. Each packaged game reports its own startup marker. Try a move and test every linked scene on the target, including watch, skip and the next input.
+
 #### Try with the team
 
 On a saved plan, open a film, animation or game and choose **Try with the team**. Use **Other starting points** to try a different starter. On the idea page the link also appears with the variations for a saved piece that has no editor save yet.
