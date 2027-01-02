@@ -1,6 +1,7 @@
 extends Node3D
 # Same seeded sampler and wave shader as the Environment workspace.
 const Sampler = preload("res://sampler.gd")
+const Snow = preload("res://Snow.gd")
 const Water = preload("res://water.gdshader")
 const MOOD = {
 	"day": ["5aaaae", "ffe7bc", "fff8d7", -55.0, 1.3],
@@ -13,7 +14,10 @@ var sampler: Sampler
 var ocean := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var atmosphere := Environment.new()
-var drops := CPUParticles3D.new()
+var drops: CPUParticles3D
+var horizon: Color
+var snow: Snow
+var dim := 0.0
 var level: float
 var clock: float
 var strength: float
@@ -44,7 +48,14 @@ func setup(data: Dictionary, sea: MeshInstance3D) -> void:
 	var air := WorldEnvironment.new()
 	air.environment = atmosphere
 	add_child(air)
-	make_rain()
+	if data.has("snow"):
+		horizon = Color(palette[1])
+		atmosphere.fog_sky_affect = .4
+		snow = Snow.new()
+		snow.setup(data)
+		add_child(snow)
+	else:
+		make_rain()
 	# Use a subdivided plane for waves. The GLB keeps a light, flat version.
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(512,512)
@@ -65,6 +76,7 @@ func setup(data: Dictionary, sea: MeshInstance3D) -> void:
 	update(0.0,Vector3.ZERO)
 
 func make_rain() -> void:
+	drops = CPUParticles3D.new()
 	var streak := BoxMesh.new()
 	streak.size = Vector3(.012,.58,.012)
 	var wet := StandardMaterial3D.new()
@@ -88,16 +100,25 @@ func update(delta: float, at: Vector3) -> void:
 	clock += delta
 	state = sampler.sample(clock)
 	var rain: float = state.rain
-	var dim := clampf(rain/78.0,0.0,1.0)
+	dim = snow.sample_at(state) if snow else clampf(rain/78.0,0.0,1.0)
 	sun.light_energy = strength * (1.0 - dim * .6)
 	atmosphere.fog_density = 1.2/maxf(20.0,state.visibility)
 	atmosphere.ambient_light_energy = .8 - .31*dim
-	drops.emitting = rain > 0.8
-	var wind: Vector2 = state.wind
-	drops.position = at + Vector3(-.06*wind.x,12,.06*wind.y)
-	drops.gravity = Vector3(.36*wind.x,-9.8,-.36*wind.y)
-	drops.scale_amount_min = .2 + .6*dim
-	drops.scale_amount_max = .3 + .8*dim
+	if snow:
+		var cloud := horizon.lerp(Color("8da1b8"), .35 + .55 * dim)
+		cloud *= clampf(strength, .48, 1.0)
+		atmosphere.fog_light_color = cloud
+		atmosphere.fog_density *= .58
+		var sky: ProceduralSkyMaterial = atmosphere.sky.sky_material
+		sky.sky_horizon_color = cloud
+		sky.ground_horizon_color = cloud
+	if drops:
+		drops.emitting = rain > 0.8
+		var wind: Vector2 = state.wind
+		drops.position = at + Vector3(-.06*wind.x,12,.06*wind.y)
+		drops.gravity = Vector3(.36*wind.x,-9.8,-.36*wind.y)
+		drops.scale_amount_min = .2 + .6*dim
+		drops.scale_amount_max = .3 + .8*dim
 	ocean.set_shader_parameter("time_seconds",clock)
 	ocean.set_shader_parameter("wave_height",state.wave_height)
 	ocean.set_shader_parameter("wind_chop",state.wind_chop)

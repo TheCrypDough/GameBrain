@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 
 // Static source only. This endpoint never accepts paths or reads project files.
-const player=['project.godot','World.tscn','World.gd','Explorer.gd','Traveller.gd','RouteHud.gd','Conditions.gd','Opening.gd','README.md','export_presets.cfg'];
+const player=['project.godot','World.tscn','World.gd','Explorer.gd','Traveller.gd','RouteHud.gd','Conditions.gd','Snow.gd','Snow.gdshader','Opening.gd','README.md','export_presets.cfg'];
 const weather=['sampler.gd','water.gdshader','water-surface.gdshaderinc'];
 export async function landscapeRuntime(){
   const files=await Promise.all([...player,...weather].map(async name=>{

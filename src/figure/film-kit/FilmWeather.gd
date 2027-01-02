@@ -42,13 +42,13 @@ func sample_at(seconds: float, at: Vector3) -> void:
     clock = start_time + seconds
     update(0.0, at)
     var wind: Vector2 = state.wind.rotated(heading)
-    drops.position = at + Vector3(-0.06 * wind.x, 12, 0.06 * wind.y)
-    drops.gravity = Vector3(0.36 * wind.x, -9.8, -0.36 * wind.y)
+    if drops:
+        drops.position = at + Vector3(-0.06 * wind.x, 12, 0.06 * wind.y)
+        drops.gravity = Vector3(0.36 * wind.x, -9.8, -0.36 * wind.y)
     ocean.set_shader_parameter("water_drift", state.drift.rotated(heading))
     if leaves:
         leaves.set_shader_parameter("breeze", Vector2(wind.x, -wind.y))
         leaves.set_shader_parameter("moment", clock)
-    var wet := clampf(float(state.rain) / 78.0, 0, 1)
-    key.light_energy = base_key * (1.0 - 0.38 * wet)
-    atmosphere.ambient_light_energy = 0.4 - 0.13 * wet
+    key.light_energy = base_key * (1.0 - 0.38 * dim)
+    atmosphere.ambient_light_energy = 0.4 - 0.13 * dim
     atmosphere.fog_density = maxf(0.0045, atmosphere.fog_density)

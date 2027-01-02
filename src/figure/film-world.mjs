@@ -120,7 +120,7 @@ export function outdoor(site){
   const location=locationGround(site);
   const {east,north,height,plan}=location;
   const weather={east,north,light:site.land.light,bearing:site.bearing,clock:site.clock,
-    conditions:{...plan.profile,waterLevel:plan.water-height}};
+    ...(plan.snow&&{snow:plan.snow,height}),conditions:{...plan.profile,waterLevel:plan.water-height}};
   return {weather,location};
 }
 
