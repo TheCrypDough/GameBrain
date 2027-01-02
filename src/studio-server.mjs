@@ -727,7 +727,7 @@ const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(
 const assetRegisterRoute = new RegExp(`^/studio/projects/(${uuid})/content/register(?:/(${uuid})(?:/(update|variant))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
-const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
+const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still|screen))?)?$`);
 const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/(pin|titles|godot|unity|unreal)$`);
 const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|titles|${uuid})(?:/(edit|crew|reframe))?)?$`);
 const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit|crew|play))?)?$`);
@@ -2385,7 +2385,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const walkMatch=path.match(walkRoute);
         if(walkMatch){
           back='/studio/projects/'+walkMatch[1]+'/places/floors/'+walkMatch[2]+'/direct'+(walkMatch[3]?'/'+walkMatch[3]:'');
-          return await directWalk(walkMatch,{store,formData,request,response,page,redirect,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,check(){
+          return await directWalk(walkMatch,{store,reviewMedia,formData,request,response,page,redirect,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }
@@ -2745,7 +2745,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const frameNoteMatch=path.match(frameNoteRoute);
         if(frameNoteMatch){
           back='/studio/projects/'+frameNoteMatch[1]+'/content/frame-notes';
-          return await serveFrameNotes(frameNoteMatch,{store,libraryFiles,sheetWorker,request,response,query:url.searchParams,formData,page,
+          return await serveFrameNotes(frameNoteMatch,{store,libraryFiles,reviewMedia,redirect,sheetWorker,request,response,query:url.searchParams,formData,page,
             render:frameNotesPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
@@ -4102,6 +4102,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
+          const libraryScreen = !trial && selected && view.id === 'preview' && store.pinReviews.original(projectId, selected.id);
+          if (libraryScreen?.pinned) libraryScreen.clock = store.frameNotes.open(projectId, libraryScreen.pin).clock;
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           const routing = store.missions.consultations.routing(projectId);
           return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
@@ -4109,7 +4111,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             addLeads:!!(planningAvailable&&chatScope&&!checkIn&&store.missions.planningExpansion(projectId,join(prototypeWorkspace,projectId))),
             clients: clientAssignments(projectId, routing),
             reviewModels:leadModels(projectId,routing,runner),
-            crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
+            crew, libraryScreen, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),

@@ -932,7 +932,18 @@ export function crewUpdate(base, row, onResult = false) {
     <a ${open} href="${base}/missions/${e(row.id)}">${action} ↗</a></div>`;
 }
 
-function crewReview(base, { crew, crewReply, feed, filmPaths, missionDispatch }) {
+function libraryReview(base, { libraryScreen: screen, selected }) {
+  if (!screen) return '';
+  const path = base+'/content/frame-notes/'+screen.pin;
+  return `<section class="lc-check lc-pin" data-screening-focus>
+    <strong>Screening question</strong>
+    <p dir="auto" class="prose" data-screening-question>${e(selected.notes)}</p>
+    ${screen.pinned?`<a ${open} href="${path}" data-screening-notes data-rate="${screen.clock?.fps??''}" data-count="${screen.clock?.frames??''}">Frame notes ↗</a> · `:'<p>Original unpinned. Watching the review copy.</p>'}
+    <a ${open} href="${base}/finish?revision=${selected.id}">Finish &amp; share ↗</a>
+  </section>`;
+}
+
+function crewReview(base, { crew, crewReply, feed, filmPaths, missionDispatch, libraryScreen }) {
   if (!crew) return '';
   const { chat } = feed;
   const paths = crew.format === 'interactive';
@@ -958,6 +969,7 @@ function crewReview(base, { crew, crewReply, feed, filmPaths, missionDispatch })
         <input type="hidden" name="manifest" value="${crew.manifest}">` : ''}
       ${crew.source === 'preview' ? `<input type="hidden" name="positionMs">
         <button type="button" class="quiet" data-crew-time hidden>Use playback time</button>` : ''}
+      ${libraryScreen?'<button class="quiet" type="button" data-question-from-pin hidden>Add screening question</button>':''}
       <label>${prompt}<textarea name="question" rows="3" maxlength="${specialistMessageLimit}" required></textarea></label>
       <button type="submit" class="action">${chat.mode === 'yolo' ? 'Ask the team · Scoped YOLO' : 'Draft team review'}</button>
       ${missionDispatch ? '' : '<small>Dispatch held. The team will wait until dispatch resumes.</small>'}
@@ -1144,6 +1156,7 @@ export function liveCanvasPage(project, settings) {
           ${settings.kept ? `<p class="lc-kept"><a ${open} href="${target}/story#crew">${e(settings.kept.review.point.label)} · Replay the saved change ↗</a>
             <br>Kept from ${e(settings.kept.name)} · ${e(settings.kept.review.steps[2].advice.check)}
             ${settings.kept.review.production ? `<br><a ${open} href="${base}/workbench/browser-qa?revision=${selected.id}#story-checks">Retest both endings and compare ↗</a>` : ''}</p>` : ''}
+          ${libraryReview(base,settings)}
           ${settings.teaserMoment ? `<a class="lc-teaser" ${open} href="${momentPath(base, selected.id, settings.teaserMoment)}">Make a teaser ↗</a>` : ''}
           ${sceneHistory(project.id, target, settings)}
           ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings) + crewReview(base, settings)}

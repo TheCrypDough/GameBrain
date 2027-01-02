@@ -98,6 +98,23 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
         return { id: media.id, sha256: media.sha256, duration: info.durationSeconds };
       });
     },
+    // Keep only a verified private copy. The Library rechecks its source
+    // after the last byte is read, before a revision can refer to the copy.
+    async attachPin(libraryFiles,file,save) {
+      if(!['video/mp4','video/webm'].includes(file.preview))throw new StudioError('Choose a pinned video.');
+      let copy,kept=false;
+      try{
+        await libraryFiles.withVerifiedVersion(file,async(handle,info)=>{
+          copy=await snapshot(handle,info,file.preview);
+        });
+        if(copy.sha256!==file.sha256||copy.size!==file.size)throw new StudioError('The pinned video changed.',409);
+        const result=await save(copy);
+        kept=result.created;
+        return result;
+      }finally{
+        if(copy&&!kept)await unlink(join(storageDirectory,copy.id));
+      }
+    },
     // Each attached revision owns its preview ID. Only copy when an earlier
     // revision already uses the render, and roll back if the revision fails.
     async attachCaptioned(render, save) {

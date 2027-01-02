@@ -17,6 +17,7 @@ function movieCard(base,path,movie){
       <button type="button" data-view disabled>Match in 3D</button>
       ${pinned?`<a data-annotate="${base}/content/frame-notes/${pin.id}">Frame notes</a>`:''}
       <a href="${media}/download">Download MP4</a>
+      ${pinned&&movie.review?`<a data-open-screen href="${base}/content/frame-notes/${pin.id}/screen">Review on Canvas</a>`:''}
     </div>
     <p data-where>Pause at the moment you want to inspect.</p>
     ${pinned?'':`<p>This movie is in the Library. Pin it to the project to use frame notes.</p>
@@ -150,9 +151,10 @@ export async function directWalk([,p,id,key,action],tools){
     return redirect(response,path+'/'+book.save(p,id,record));
   }
   const printing=Boolean(tools.filmPrinter?.ready&&tools.libraryFiles);
+  const links=rows=>rows.map(m=>({...m,review:!!tools.reviewMedia?.attachPin}));
   if(action==='movie'||action==='progress')return printRoute(p,id,key,action,path,{...tools,fragment(walk,movies){
     response.writeHead(200,{'Content-Type':'text/vnd.gamebrain.movie; charset=utf-8'});
-    response.end(moviePanel(base,path+'/'+key,walk,movies,printing));
+    response.end(moviePanel(base,path+'/'+key,walk,links(movies),printing));
   }});
   if(request.method==='POST'&&action==='game'){
     const fields=await formData(request,6144,['title','goal','label','confirm']);
@@ -168,7 +170,7 @@ export async function directWalk([,p,id,key,action],tools){
     down:take.fields.down,manual:!!take.fields.input});
   const clean=take?.clean??book.geometry(p,id);
   const games=take?book.games(p,key):[];
-  const films=take?store.locationFilms.list(p,take):[];
+  const films=take?links(store.locationFilms.list(p,take)):[];
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src-attr 'none'");
   return page(response,directorPage({base,path,place,take,list,clean,games,films,printing,ready:Boolean(webBuilds)}));

@@ -1439,7 +1439,7 @@ export function coverTrialsPage(view){
   return layout('Compare covers',coverTrialContent(view,e),'studio');
 }
 export function frameNotesPage(view){
-  return layout('Frame notes',frameNoteContent(view,e),'studio');
+  return layout(view.screen?'Private screening':'Frame notes',frameNoteContent(view,e),'studio');
 }
 export function editRecordingsPage(view) {
   return layout('Edit recordings',editPage(view,e),'studio');
