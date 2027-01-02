@@ -17,7 +17,7 @@ const modules=new Map([
     ['rule-lab/'+name+'.mjs',new URL('../rule-lab/'+name+'.mjs',import.meta.url)]),
   ...['choice','model','plates','frame','image','offline','play'].map(name=>
     ['multiplane/'+name+'.mjs',new URL('../multiplane/'+name+'.mjs',import.meta.url)]),
-  ...['model','paint'].map(name=>['cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)]),
+  ...['model','paint','study','offline'].map(name=>['cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)]),
   ...['offline','trip','ride-desk','ride-reel','replay-desk','edit-angles','rally','skimmer','trip-controls','opening-player','shots','meeting','partner','escort','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
@@ -48,7 +48,7 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:({timing:'exposure/offline.mjs',challenge:'rule-lab/boot.mjs',multiplane:'multiplane/offline.mjs',landscape:'landscape/offline.mjs',inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+  input:({cel:'cels/offline.mjs',timing:'exposure/offline.mjs',challenge:'rule-lab/boot.mjs',multiplane:'multiplane/offline.mjs',landscape:'landscape/offline.mjs',inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
     encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',

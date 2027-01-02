@@ -232,6 +232,8 @@ test('a creator reopens two starting boards after editing the rules and returns 
   assert.equal(await el('svg [id]').evaluateAll(rows=>new Set(rows.map(r=>r.id)).size===rows.length),true);
   await el('[data-open-specialists]').first().tap();
   await el('[id=direction-crew]').waitFor();
+  // The HTML heading can arrive before the game module draws the return.
+  await el('[data-rp=measure]').filter({hasText:/\S/u}).waitFor();
   assert.equal(await el('[data-rp=measure]').innerText(),'0 / 7 gates');
   assert.equal(store.missions.list(p,1).length,0);
 });
@@ -462,6 +464,88 @@ test('step inside a first shot, take either path and return to the same frame wi
   await page.waitForFunction(()=>document.querySelector('[data-ip-play]').textContent==='Pause');
   assert.ok(!store.production.latest(p));
   assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('one pitch can download each starter without taking the brief, crew or project along',
+  {timeout:120000},async t=>{
+  const {store,send,other}=await studio(t);
+  const p=make(store,'A playable film in a signal room. Choose between a barred door and a tall window. Private wording 465.');
+  const {revision,rows,id}=firstPictures(store,store.studioIdea(p));
+  const root=base(p)+'/production/first?revision='+revision;
+  const names=new Set();
+  for(const [i,row] of rows.entries()){
+    const response=await send(root+'&offline='+i);
+    assert.equal(response.status,200,row.label);
+    assert.match(response.headers.get('cache-control'),/no-store/u);
+    const name=response.headers.get('content-disposition');
+    assert.match(name,/^attachment; filename="GameBrain-[a-z-]+\.html"$/u);
+    assert.ok(!names.has(name),name);
+    names.add(name);
+    const html=await response.text();
+    assert.ok(html.includes("default-src 'none'"));
+    for(const word of [p,id,revision,'Private wording 465','Studio lead','Choose between a barred door and a tall window.'])
+      assert.ok(!html.includes(word),row.label+' leaked '+word);
+  }
+  assert.equal(names.size,15);
+  for(const extra of ['&offline=0&option=1','&offline=00','&offline=0&offline=0','&offline=17','&offline=-1'])
+    assert.equal((await send(root+extra)).status,400);
+  assert.ok(!(await send(root+'&offline=0',undefined,false)).ok);
+  assert.equal((await send(root.replace(p,other)+'&offline=0')).status,409);
+  assert.ok(!store.production.latest(p));
+  assert.equal(store.missions.list(p,5).length,0);
+  assert.equal((await send(base(p)+'/production/first',{id,revision,option:'1'})).status,303);
+  assert.equal((await send(root+'&offline=0')).status,409);
+  const plan=store.production.latest(p);
+  const path=base(p)+'/production/'+plan.id+'/'+plan.outputs[0].id+'/setup';
+  assert.equal((await send(path+'?offline=0')).status,200);
+});
+
+test('downloaded scene, animation and race open with the network disconnected',
+  {skip:!chrome,timeout:85000},async t=>{
+  const {pathToFileURL}=await import('node:url');
+  const {store,origin,accessKey}=await studio(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const mobile={viewport:{width:375,height:812},hasTouch:true};
+  const page=await browser.newPage({...mobile,acceptDownloads:true});
+  const copy=await browser.newPage({...mobile,offline:true});
+  const errors=[],network=[];
+  for(const item of [page,copy]){
+    item.setDefaultTimeout(20000);
+    item.on('pageerror',e=>errors.push(e.message));
+    item.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  }
+  copy.on('request',r=>{if(/^https?:/u.test(r.url()))network.push(r.url())});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s);
+  async function offline(name){
+    const [file]=await Promise.all([page.waitForEvent('download'),el('[data-ip-download]').tap()]);
+    assert.equal(file.suggestedFilename(),'GameBrain-'+name+'.html');
+    // Use an HTML extension inside the browser's temporary downloads directory.
+    const path=(await file.path())+'.html';
+    await file.saveAs(path);
+    await copy.goto(pathToFileURL(path).href);
+    assert.ok(await copy.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const p=make(store,'A playable film in a signal room. Choose between a barred door and a tall window.');
+  await page.goto(origin+base(p)+'/idea');
+  await offline('scene');
+  await copy.locator('[data-ip-skip]').tap();
+  await copy.locator('[data-ip-right]').filter({hasText:'window'}).waitFor();
+  await el('[data-ip-choice]').selectOption({label:'Cel Studio'});
+  await offline('animation');
+  await copy.locator('input').press('End');
+  assert.equal(await copy.locator('output').innerText(),'32 / 32');
+  await copy.getByRole('button',{name:'Replay'}).tap();
+  await copy.getByRole('button',{name:'Pause'}).waitFor();
+  const race=make(store,'A book. A 3D racing game over a snowy coast.');
+  await page.goto(origin+base(race)+'/idea');
+  await offline('race');
+  await copy.locator('[data-tr-skip]').tap();
+  await copy.locator('[data-ride-target]').filter({hasText:'Gate 1'}).waitFor();
+  for(const id of [p,race])assert.ok(!store.production.latest(id));
+  assert.deepEqual(network,[]);
   assert.deepEqual(errors,[]);
 });
 

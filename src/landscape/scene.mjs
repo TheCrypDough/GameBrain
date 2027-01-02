@@ -4,15 +4,7 @@ import {canopy} from './canopy.mjs';
 import {uniforms,light,terrainPaint,skyDome,groundShader,seaShader,plantShader} from './light.mjs';
 import {relief,woodland,rainfall,snowfall,shadows} from './mesh.mjs';
 
-export const frames={
-  vista:['Vista',-18,14,225],
-  water:['Low',0,6,145],
-  survey:['Above',0,88,710]
-};
-export function angle(view){
-  const [,turn,tilt,distance]=frames[view];
-  return {turn,tilt,distance};
-}
+export {frames,angle} from './plan.mjs';
 
 export function eye(view,grid,plan){
   if(view.lens){

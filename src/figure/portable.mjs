@@ -45,10 +45,10 @@ export async function standalone(game,content,level=null,opening=null){
 }
 
 export async function standalonePage(game,content,level=null,opening=null){
-  if(!['timing','challenge','multiplane','landscape','movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
+  if(!['cel','timing','challenge','multiplane','landscape','movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
-  const [player,base,css,extra]=await Promise.all([playerScript(game),game==='timing'?source('../rule-lab/style.css'):['multiplane','challenge'].includes(game)?'':source('style.css'),
-    game==='timing'?source('../exposure/style.css'):game==='challenge'?source('../rule-lab/play.css'):game==='multiplane'?source('../multiplane/play.css'):game==='landscape'?source('../landscape/trip.css'):source(['quest','levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
+  const [player,base,css,extra]=await Promise.all([playerScript(game),game==='timing'?source('../rule-lab/style.css'):['cel','multiplane','challenge'].includes(game)?'':source('style.css'),
+    game==='cel'?source('../cels/offline.css'):game==='timing'?source('../exposure/style.css'):game==='challenge'?source('../rule-lab/play.css'):game==='multiplane'?source('../multiplane/play.css'):game==='landscape'?source('../landscape/trip.css'):source(['quest','levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
     game==='quest'?source('../quest/style.css'):game==='voxel'?source('../voxel/style.css'):game==='life'?source('../life/style.css'):game==='shooter'?source('../range/style.css'):'']);
   const script=(opening?.begin??'')+player;
   const style=base+css+extra+(opening?.style??'')+`
@@ -69,7 +69,7 @@ export async function standalonePage(game,content,level=null,opening=null){
   const html=`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">${entry}
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${opening?escape(opening.title):game==='timing'?'Motion · GameBrain':game==='challenge'?'Rule lab challenge':game==='multiplane'?'Playable scene':game==='landscape'?'Field trip':game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
+<title>${opening?escape(opening.title):game==='cel'?'Drawn animation · GameBrain':game==='timing'?'Motion · GameBrain':game==='challenge'?'Rule lab challenge':game==='multiplane'?'Playable scene':game==='landscape'?'Field trip':game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
 <body>${body}<script type="module">${script}</script></body></html>`;
   return {html,policy};
 }

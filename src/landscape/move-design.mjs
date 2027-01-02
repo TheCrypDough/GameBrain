@@ -1,5 +1,16 @@
+import {angle,landKind,openingClock,readLand,landSettings} from './plan.mjs';
+import {createGrid,landscapePlants} from './grid.mjs';
 import {arrival,survey,clamp,radians,distance,bearing} from './traversal.mjs';
 import {fps,mark} from './shots.mjs';
+
+// The monitor and the portable walk or race use identical camera marks.
+export function starterLand({land,surface,travel}){
+  const file={kind:landKind,land,surface,frame:{...angle('vista'),clock:openingClock(land)}};
+  const data=readLand(file),plan=landSettings(data);
+  const grid=createGrid(plan),plants=landscapePlants(grid,plan);
+  file.shots=worldOpening(grid,plan,plants,travel);
+  return {file,grid,plants,data,plan};
+}
 
 // The same choices drive a manual setup and the camera crew's proposals.
 export const moveFields={

@@ -81,11 +81,14 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
   });
 }
 
+export function levelPlayer(data,kind){
+  return standalonePage(kind.player,escape=>levelContent({view:{data,rehearsal:true},portable:true},escape));
+}
+
 export async function previewLevel(data,kind,response,verify){
   // Use the packaged player's exact script and style hashes. Only this
   // read-only starter may be framed here. No project media or network.
-  const player=await standalonePage(kind.player,escape=>
-    levelContent({view:{data,rehearsal:true},portable:true},escape));
+  const player=await levelPlayer(data,kind);
   return servePlayer(player,response,verify);
 }
 

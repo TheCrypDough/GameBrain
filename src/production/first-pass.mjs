@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {formats,suggestOutputs,playKinds} from './plan.mjs';
+import {downloadStarter} from './portable-start.mjs';
 import {ideaProduction} from './opening.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
@@ -71,7 +72,8 @@ async function tryGame(preview,response,read){
 // Read exactly one active piece on demand. A book opens in Manuscript.
 // Private planning text stays here even if the player has a linked project.
 export function piecePictures(owner,plan,piece,{store,request,response,query,check}){
-  if(request.method!=='GET'||query.size&&!(query.size===1&&query.has('option')))
+  const offline=query.has('offline');
+  if(request.method!=='GET'||query.size&&!(query.size===1&&(query.has('option')||offline)))
     throw new StudioError('Choose a single piece to preview.');
   function read(){
     check();
@@ -81,9 +83,10 @@ export function piecePictures(owner,plan,piece,{store,request,response,query,che
     if(!row||['book','other'].includes(row.kind))throw new StudioError('Choose a visual piece.',404);
     const choices=preparedChoices(saved,row);
     if(!query.size)return {row,choices};
-    const index=query.get('option');
+    const index=query.get(offline?'offline':'option');
     return selected(index,choices);
   }
+  if(offline)return downloadStarter(store.filmStage,response,read);
   const result=read();
   if(query.size)return tryGame(result,response,read);
   const {row,choices}=result,home='/studio/projects/'+(row.project??owner);
@@ -106,7 +109,7 @@ function currentDraft(store,p,{id,revision,option}){
 // Rebuild a single visual piece from the current suggestion. A URL cannot
 // supply a pitch, editor settings, or the ID of another project's piece.
 function tryProposal(p,{store,query,response,check}){
-  const play=query.has('option');
+  const offline=query.has('offline'),play=offline||query.has('option');
   if(query.size!==2+Number(play)||!query.has('piece')||!(/^(0|[1-9]\d?)$/u.test(query.get('piece'))))
     throw new StudioError('Choose one of the suggested pieces.');
   function read(){
@@ -118,8 +121,9 @@ function tryProposal(p,{store,query,response,check}){
     const row=draft.outputs[Number(query.get('piece'))];
     if(!row||['book','other'].includes(row.kind))throw new StudioError('Choose a visual piece.',404);
     const choices=preparedChoices({vision:idea.body,outputs:draft.outputs},{...row,id:'preview'});
-    return play?selected(query.get('option'),choices):{row,choices};
+    return play?selected(query.get(offline?'offline':'option'),choices):{row,choices};
   }
+  if(offline)return downloadStarter(store.filmStage,response,read);
   const result=read();
   if(play)return tryGame(result,response,read);
   const rows=settings(store,result.choices);
@@ -130,13 +134,15 @@ function tryProposal(p,{store,query,response,check}){
 export function playPicture(p,tools){
   const {store,query,response,check}=tools;
   if(query.has('proposal'))return tryProposal(p,tools);
-  if(query.size!==2||!query.has('revision')||!query.has('option'))
+  const offline=query.has('offline');
+  if(query.size!==2||!query.has('revision')||!offline&&!query.has('option'))
     throw new StudioError('Choose one preview from this idea.');
-  const fields=Object.fromEntries(query);
+  const fields={revision:query.get('revision'),option:query.get(offline?'offline':'option')};
   const read=()=>{
     check();
     return currentDraft(store,p,fields).choices[fields.option].preview;
   };
+  if(offline)return downloadStarter(store.filmStage,response,read);
   return tryGame(read(),response,read);
 }
 
@@ -213,6 +219,10 @@ export function picturePanel(base,pass,e){
         <small>Try a starter here. Save the plan below to edit it. Nothing goes to the crew.</small>
       </div>`:''}
       ${shared?'':'<button type="submit" class="action">Save plan and open editor →</button><small>Private draft. Previewing here leaves the plan and crew untouched.</small>'}
+      <div data-ip-portable>
+        <button type="button" class="quiet" data-ip-download disabled>Download offline</button>
+        <small role="status" data-ip-download-note></small>
+      </div>
     </div>`;
   if(shared)return `<div class="ip-start" data-saved-picture hidden>${content}</div>`;
   return `<form class="ip-start" data-first-picture method="post" action="${base}/production/first" aria-label="First pass">

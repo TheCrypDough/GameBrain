@@ -42,6 +42,16 @@ export function readLand(file){
   }
   return land;
 }
+export const frames={
+  vista:['Vista',-18,14,225],
+  water:['Low',0,6,145],
+  survey:['Above',0,88,710]
+};
+export function angle(view){
+  const [,turn,tilt,distance]=frames[view];
+  return {turn,tilt,distance};
+}
+
 export function readView(file){
   const {frame}=file;
   if(frame===undefined)return {clock:0};

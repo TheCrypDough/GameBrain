@@ -8,6 +8,49 @@ const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
 const test=get('try'),alternate=get('alternate'),game=document.querySelector('[data-ip-game]');
 let controller,view,frame=0,tick=0,explore,active;
+const download=get('download'),downloadNote=get('download-note');
+const offlineHint='One HTML file. Only this starter travels with it. No pitch, team notes or saved work.';
+let pending;
+function setupURL(key){
+  const url=new URL(saved?active.dataset.ipUrl:form.action,location.href);
+  if(!saved)url.searchParams.set('revision',form.elements.revision.value);
+  url.searchParams.set(key,choice.value);
+  return url;
+}
+function cancelDownload(){
+  pending?.abort();
+  pending=undefined;
+  download.disabled=true;
+  downloadNote.textContent='';
+}
+download.onclick=async()=>{
+  if(pending||choice.disabled||!choice.selectedOptions.length)return;
+  const url=setupURL('offline');
+  pending=new AbortController();
+  const {signal}=pending;
+  download.disabled=true;
+  downloadNote.textContent='Preparing your offline copy…';
+  try{
+    const response=await fetch(url,{signal,redirect:'error'});
+    const filename=/^attachment; filename="(GameBrain-[a-z-]+\.html)"$/u.exec(response.headers.get('Content-Disposition'))?.[1];
+    if(!response.ok||!filename||!response.headers.get('Content-Type')?.startsWith('text/html'))throw Error();
+    const body=await response.blob();
+    if(signal.aborted)return;
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(body);
+    link.download=filename;
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    link.click();
+    downloadNote.textContent='Open '+filename+' in a browser to try it offline.';
+  }catch{
+    if(!signal.aborted)downloadNote.textContent='Could not prepare the file. Check your connection or reopen the current plan.';
+  }finally{
+    if(!signal.aborted){
+      download.disabled=false;
+      pending=undefined;
+    }
+  }
+};
 const recalled=new Map();
 const report=get('report'),single={};
 function clearReport(){
@@ -63,6 +106,11 @@ async function select(position=0){
   view=null;
   clearReport();
   const {picture,label,summary,tip,href}=JSON.parse(choice.selectedOptions[0].dataset.setup);
+  cancelDownload();
+  download.disabled=false;
+  download.textContent='Download '+(picture.kind==='scene'?'playable scene':picture.kind==='drawing'?'animation':
+    picture.kind==='landscape'?picture.drive?'race':'walk':'game');
+  downloadNote.textContent=offlineHint;
   if(saved){
     if(!pick){
       const link=active.querySelector('[data-piece-go]');
@@ -171,10 +219,7 @@ alternate.onclick=test.onclick=async event=>{
   playerFrame.title='Try the '+label+' starter';
   playerFrame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
   playerFrame.referrerPolicy='no-referrer';
-  const url=new URL(saved?active.dataset.ipUrl:form.action,location.href);
-  if(!saved)url.searchParams.set('revision',form.elements.revision.value);
-  url.searchParams.set('option',choice.value);
-  playerFrame.src=url.href;
+  playerFrame.src=setupURL('option').href;
   game.querySelector('#ip-level').textContent=label;
   game.querySelector('[data-ip-player]').replaceChildren(playerFrame);
   game.showModal();
@@ -206,6 +251,7 @@ choice.onchange=()=>select();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pagehide',event=>{
   pause();
+  pending?.abort();
   if(game?.open)game.close();
   const world=document.querySelector('dialog[data-trip]');
   if(world?.open)world.close();
@@ -239,6 +285,7 @@ async function showPiece(){
   }
   view=null;
   clearReport();
+  cancelDownload();
   form.hidden=!pick;
   host.replaceChildren();
   host.hidden=controls.hidden=choice.disabled=true;
