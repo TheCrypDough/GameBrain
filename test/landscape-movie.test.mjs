@@ -121,6 +121,18 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   await at('match').waitFor();
   await at('seek').fill('7');
   await atFrame(7);
+  assert.equal(await at('ask').getAttribute('href'),'/studio/projects/'+p+'/canvas?studioWork=landing.'+take.id+'.'+result.id+'.7');
+  assert.equal(await at('ask').getAttribute('target'),'_blank');
+  const [draft]=await Promise.all([page.context().waitForEvent('page',{timeout:9000}),at('ask').tap()]);
+  await draft.locator('[data-reference-crew]').click({timeout:9000});
+  assert.ok(await draft.locator('textarea').evaluateAll(rows=>rows.some(t=>t.value.includes('Here · Picture 7 · Shot 1 · 29.5 mm'))));
+  await draft.close();
+  await at('suggestions').locator('summary').tap();
+  await at('feedback').filter({hasText:'No replies yet'}).waitFor({timeout:9000});
+  await at('refresh').tap();
+  await at('feedback').filter({hasText:'No replies yet'}).waitFor({timeout:9000});
+  await at('suggestions').locator('summary').tap();
+  assert.equal(await page.locator('[data-ls-scrub]').inputValue(),'7');
   await at('enter').tap();
   await tr('exit').waitFor();
   assert.equal(await tr('lens').innerText(),'29.5 mm');

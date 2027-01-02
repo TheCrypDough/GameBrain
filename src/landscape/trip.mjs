@@ -221,7 +221,7 @@ export function fieldTrip(root,recording){
         info.options=[{id:'cancel',label:'Stop flight'}];
         info.hint='Steer to take over.';
       }else if(info.options.some(row=>row.id==='guide')){
-        info.options.unshift({id:'travel',label:'Fly there'});
+        info.options.unshift({id:'travel',label:companion.target()?'Fly to beacon':'Fly to partner'});
       }
       panel.draw(info);
     }

@@ -176,12 +176,21 @@ test('a phone can accept a visit, take back flight, return offline and see the s
   await act('talk');
   await act('choose');
   await act('leave');
-  await act('travel');
-  await reply('cancel').waitFor();
-  await page.locator('[data-tr-go="left"]').tap();
+  assert.equal(await reply('travel').innerText(),'Fly to beacon');
+  // Interrupt before a slow touch driver can let the whole flight finish.
+  // The next two flights use the real touch controls at their own speed.
+  assert.ok(await reply('travel').evaluate(button=>{
+    button.click();
+    const moving=!!document.querySelector('[data-reply="cancel"]');
+    document.querySelector('[data-tr-go="left"]').click();
+    return moving;
+  }));
   await reply('travel').waitFor({timeout:5000});
+  await page.locator('[data-tr-go="left"]').tap();
+  assert.equal(await reply('travel').innerText(),'Fly to beacon');
   await act('travel');
   await page.waitForFunction(()=>document.querySelector('[data-partner-panel]').textContent.includes('Promise kept.'));
+  assert.equal(await reply('travel').innerText(),'Fly to partner');
   await act('travel');
   await act('return');
   assert.ok((await text()).includes(fields.return));
