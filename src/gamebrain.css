@@ -622,6 +622,13 @@ body:has(.ip-game[open]) {overflow:hidden}
   field-sizing:content;min-height:5rem;max-height:min(16rem,36svh);overflow:auto
 }
 .ip-start [data-ip-copy] {display:flex;flex-wrap:wrap;align-items:center}
+.ip-start [data-ip-movie] {background:transparent;border:none;margin:0;padding:0;width:100%}
+.ip-start [data-ip-movie] summary {color:#a8e5d6;cursor:pointer;padding:9px 0}
+.ip-start [data-ip-movie] progress {width:100%;accent-color:var(--accent)}
+.ip-start [data-ip-movie] :is(p,button,a) {margin:0 0 9px}
+.ip-start [data-ip-movie-cut] {font-variant-numeric:tabular-nums}
+.ip-start [data-ip-movie-note] {display:block;margin-bottom:10px}
+.ip-start .ip-trim {display:flex;flex-wrap:wrap;gap:0 7px}
 .ip-start [data-ip-portable] {width:100%;padding-top:.85rem;border-top:1px solid var(--rule)}
 .ip-start [data-ip-download] {max-width:100%;white-space:normal}
 .ip-start [data-ip-download-note] {display:block;margin-top:.4rem;overflow-wrap:anywhere}

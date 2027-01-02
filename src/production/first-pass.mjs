@@ -195,6 +195,21 @@ export function picturePanel(base,pass,e){
         <button type="button" data-ip-alternate hidden></button>
       </div>
       <p data-ip-message role="status"></p>
+      <details data-ip-movie hidden>
+        <summary>Make a video</summary>
+        <p>Silent preview. Use the slider above to mark the first and last frames you want to keep.</p>
+        <p data-ip-movie-cut aria-live="polite"></p>
+        <div class="ip-trim">
+          <button type="button" class="quiet" data-ip-movie-first>Start here</button>
+          <button type="button" class="quiet" data-ip-movie-last>End here</button>
+          <button type="button" class="quiet" data-ip-movie-full>Full clip</button>
+        </div>
+        <button type="button" class="action" data-ip-movie-make>Render video</button>
+        <button type="button" class="quiet" data-ip-movie-stop hidden>Cancel</button>
+        <progress aria-label="Frames rendered" data-ip-movie-progress hidden></progress>
+        <small data-ip-movie-note role="status"></small>
+        <a class="action" data-ip-movie-file hidden>Download video</a>
+      </details>
       <details data-ip-report hidden>
         <summary>Compare paths</summary>
         <p data-ip-next></p>
@@ -210,15 +225,15 @@ export function picturePanel(base,pass,e){
       <label><span data-ip-title>${e(title)} · Start in</span>
         <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}"${entry.picture?.kind==='landscape'?' data-ip-landscape':''} data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
       </label>
-      <div aria-live="polite">
-        <p data-ip-summary></p>
-        <p data-ip-tip></p>
-      </div>
       ${pass.proposal?`<div class="ip-decide" data-ip-trial>
         <a class="action" href="#shared-plan">Review the plan ↓</a>
         <small>Try a starter here. Save the plan below to edit it. Nothing goes to the crew.</small>
       </div>`:''}
       ${shared?'':'<button type="submit" class="action">Save plan and open editor →</button><small>Private draft. Previewing here leaves the plan and crew untouched.</small>'}
+      <div aria-live="polite">
+        <p data-ip-summary></p>
+        <p data-ip-tip></p>
+      </div>
       <div data-ip-portable>
         <button type="button" class="quiet" data-ip-download disabled>Download offline</button>
         <small role="status" data-ip-download-note></small>
