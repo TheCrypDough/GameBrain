@@ -46,6 +46,8 @@ function setDirty(){
   const dirty=JSON.stringify(draft)!==JSON.stringify(current?.saved);
   $('saved').textContent=current?'Location v'+current.version+(dirty?' · Changed':' · Saved'):'Private draft';
   $('save').disabled=!stage||!dirty||!draft.name.trim();
+  $('direct').hidden=dirty||!current;
+  if(current)$('direct').href=path+'/'+current.id+'/direct';
   $('copy').hidden=!current;$('copy').disabled=!stage||!draft.name.trim();
 }
 function draw(side,n,next){

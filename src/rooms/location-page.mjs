@@ -19,6 +19,7 @@ function editor(){
   return `<nav class="fl-row fl-tools" aria-label="Edit location">
     <button data-plan aria-pressed="true">Plan</button><button data-walk aria-pressed="false">Walk in 3D</button>
     <select data-flight aria-label="Staircase"></select>
+    <a hidden data-direct>Direct a route →</a>
     <button data-undo disabled>Undo</button><button data-redo disabled>Redo</button>
   </nav>
   <div class="fl-note" role="status" aria-live="polite"><strong data-status></strong> <span data-hint></span></div>

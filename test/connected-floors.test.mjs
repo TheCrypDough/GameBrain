@@ -267,3 +267,168 @@ test('choose, save and edit exact floor plans on a phone, then take control on t
   assert.equal(await el('from').inputValue(),a.id);
   assert.deepEqual(errors,[]);
 });
+
+const settings={flight:0,down:false,light:'sunset',lens:81,input:null};
+const walkInput=n=>Array.from({length:n},()=>[0,35,1000,0]);
+
+test('saved route inputs replay at the exact landing, keep private sources separate and reject impossible moves',async t=>{
+  const {store,p,other,send}=await studio(t);
+  const {save,a,b}=assemble(store,p);
+  const place=store.connectedPlaces.save(p,save);
+  const path='/studio/projects/'+p+'/places/floors/'+place.id+'/direct';
+  assert.equal((await send(path)).status,200);
+  const record=patch=>send(path,{record:JSON.stringify({...settings,...patch})});
+  for(const bad of [{flight:9},{light:'custom'},{lens:22},{down:'yes'},{input:[]},{input:walkInput(480)},
+    {input:[[0,0,1001,1001]]},{input:[[3600,0,0,0]]},{input:[[0,855,0,0]]},{input:[[0,0,.5,0]]},
+    {input:[[0,0,0,0,'private']]},{input:[{east:5,north:5}]}])assert.equal((await record(bad)).status,400);
+  const walks=store.locationWalks;
+  assert.equal(walks.list(p,place.id).length,0);
+  const trial={input:walkInput(90),notes:'Unsent draft'};
+  const saved=(await record(trial)).headers.get('location');
+  assert.equal((await record(trial)).headers.get('location'),saved);
+  const [row]=walks.list(p,place.id);
+  assert.equal(saved,path+'/'+row.id);
+  const walk=walks.open(p,place.id,row.id);
+  assert.equal(walk.version,1);
+  assert.equal(walk.frames.length,91);
+  assert.equal(walk.frames.at(-1).level,1);
+  assert.ok(walk.marks>0);
+  assert.ok(walk.frames.at(-1).north<5.7);
+  const built=JSON.stringify({clean:walk.clean,fields:walk.fields});
+  for(const word of [p,place.id,a.id,b.id,'Ground hall','Upper gallery','private-wall','Private floor details','Unsent draft'])
+    assert.ok(!built.includes(word));
+  assert.equal((await send(saved.replace(p,other))).status,404);
+  assert.equal((await send(saved+'/'+id())).status,404);
+  const fork=store.connectedPlaces.save(p,{...save,id:id()});
+  assert.equal((await send(saved.replace(place.id,fork.id))).status,404);
+  assert.equal((await send(saved+'/game',{confirm:'yes',label:'one',title:'test',goal:'Go'})).status,409);
+  await record({lens:65,input:walkInput(90)});
+  assert.equal(walks.list(p,place.id).length,2);
+  assert.equal(walks.open(p,place.id,row.id).digest,walk.digest);
+});
+
+test('concurrent game requests keep one verified revision and discard the extra build',{timeout:20000},async t=>{
+  const {createWebBuilds}=await import('../src/web-build.mjs');
+  const {readdir}=await import('node:fs/promises');
+  const storageDirectory=await mkdtemp(join(tmpdir(),'gb-route-race-'));
+  t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
+  const builds=createWebBuilds({storageDirectory});
+  const firstCopy=Promise.withResolvers(),together=Promise.withResolvers();
+  let count=0;
+  const {store,p,send}=await studio(t,{webBuilds:{...builds,assemble(entries,save){
+    return builds.assemble(entries,async build=>{
+      if(++count===1)firstCopy.resolve();else together.resolve();
+      await together.promise;
+      return save(build);
+    });
+  }}});
+  const place=store.connectedPlaces.save(p,assemble(store,p).save);
+  const key=store.locationWalks.save(p,place.id,JSON.stringify({...settings,input:walkInput(60)}));
+  const path='/studio/projects/'+p+'/places/floors/'+place.id+'/direct/'+key+'/game';
+  const post=()=>send(path,{confirm:'yes',title:'Go',goal:'Find it',label:'Double tap'});
+  const first=post();
+  // Compilation has a separate single-worker guard. Overlap just the two commits.
+  await firstCopy.promise;
+  const second=post().finally(together.resolve);
+  const results=await Promise.all([first,second]);
+  assert.equal(count,2);
+  const games=store.locationWalks.games(p,key);
+  assert.equal(games.length,1);
+  for(const reply of results)assert.equal(reply.headers.get('location'),'/studio/projects/'+p+'/canvas?revision='+games[0].id);
+  assert.deepEqual(await readdir(storageDirectory),[store.revisionWebBuild(p,games[0].id).build.id]);
+});
+
+test('record a flight on a phone, save a Canvas game and recover the last view in the offline player',{skip:!chrome},async t=>{
+  const {createWebBuilds}=await import('../src/web-build.mjs');
+  const {pathToFileURL}=await import('node:url');
+  const {writeFile}=await import('node:fs/promises');
+  const {chromium}=await import('playwright-core');
+  const tmp=await mkdtemp(join(tmpdir(),'gb-direct-trip-'));
+  const gameFile=join(tmp,'game.html'),webBuilds=createWebBuilds({storageDirectory:join(tmp,'games')});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(async()=>{await browser.close();await rm(tmp,{recursive:true,force:true,maxRetries:3})});
+  const {origin,store,send,accessKey}=await studio(t,{webBuilds});
+  const p=store.createProject({title:'Private project',creator:'Owner',media:'game',description:'Private story'});
+  const {save,a,b}=assemble(store,p);
+  const place=store.connectedPlaces.save(p,save);
+  const base='/studio/projects/'+p,path=base+'/places/floors/'+place.id;
+  const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true});
+  page.setDefaultTimeout(15000);
+  const errors=[],net=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('file:'))net.push(r.url())});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+path);
+  const el=k=>page.locator('#'+k);
+  await page.locator('[data-direct]').tap();
+  await page.waitForURL(origin+path+'/direct');
+  await page.waitForFunction(()=>document.querySelector('#clock').textContent.includes('Frame'));
+  assert.ok(await el('pad').isHidden());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('record').tap();
+  await page.keyboard.down('w');
+  try{await page.waitForFunction(()=>document.querySelector('#at').textContent.includes('Floor 2'))}
+  finally{await page.keyboard.up('w')}
+  await el('cut').tap();
+  assert.ok(await el('pad').isHidden());
+  await el('lens').selectOption('65');
+  await el('keep').locator('button').tap();
+  await page.waitForURL(origin+path+'/direct/*');
+  const [record]=store.locationWalks.list(p,place.id);
+  const walk=store.locationWalks.open(p,place.id,record.id);
+  assert.equal(walk.frames.at(-1).level,1);
+  assert.equal(walk.fields.lens,65);
+  assert.ok(walk.fields.input.length>30);
+  await el('scrub').fill('12');
+  await page.waitForFunction(()=>document.querySelector('#clock').textContent.startsWith('Frame 13 '));
+  const game=page.locator('[data-walk-game] form');
+  const post=path+'/direct/'+record.id+'/game';
+  const fields={title:'House <b>& lantern',goal:'Find the window.',label:'Private attempt',confirm:'yes'};
+  for(const [name,value] of Object.entries(fields)){
+    if(name==='confirm')continue;
+    await game.locator('[name='+name+']').fill(value);
+  }
+  assert.equal((await send(post,{...fields,confirm:'no'})).status,400);
+  await game.locator('[name=confirm]').check();
+  await game.locator('button').tap();
+  await page.waitForURL(origin+base+'/canvas?revision=*');
+  const revision=new URL(page.url()).searchParams.get('revision');
+  const revisionPath=base+'/revisions/'+revision;
+  assert.deepEqual(store.missions.revisionCrew.resolve(p,revision,'web').roles,
+    ['blender-camera-and-shots-specialist','controls-designer','playability-specialist']);
+  const [saved]=store.locationWalks.games(p,record.id);
+  assert.equal(saved.id,revision);
+  assert.equal((await send(post,fields)).headers.get('location'),base+'/canvas?revision='+revision);
+  assert.equal((await send(post,{...fields,title:'Changed'})).status,409);
+  assert.equal(store.locationWalks.games(p,record.id).length,1);
+  const play=await send(revisionPath+'/play-copy/download',{format:'zip'});
+  assert.equal(play.status,200);
+  await play.arrayBuffer();
+  const res=await send(revisionPath+'/play/export?format=html');
+  assert.equal(res.status,200);
+  const html=await res.text();
+  const payload=JSON.parse(Buffer.from(html.match(/id="file:route.json">([^<]+)/u)[1],'base64'));
+  for(const word of [p,revision,a.id,b.id,record.id,accessKey,'Private project','Upper gallery','Private attempt','Private floor details'])
+    assert.ok(!html.includes(word)&&!JSON.stringify(payload).includes(word));
+  assert.equal(payload.title,fields.title);
+  await writeFile(gameFile,html);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(gameFile).href);
+  assert.equal(await el('title').textContent(),fields.title);
+  assert.equal(await el('title').locator('b').count(),0);
+  await el('demo').tap();
+  await el('take').tap();
+  await el('menu').tap();await el('resume').tap();
+  await el('menu').tap();await el('startRun').tap();
+  try{
+    await page.keyboard.down('w');
+    await page.waitForFunction(()=>!document.querySelector('#capture').hidden||document.querySelector('#face').textContent==='Match angle');
+  }finally{await page.keyboard.up('w')}
+  if(await el('capture').isHidden())await el('face').tap();
+  await el('capture').tap();
+  assert.match(await el('intro').textContent(),/View matched/u);
+  await el('startRun').tap();
+  assert.equal(await page.locator('body').getAttribute('data-mode'),'play');
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(net,[]);
+});

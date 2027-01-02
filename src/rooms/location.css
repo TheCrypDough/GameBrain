@@ -40,7 +40,7 @@
 .fl-view [data-stage]{display:block;width:100%;aspect-ratio:16/9;min-height:230px;max-height:58svh;touch-action:none;cursor:grab}
 .fl-view [data-stage]:active{cursor:grabbing}
 .fl-view [data-at]{position:absolute;top:12px;left:12px;background:#102027ea;color:white;font:.9rem/1.4 var(--mono);padding:5px 9px;pointer-events:none}
-.fl-view [data-pad]{position:absolute;bottom:15px;left:15px;width:100px;height:100px;border:1px solid #ffffffb3;border-radius:50%;background:#0b171a66;touch-action:none;display:grid;place-items:center}
+.fl-view [data-pad]:not([hidden]){position:absolute;bottom:15px;left:15px;width:100px;height:100px;border:1px solid #ffffffb3;border-radius:50%;background:#0b171a66;touch-action:none;display:grid;place-items:center}
 .fl-view [data-knob]{height:35px;width:35px;pointer-events:none;border-radius:50%;background:var(--fl-gold);opacity:.85}
 [data-location-editor] [data-view] label{flex:0 0 auto;white-space:nowrap;display:flex;gap:8px;align-items:center;margin-left:auto}
 [data-location-editor] [data-time]{width:auto}
@@ -64,3 +64,26 @@
   .fl-note{font-size:.92rem}
   [data-location-editor] [data-view] label{margin-left:0}
 }
+[data-route-editor] .fl-view{scroll-margin:8px}
+[data-route-editor] [hidden],.fl-view #cut[hidden]{display:none}
+[data-route-editor] #cut{position:absolute;right:12px;top:12px;min-width:75px;background:#ffb999;color:#20130d}
+[data-route-editor] #at{font-size:.8rem}
+[data-route-editor] .lw-pick{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+[data-route-editor] [data-versions]{width:auto}
+[data-route-editor] .lw-preview input{flex:1 1 120px;accent-color:var(--fl-gold);padding:0}
+[data-route-editor] #clock{font:500 .88rem/1.4 var(--mono);color:var(--fl-ice)}
+[data-route-editor] .fl-fields{display:flex;flex-wrap:wrap}
+[data-route-editor] .fl-fields label{flex:1 1 130px}
+[data-route-editor] p{margin:.4em 0}
+[data-route-editor] #instructions{font-size:.92rem}
+[data-route-editor] #from-version{margin-top:20px;border-top:1px solid var(--rule)}
+[data-route-editor] .lw-game h2{margin-top:8px;font-size:clamp(1.35rem,4vw,2rem)}
+[data-route-editor] .lw-game form{display:grid;gap:12px;margin-top:20px;max-width:68ch}
+[data-route-editor] .lw-confirm{display:flex;align-items:flex-start;gap:10px;line-height:1.5;color:var(--ink);font-size:1rem}
+[data-route-editor] .lw-confirm input{flex:0 0 22px;width:22px;height:22px;min-height:22px;margin:0;accent-color:var(--fl-gold)}
+[data-route-editor] .lw-game form button{justify-self:start}
+@media(max-width:900px){
+  [data-route-editor] .fl-main aside{display:flex;flex-direction:column}
+  [data-route-editor] .fl-view [data-stage]{aspect-ratio:4/3}
+}
+@media(max-width:490px){[data-route-editor] .fl-view [data-stage]{aspect-ratio:1/1}}

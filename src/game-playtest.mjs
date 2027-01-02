@@ -61,6 +61,9 @@ const built = {
     'What told you where to go each time?')
 };
 const packages = {
+  'location-game': exercise('Find the last view', ['blender-camera-and-shots-specialist','controls-designer'],
+    'Try Play and follow the marks. Then watch the route and choose Take control on the stairs. Try Face next or Match angle if you get lost.',
+    'When did you know where to go? What helped you line up the final view?'),
   'scan-game': exercise('Find the shot', ['blender-camera-and-shots-specialist', 'controls-designer'],
     'Walk until Face mark becomes Match angle. Follow the hint by hand. Drag the picture or press I to tilt up and K to tilt down. Then try Match angle at the same spot.',
     'What did the tilt hint say? Did you see View matched both ways?'),
