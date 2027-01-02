@@ -3042,6 +3042,75 @@ test('the Library checks printed footage, rejects mismatched copies and reopens 
     assert.deepEqual(await readdir(scratchRoot),[]);
   });
 
+test('pin a trimmed first pass with an exact review frame, then edit the same file on a phone',
+  {skip:!ff||!chrome,timeout:70000},async t=>{
+  const {origin,accessKey,other,send,dir,store}=await cut(t);
+  const p=store.exploreIdea({requestId:uuid(),brief:'A playable film in a signal room at night. Private phrase 231.'});
+  const base='/studio/projects/'+p,route=base+'/content/prints/first';
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(20000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  await page.goto(origin+base+'/idea');
+  const get=k=>page.locator('[data-ip-'+k+']');
+  const frame=n=>get('scrub').evaluate((e,n)=>{e.value=n;e.dispatchEvent(new Event('input'))},n);
+  await get('movie').locator(':scope > summary').tap();
+  await frame(2);
+  await get('movie-first').tap();
+  await frame(24);
+  await get('movie-last').tap();
+  await get('movie-make').tap();
+  await get('library').locator('summary').tap();
+  await get('name').fill('A signal');
+  await get('name').press('Enter');
+  await frame(0);
+  await get('mark').tap();
+  assert.match(await get('ref').textContent(),/unchanged/);
+  await frame(16);
+  await get('mark').tap();
+  assert.match(await get('ref').textContent(),/frame 17 · 15 of 23/);
+  assert.deepEqual(posts,[]);
+  const [file]=await Promise.all([page.waitForEvent('download'),get('movie-file').tap()]);
+  const bytes=await readFile(await file.path());
+  await file.delete();
+  await get('retain').tap();
+  await get('open-assembly').waitFor();
+  const url=await get('open-assembly').getAttribute('href'),film=await get('open-film').getAttribute('href');
+  const id=new URL(url,origin).searchParams.get('clip');
+  assert.equal(store.library.videoSource(p,id).sha256,hash(bytes));
+  assert.deepEqual(await readFile(join(dir,id)),bytes);
+  assert.match(film,/at=14&fps=24/);
+  assert.equal((await send(film)).status,200);
+  assert.equal((await send(url.replace(p,other))).status,409);
+  const take=await get('open-take').getAttribute('href');
+  assert.equal(take,base+'/content/takes?from='+id+'.14.24.23');
+  const asset=await send(await get('open-link').getAttribute('href'));
+  const html=await asset.text();
+  assert.match(html,/First pass · Reference f14/);
+  assert.doesNotMatch(html,/Private phrase 231/);
+  assert.equal((await send(take.replace(p,other))).status,409);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await get('movie-full').tap();
+  assert.equal(await get('open-take').getAttribute('href'),null);
+  assert.ok(await get('library').isHidden());
+  assert.deepEqual(posts,[origin+route]);
+  assert.ok(!store.production.latest(p));
+  await page.goto(origin+take);
+  assert.match(await page.locator('.tk-incoming').innerText(),/Frame 15 of 23/);
+  await page.goto(origin+url);
+  await page.locator('[data-as-add]').tap();
+  await page.locator('[data-as-title]').fill('A first cut');
+  await page.locator('[data-as-save]').tap();
+  await page.waitForURL(url=>url.searchParams.has('cut'));
+  const saved=store.content.details(p,new URL(page.url()).searchParams.get('cut'));
+  assert.deepEqual(saved.clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),[[id,0,958]]);
+  assert.deepEqual(errors,[]);
+});
+
 test('keep the exact replay frames and return to the selected frame on mobile',{skip:!ff||!chrome,timeout:95000},async t=>{
   const {origin,accessKey,p,other,send,dir,store,scratchRoot}=await cut(t);
   const base='/studio/projects/'+p,route=base+'/content/prints/replay';
@@ -3150,11 +3219,11 @@ test('replay intake checks digest, clock and container before pinning once',{ski
     await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=960x540:color=blue:rate=24',
       '-frames:v','24','-c:v',codec,'-threads','2',path]);
     const file=await readFile(path);
-    async function pin(clock='24/24/8',digest=hash(file)){
+    async function pin(clock='24/24/8',digest=hash(file),path=url){
       const body=new FormData();
       for(const [key,value] of Object.entries({title:'A camera move',clock,digest}))body.append(key,value);
       body.append('media',new Blob([file],{type:'video/'+ext}),'replay.'+ext);
-      return fetch(origin+url,{method:'POST',body,headers:{origin,cookie,Accept:'application/json'}});
+      return fetch(origin+path,{method:'POST',body,headers:{origin,cookie,Accept:'application/json'}});
     }
     for(const clock of ['30/24/0','24/22/1','24/720/720','24/721/2'])assert.equal((await pin(clock)).status,400);
     assert.equal((await pin(undefined,'0'.repeat(64))).status,409);
@@ -3165,8 +3234,15 @@ test('replay intake checks digest, clock and container before pinning once',{ski
     assert.match(body.saved.play,/at=8&fps=24/u);
     assert.match(body.saved.take,/\.8\.24\.24$/u);
     assert.equal((await send(body.saved.take)).status,200);
+    const first='/studio/projects/'+p+'/content/prints/first';
+    assert.equal((await pin('24/24/24',undefined,first)).status,400);
+    assert.equal((await pin(undefined,'0'.repeat(64),first)).status,409);
+    const shot=await (await pin(undefined,undefined,first)).json();
+    assert.match(shot.saved.take,/\.8\.24\.24$/u);
+    assert.notEqual(shot.saved.link,body.saved.link);
+    assert.deepEqual(await (await pin(undefined,undefined,first)).json(),shot);
   }
-  assert.equal(store.library.videoSources(p).length,4);
+  assert.equal(store.library.videoSources(p).length,6);
   assert.deepEqual(await readdir(scratchRoot),[]);
 });
 

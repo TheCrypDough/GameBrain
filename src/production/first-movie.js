@@ -1,14 +1,51 @@
 import {viewFrame} from './view-frame.js';
+import {printLibrary} from '../bloodshot/print-host.mjs';
+
+// The review tools count frames from zero in the trimmed file. The
+// monitor shows frames from one in the original, untrimmed preview.
+function keepShot(get,signal,position,pause,editor){
+  if(!get('library'))return;
+  const library=printLibrary(get,'first',editor);
+  const marker=get('mark'),title=get('name'),retain=get('retain'),ref=get('ref');
+  get('destination').textContent=editor&&!editor.startsWith(location.pathname.replace(/\/idea$/u,'/'))?
+    'Keep this shot with the linked project for this piece.':'Keep this shot in this project.';
+  // This field also appears inside the form for starting a production.
+  title.onkeydown=event=>{
+    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();retain.focus()}
+  };
+  signal.addEventListener('abort',()=>{marker.onclick=retain.onclick=title.onkeydown=null},{once:true});
+  return {
+    reset(){marker.onclick=null;ref.textContent='';library.reset(true)},
+    ready(blob,fps,from,frames,at){
+      let marked;
+      function mark(n){
+        library.start(blob,[fps,frames,n-from]);
+        marked='Review frame '+(n+1)+' · '+(n-from+1)+' of '+frames+' in this clip.';
+        ref.textContent=marked;
+      }
+      mark(at>=from&&at<from+frames?at:from);
+      marker.onclick=()=>{
+        if(retain.disabled)return;
+        pause();
+        const n=position();
+        if(n>=from&&n<from+frames)mark(n);
+        else ref.textContent=marked+' Mark unchanged. Choose a preview frame from '+(from+1)+' to '+(from+frames)+'.';
+      };
+    }
+  };
+}
 
 // Use a separate canvas so the editor never has to leave the selected
 // frame. These short rehearsals have no media, captions or sound.
-export function offerMovie(get,view,picture,signal,position,pause){
+export function offerMovie(get,view,picture,signal,position,pause,editor){
+  const keeper=keepShot(get,signal,position,pause,editor);
   const box=get('movie'),note=get('movie-note'),bar=get('movie-progress');
   const make=get('movie-make'),cancel=get('movie-stop'),file=get('movie-file');
   const start=get('movie-first'),end=get('movie-last'),full=get('movie-full');
   let first=0,last=view.frames-1,job,url;
   const count=()=>last-first+1;
   function clear(){
+    keeper?.reset();
     if(url)URL.revokeObjectURL(url);
     url=undefined;
     file.hidden=true;
@@ -58,7 +95,7 @@ export function offerMovie(get,view,picture,signal,position,pause){
     const render=new AbortController();
     job=render;
     running(true);
-    const frames=count(),from=first;
+    const frames=count(),from=first,at=position();
     bar.max=frames;
     bar.value=0;
     note.textContent='Preparing a silent movie in this browser…';
@@ -84,6 +121,7 @@ export function offerMovie(get,view,picture,signal,position,pause){
       file.download='GameBrain-'+picture.kind+'-'+(from+1)+'-'+(from+frames)+'.'+ext;
       file.textContent='Download '+ext.toUpperCase();
       file.hidden=false;
+      keeper?.ready(blob,copy.fps,from,frames,at);
       note.textContent=size+' · '+frames+' frames · '+(blob.size/1048576).toFixed(2)+' MB';
     }catch{
       if(!render.signal.aborted)note.textContent='Could not finish this video. Try a shorter trim or download the HTML file.';

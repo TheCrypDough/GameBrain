@@ -445,7 +445,7 @@ export function ideaRoom(project, idea, options) {
       <a href="${base}/canvas">Canvas</a></nav>
     <h1>${idea.direction ? e(project.title) : together?kickoffTitle(together):first?'Your first pass':'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
-    ${picturePanel(base,pictures,e)}
+    ${picturePanel(base,pictures,e,options.canPinFirst)}
     ${pictureFirst?preview:''}
     ${!idea.direction?launch:''}
     ${pictureFirst?'':preview}
