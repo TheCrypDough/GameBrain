@@ -307,12 +307,12 @@ const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:li
   edited();
   notice('Unsaved camera changes. Save a project version or recipe to keep them.');
 }}));
-el('watch').onclick=el('direct').onclick=el('trip').onclick=event=>{
+el('race').onclick=el('watch').onclick=el('direct').onclick=el('trip').onclick=event=>{
   edited();
   stop();
   try{
     const work=snapshot(),guest=ref.meetings.find(row=>row.id===work.visit)?.spec;
-    explore({...work,guest},event.currentTarget===el('watch')?'opening':event.currentTarget===el('direct'));
+    explore({...work,guest},event.currentTarget===el('watch')?'opening':event.currentTarget===el('race')?'race':event.currentTarget===el('direct'));
   }
   catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
 };

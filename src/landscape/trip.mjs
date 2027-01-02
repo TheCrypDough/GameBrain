@@ -1,3 +1,4 @@
+import {driveDesk} from './ride-desk.mjs';
 import {readLand,landSettings,readView} from './plan.mjs';
 import {createGrid,landscapePlants} from './grid.mjs';
 import {landscapeScene} from './scene.mjs';
@@ -17,6 +18,7 @@ export function fieldTrip(root,recording){
   const el=key=>root.querySelector('[data-tr-'+key+']');
   const screen=el('screen'),map=el('map');
   const portable=!!root.dataset.tripData;
+  let race,plants;
   let site,player,scene,grid,plan,data,mapView,manifest,step,angle=0;
   const views=['Follow','Portrait','First person'];
   let opened=false,paused=true,last,request=0,time=0,lens=angles[0],fast=false;
@@ -68,7 +70,7 @@ export function fieldTrip(root,recording){
     el('time').textContent='Resume';
   }
   function play(){
-    if(!opened||screening||opening?.active()||!paused)return;
+    if(!opened||screening||opening?.active()||!paused||race?.done())return;
     paused=false;
     last=performance.now();
     el('time').textContent='Pause';
@@ -76,6 +78,7 @@ export function fieldTrip(root,recording){
   }
   function toggle(){if(paused)play();else pause();}
   function turn(dx,dy){
+    if(race)return;
     journey=null;
     companion?.release();
     player.heading=((player.heading+dx)%360+360)%360;
@@ -88,7 +91,7 @@ export function fieldTrip(root,recording){
     for(const b of root.querySelectorAll('[data-tr-go="up"],[data-tr-go="down"]'))b.hidden=!player.flying;
   }
   function flight(){
-    if(!opened)return;
+    if(!opened||race)return;
     journey=null;
     controls.reset();
     const flying=player.flying;
@@ -104,6 +107,7 @@ export function fieldTrip(root,recording){
     schedule();
   }
   function move(input,dt){
+    if(race)return race.advance(input,dt,second=>sampleEnvironment(plan.profile,second));
     if(journey){
       if(input.forward||input.right||input.lift||input.boost||input.pan||input.tilt)journey=null;
       else{
@@ -136,7 +140,7 @@ export function fieldTrip(root,recording){
   }
   function nudge(name){
     const step=(a,b)=>Number(name===a)-Number(name===b);
-    move({forward:step('forward','back'),right:step('right','left'),lift:step('up','down'),boost:fast},.083);
+    move({forward:step('forward','back'),right:step('right','left'),lift:step('up','down'),boost:!race&&fast},.083);
     schedule();
   }
   const paint=({view,second})=>scene.render({data,plan,grid,style:manifest.style,state:sampleEnvironment(plan.profile,second),view});
@@ -228,6 +232,7 @@ export function fieldTrip(root,recording){
     if(!map.hidden)mapView(player,companion?.guest,companion?.target());
   }
   function draw(){
+    if(race)return race.draw();
     const weather=sampleEnvironment(plan.profile,time);
     const subject=manifest.player&&angle!==2?{player,step,site}:null;
     const frame=companion?.frame(!!subject);
@@ -250,11 +255,11 @@ export function fieldTrip(root,recording){
     if(!opened||opening?.active()||shots?.active())return;
     if(!paused){
       const step=Math.max(0,Math.min(.2,(now-last)/1000));
-      time+=step;
+      if(!race)time+=step;
       last=now;
       const input=controls.read();
       if(input.pan||input.tilt)turn(input.pan*step*95,input.tilt*step*76);
-      move({...input,boost:!journey&&fast||input.boost},step);
+      move({...input,boost:!race&&!journey&&fast||input.boost},step);
       schedule();
     }
     draw();
@@ -292,7 +297,37 @@ export function fieldTrip(root,recording){
     el('lens').textContent=lensText();
     schedule();
   }
+  function loadCast(){
+    scene.setPlayer(manifest.player||manifest.guest?world=>addCast(world,manifest):null);
+    scene.setPlants(plants,manifest.surface);
+  }
+  const ride=el('ride');
+  function leaveRace(){
+    pause();
+    race.close();
+    race=null;
+    ride.setAttribute('aria-pressed','false');
+    ride.textContent='Race';
+    setView();
+    schedule();
+  }
+  if(ride)ride.onclick=()=>{
+    if(!opened||screening||shots?.active()||opening?.active())return;
+    const focus=()=>screen.focus({preventScroll:true});
+    if(race)leaveRace();
+    else{
+      pause();
+      const paint=(view,subject,second)=>scene.render({data,plan,grid,style:manifest.style,
+        state:sampleEnvironment(plan.profile,second),view,subject});
+      race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast});
+      ride.setAttribute('aria-pressed','true');
+      ride.textContent='End race';
+      schedule();
+    }
+    focus();
+  };
   function close(){
+    if(race)leaveRace();
     pause();
     opened=false;
     opening?.cancel();
@@ -333,7 +368,7 @@ export function fieldTrip(root,recording){
     data=readLand(recipe);
     plan=landSettings(data);
     grid=createGrid(plan);
-    const plants=landscapePlants(grid,plan);
+    plants=landscapePlants(grid,plan);
     site=survey(grid,plan,plants);
     if(matching){
       const frame=Number.isInteger(index)&&cameraFrames(recipe,site)[index];
@@ -352,9 +387,8 @@ export function fieldTrip(root,recording){
     if(!matching)shots?.reset(recipe,site);
     mapView=trailMap(map,site);
     scene??=landscapeScene(screen);
-    scene.setPlayer(manifest.player||manifest.guest?world=>addCast(world,manifest):null);
     scene.setGrid(grid);
-    scene.setPlants(plants,recipe.surface);
+    loadCast();
     opened=true;
     el('speed').setAttribute('aria-pressed',String(fast));
     reset();
@@ -367,7 +401,8 @@ export function fieldTrip(root,recording){
     }
     if(!portable)root.showModal();
     screen.focus({preventScroll:true});
-    if(design===true&&shots)shots.plan();
+    if(design==='race'&&ride)ride.click();
+    else if(design===true&&shots)shots.plan();
     else begin();
   }
   if(!portable){
@@ -392,6 +427,7 @@ export function fieldTrip(root,recording){
   };
   el('time').onclick=toggle;
   el('reset').onclick=()=>{if(opened&&!screening&&!opening?.active()){
+    if(race)return race.reset();
     reset();
     if(withOpening||movie)begin();else cue();
   }};

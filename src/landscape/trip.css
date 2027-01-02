@@ -1,3 +1,29 @@
+.ls-trip :is(.tr-ride-panel,[data-ride-map],.tr-ride-card,[data-ride-compass]),
+.ls-trip.tr-screening [data-tr-ride],
+.ls-trip.tr-racing .tr-body > :not(.tr-line:first-child,.tr-window,.tr-ride-panel),
+.ls-trip.tr-racing .tr-window > :is(.tr-cross,.tr-card,[data-tr-map]),
+.ls-trip.tr-racing [data-tr-back-shot] {display:none}
+.ls-trip.tr-racing :is(.tr-ride-panel,[data-ride-map],.tr-ride-card) {display:block}
+.ls-trip.tr-racing [data-tr-screen] {cursor:default}
+.ls-trip.tr-racing [data-ride-compass]:not([hidden]) {display:block;position:absolute;top:8px;left:max(50%,146px);transform:translateX(-50%);width:clamp(31px,8%,46px);pointer-events:none}
+.ls-trip.tr-racing [data-ride-map] {position:absolute;right:8px;top:8px;width:clamp(54px,19%,128px);border-radius:8px;pointer-events:none}
+.ls-trip.tr-racing .tr-ride-card {position:absolute;top:8px;left:8px;font:600 clamp(12px,1.3vw,16px)/1.42 system-ui;
+  font-variant-numeric:tabular-nums;background:#09131acd;padding:6px 9px;pointer-events:none;border-radius:7px}
+.ls-trip .tr-ride-card strong {color:var(--tr-gold)}
+.ls-trip .tr-ride-panel .tr-line {justify-content:center}
+.ls-trip .tr-ride-panel p {font-size:.94rem;margin:10px 0}
+.ls-trip [data-ride-note] {color:var(--tr-gold);text-align:center}
+.ls-trip .tr-ride-pad {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:630px;margin:0 auto 10px}
+.ls-trip .tr-ride-pad button {min-height:52px;padding:6px 2px;font-size:1rem;touch-action:none}
+.ls-trip .tr-ride-pad button:nth-child(-n+2) {font-size:1.35rem}
+.ls-trip .tr-ride-pad [data-ride-go=forward] {color:#112726;background:#79e7cb}
+.ls-trip .tr-ride-pad [data-ride-go=back] {color:#ffddae}
+.ls-trip .tr-ride-pad button:active {color:#111;background:var(--tr-gold)}
+.ls-trip .tr-ride-panel button:disabled {opacity:.6;cursor:default}
+.ls-trip .tr-ride-panel summary {cursor:pointer;padding:8px 0}
+@media(orientation:landscape) and (max-height:550px) and (min-width:651px){
+  .ls-trip .tr-ride-pad {grid-template-columns:1fr 1fr}
+}
 .ls-trip {
   --tr-edge:#465252;--tr-ink:#f0f4f2;--tr-gold:#fac06d;
   padding:0;color:var(--tr-ink);background:#111717;font:16px/1.45 system-ui,sans-serif;
