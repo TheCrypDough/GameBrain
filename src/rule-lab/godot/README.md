@@ -4,7 +4,7 @@ Extract the ZIP. Open `index.html` to play the original in a browser. Import `go
 
 ## Try it
 
-Choose an action with the pointer or move focus and accept with the keyboard. Try Tab and Enter. The toolbar lets you undo, start over or show a hint. Z goes back one move, R starts over and F1 toggles the hint. In Relay, A through L operate the corresponding switches. Reversing a completed lap with Undo also resumes the running clock. Each move and undo counts toward the 128-action limit.
+Tap an action, use a pointer or move focus and accept with the keyboard. In portrait, the actions and toolbar use taller buttons. Try Tab and Enter. The toolbar lets you undo, start over or show a hint. Z goes back one move, R starts over and F1 toggles the hint. In Relay, A through L operate the corresponding switches. Reversing a completed lap with Undo also resumes the running clock. Each move and undo counts toward the 128-action limit.
 
 ## Make it yours
 

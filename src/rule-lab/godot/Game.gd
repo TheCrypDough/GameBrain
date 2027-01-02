@@ -32,6 +32,7 @@ var bar := HBoxContainer.new()
 var valid := false
 var movies
 var held := -1
+var opening: Dictionary
 
 func _ready():
     var source = JSON.parse_string(FileAccess.get_file_as_string("res://rules.json"))
@@ -41,6 +42,7 @@ func _ready():
         error.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
         return
     valid = true
+    opening = play.state.duplicate(true)
     var window = get_window()
     window.title = NAMES[play.mode][0]
     window.size_changed.connect(_scale)
@@ -98,7 +100,12 @@ func _place():
     var max_cols = 3 if width < 660 else 5
     if play.mode == "runmap":
         max_cols = 1 if width < 560 else 2
+    # Keep the action targets usable in portrait and after a rotation.
+    var tall := size.y > size.x
+    for item in bar.get_children():
+        item.custom_minimum_size.y = 68 if tall else 44
     for btn in actions.get_children():
+        btn.custom_minimum_size.y = 72 if tall else 51
         max_cols = mini(max_cols, maxi(1, floori(width / (btn.get_combined_minimum_size().x + 14))))
     var cols = mini(max_cols, maxi(total, 1))
     if total > cols:
@@ -203,6 +210,12 @@ func _move(key):
     if started < 0:
         started = Time.get_ticks_msec()
     _refresh(key)
+    # Log outcomes only. No choice, title, seed or other story detail
+    # should have to leave the game to check the controls.
+    if play.count == 1 and key != "undo" and play.can_undo():
+        print("First action accepted.")
+    if play.count == 2 and key == "undo" and not play.can_undo() and play.state == opening:
+        print("Opening restored.")
     if movies:
         movies.clear_cue()
         held = Time.get_ticks_msec()

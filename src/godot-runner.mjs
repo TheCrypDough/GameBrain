@@ -163,7 +163,9 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
   return { ...createLocalWorker({ jobs, perform, clock }), canMeasure, canCheckControls, canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
     ...(stageWebPlayer && { freezePlayerWeb: source => stageWebPlayer(source, async workspace => {
       const { value } = await readGodotSettings(workspace);
-      return { ...await freezeGodotWeb({ ...web, workspace, preset: 'Web', executable }), startupMarker: value.startupMarker };
+      const { build } = playerGames.store.revisionWebBuild(source.projectId, source.revisionId);
+      return { ...await freezeGodotWeb({ ...web, workspace, preset: 'Web', executable }), startupMarker: value.startupMarker,
+        hasScenes: Boolean(build.cinematic) };
     }) }),
     ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
     ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotPackage({ ...desktopChecks, workspace, platform, preset, executable }) }),

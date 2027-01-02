@@ -590,13 +590,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       brief: source.brief_id ? projectBrief(projectId, source.brief_id) : null, gameplay: gameplay.answer, playability: playability.answer };
   }
 
-  function playerWebCheck(marker, profile) {
+  function playerWebCheck({ startupMarker: marker, hasScenes }, profile) {
     const steps = [`expect log | ${marker}`];
     const action = { 'GameBrain stealth ready.': 'Decoy launched.', 'GameBrain scroll ready.': 'Jump started.' }[marker];
     if (action) {
       if (profile === 'phone') steps.push('tap #canvas | 294,641');
       else steps.push('click #canvas | 8,8', 'press #canvas | Space');
       steps.push('expect log | ' + action);
+    } else if (/^GameBrain (puzzle|tactics|squad|survival|runmap|racing) ready\.$/u.test(marker)) {
+      // Hit the leftmost control in the bottom action row, then Undo.
+      // A film can take over on any move. Let its owner decide when to skip.
+      const phone = profile === 'phone';
+      steps.push(phone ? 'tap #canvas | 68,748' : 'click #canvas | 224,610', 'expect log | First action accepted.');
+      if (!hasScenes) steps.push(phone ? 'tap #canvas | 68,806' : 'click #canvas | 224,668', 'expect log | Opening restored.');
     }
     return browserQaPlan({ profile, plan: steps.join('\n') });
   }
@@ -5922,7 +5928,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             !plan.sourceSha256 || !plan.expectedVersion || plan.expectedLog !== plan.startupMarker)) {
           throw new StudioError('Review the Android build and emulator again.', 409);
         }
-        const playtest = web && playerWebCheck(plan.startupMarker, profile);
+        const playtest = web && playerWebCheck(plan, profile);
         const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId,
           ...(web && { profile: playtest.profile }) };
         const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -5942,7 +5948,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             instructions: 'Check the approved engine files, run the smoke test and export a single-threaded game for the Web.' },
           { workspace: current.workspace, playerGame, godotWeb: plan, playerWebScope: scopeId, roundtableRevision: webId });
           insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
-            instructions: 'Open only this export. Check the startup message from the game and keep a frame for review.' },
+            instructions: playtest.steps.length > 1
+              ? 'Open this export, try the reviewed controls and check the game’s response. Save a frame for review.'
+              : 'Open only this export. Check the startup message from the game and keep a frame for review.' },
           { workspace: current.workspace, playerWebScope: scopeId, browserQa: { ...playtest, projectId, revisionId: webId,
             revisionLabel: 'Web · ' + [...revisionLabel].slice(0, 30).join('') + ' · ' + webId.slice(0, 8),
             missionId: id, candidate: true, source: 'player-web' } });
