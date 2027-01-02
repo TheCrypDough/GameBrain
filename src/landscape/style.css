@@ -38,6 +38,10 @@
 .ls .ls-movie p {line-height:1.5;margin:.5rem 0}
 .ls .ls-movie video {width:100%;aspect-ratio:16/9;border-radius:6px;background:#0e1618;margin:.6rem 0}
 .ls .ls-movie [hidden] {display:none}
+.ls .ls-suggestions {padding:.55rem .75rem;border:1px solid var(--rule);border-radius:8px;margin:.7rem 0}
+.ls .ls-suggestions summary {padding:.55rem 0;cursor:pointer;color:var(--mint)}
+.ls .ls-suggestions article {border-top:1px solid var(--rule);padding:.8rem 0}
+.ls .ls-suggestions p {white-space:pre-wrap;overflow-wrap:anywhere}
 .ls .ls-match {padding:.2rem 0 .55rem}
 .ls .ls-match .ls-actions {gap:.5rem;align-items:center;margin:0 0 .4rem}
 .ls .ls-match a {display:inline-flex;min-height:44px;align-items:center;color:var(--mint)}

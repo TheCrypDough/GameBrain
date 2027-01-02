@@ -4245,8 +4245,8 @@ are available. Changing the lead leaves the visitor and their lines intact.
 
 Walk up and talk. Try the choice, then leave. If the team set a task,
 reach the first one or two gold stops in order after accepting. Use **Face beacon**
-to steer yourself or **Fly there** to travel automatically. Steer to take over.
-The pink dot is your partner. Come back to hear the changed line. A companion
+to steer yourself or **Fly to beacon** to travel automatically. Steer to take over.
+The pink dot is your partner. Use **Fly to partner** to hear the changed line. A companion
 can follow your path, wait or rejoin you. Restart clears the conversation.
 Movement or a camera change leaves the conversation angle.
 
@@ -4319,6 +4319,8 @@ In Studio, choose **Explore this idea** with a pitch for a playable film. Select
 Choose **Playable landscape** on a saved Production plan. For a playable film this is the first suggested rehearsal. For a game or film, expand **Other starting points**. Try “An autumn coast at sunset. The storm clears. Track left.” The first pass uses named terrain, surface, lighting, weather and motion settings. Words outside the available controls stay in your plan. Both camera shots can be changed.
 
 After **Render MP4**, pause the movie or slide to a frame. Use **−1** and **+1** to check the cut. **Step into this frame** starts in the saved scenery with the lens, weather and camera position for that picture. A low or very high camera can require a small change in height to clear the ground or stay inside flight limits. The controls explain the adjustment. The rendered landscape has no cast or visitor. Move to start the clock. **Restart** returns to the same picture and **Back to movie** keeps the film paused. Your current editor settings and shot list remain separate.
+
+Pause on any picture and choose **Ask the crew**. Canvas opens in a separate tab. The proposal uses camera and weather settings from this saved movie. Each specialist gets a different question with the same timings. Review the text and recipients first. Complete an approved request and follow its link back to Landscape. Open **Crew replies**. If you kept the editor open, **Refresh replies** leaves your draft alone. Compare the proposed picture with the original and use **Step into this frame** to check both in play. The local model chooses a known moment and a role-specific test. Studio supplies the measurements. Free-form replies remain readable. No suggestion changes the cut.
 
 Pause on a picture and choose **Frame notes**. The review opens in a separate tab so your drafts stay open. Notes count from zero, so picture 14 is frame 13. Add a correction, save the review, then use **Return to picture 14 in Landscape**. It opens the saved movie at that frame. Choose **Step into this frame** to steer. This return belongs to the original project and the pinned render. A separate pin in a different project has no link to your scenery. Reviews with an older, different timing grid keep their original clock.
 

@@ -17,8 +17,11 @@ export function variantExercise(){
 // an immutable version or control above, never content from a model.
 export function variantResult(reply,asks){
   if(!reply.testRole||!Object.hasOwn(asks,reply.testRole))return;
-  const [a,b,c,...extra]=reply.body.split('\n');
+  return choiceResult(reply.body,choices);
+}
+export function choiceResult(body,sides){
+  const [a,b,c,...extra]=body.split('\n');
   if(extra.length||!b||!c)return;
   const side=a.slice(6),why=b.slice(6),check=c.slice(8);
-  if(choices.includes(side)&&plain(why)&&plain(check)&&reply.body===format(side,why,check))return {side,why,check};
+  if(sides.includes(side)&&plain(why)&&plain(check)&&body===format(side,why,check))return {side,why,check};
 }

@@ -44,6 +44,7 @@ import {systemsContent} from './systems/page.mjs';
 import {atlasContent} from './figure/atlas-page.mjs';
 import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
+import {landingPath,landingKey} from './landscape/landing-review.mjs';
 import {landscapeContent} from './landscape/page.mjs';
 import {levelContent} from './levels/page.mjs';
 import {partyContent} from './quest/party-page.mjs';
@@ -2008,6 +2009,10 @@ export function questionContext(base, post) {
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=challengePath(post.studio_work.slice('connection.'.length),token);
     return `<a class="lc-reference" href="${e(base+path)}">Story connection · v${post.work_version}</a>`+discussionContext(base,post);
+  }
+  if(post.studio_work?.startsWith('landing.')){
+    const key=landingKey(post.studio_work);
+    return `<a class="lc-reference" href="${e(base+landingPath(key))}">Landscape v${post.work_version} · Picture ${key.picture}</a>`+discussionContext(base,post);
   }
   if(post.studio_work?.startsWith('variant.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;

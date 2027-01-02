@@ -1,13 +1,65 @@
 import {pictureFrame} from '../bloodshot/follow-window.mjs';
 import {fps,totalFrames} from './shots.mjs';
 
+// Pull the private replies only when requested. Opening Canvas in another
+// tab never forces a reload of the creator's unsaved landscape.
+function crewControls(el,url,pinned,jump){
+  const panel=el('suggestions'),results=el('results'),refresh=el('refresh'),status=el('feedback');
+  const node=(tag,text)=>{
+    const part=document.createElement(tag);
+    part.textContent=text;
+    return part;
+  };
+  function trial(picture,label){
+    const button=node('button',label+' '+picture);
+    button.type='button';
+    button.dataset.tryPicture=String(picture);
+    button.className='quiet';
+    button.onclick=()=>jump(picture-1);
+    return button;
+  }
+  function suggestion({author,picture,target,reason,check,body}){
+    const item=node('article','');
+    item.append(node('h3',author+' · Picture '+picture));
+    if(target)item.append(node('p',reason),node('p','Check · '+check));
+    else item.append(node('p',body));
+    const actions=node('div','');
+    actions.className='ls-actions';
+    if(target)actions.append(trial(target,'Try picture'));
+    if(picture!==target)actions.append(trial(picture,'Original ·'));
+    item.append(actions);
+    return item;
+  }
+  let pending=false;
+  async function load(){
+    if(pending)return;
+    pending=refresh.disabled=true;
+    status.textContent='Checking the crew’s replies…';
+    try{
+      const response=await fetch(url,{cache:'no-store',redirect:'error'});
+      if(!response.ok)throw new Error();
+      const {id,rows}=await response.json();
+      if(!id||id!==pinned()?.id)throw new Error();
+      results.replaceChildren(...rows.map(suggestion));
+      status.textContent=rows.length?'Recent replies for this movie. Try a picture and step into it. The cut stays the same.':
+        'No replies yet. Ask the crew about a picture, then refresh here after they answer.';
+    }catch{
+      results.replaceChildren();
+      status.textContent='Could not load replies. Check your connection and that this movie is still pinned.';
+    }finally{pending=refresh.disabled=false;}
+  }
+  refresh.onclick=load;
+  panel.ontoggle=()=>{if(panel.open)load();};
+}
+
 // The slider and counter use picture numbers starting at one. The
 // renderer, the clock and the game use a zero-based index throughout.
-function matchControls(el,video,shots,enter,base,pinned){
+function matchControls(el,video,ref,enter,base,pinned){
+  const {shots}=ref.data;
   const count=totalFrames(shots);
   const clamp=value=>Math.max(0,Math.min(value,count-1));
   const seek=el('seek'),position=el('position'),step=el('enter');
-  const notes=el('notes');
+  const notes=el('notes'),ask=el('ask');
   const visible=()=>!video.error&&!video.seeking&&video.readyState>=2;
   const current=()=>clamp(pictureFrame(video.currentTime,fps));
   let tick=0;
@@ -15,9 +67,14 @@ function matchControls(el,video,shots,enter,base,pinned){
     const valid=visible(),index=current();
     step.disabled=!valid;
     const id=pinned()?.id;
-    notes.hidden=!valid||!video.paused||!id;
-    if(notes.hidden)notes.removeAttribute('href');
-    else{
+    ask.hidden=notes.hidden=!valid||!video.paused||!id;
+    if(notes.hidden){
+      notes.removeAttribute('href');
+      ask.removeAttribute('href');
+    }else{
+      ask.href=base+'/canvas?studioWork=landing.'+ref.id+'.'+id+'.'+(index+1);
+      ask.textContent='Ask the crew about picture '+(index+1)+' ↗';
+      ask.title='Review a draft in Canvas about when to give the player control. Opens a new tab.';
       notes.href=base+'/content/frame-notes/'+id+'#landscape-'+index;
       notes.textContent='Review frame '+index+' in Frame notes ↗';
       notes.title='Picture '+(index+1)+' is frame '+index+' in review. Notes start at frame 0. Opens a new tab.';
@@ -52,6 +109,12 @@ function matchControls(el,video,shots,enter,base,pinned){
   seek.oninput=()=>jump(seek.valueAsNumber-1);
   el('prev').onclick=()=>jump(current()-1);
   el('next').onclick=()=>jump(current()+1);
+  crewControls(el,base+'/landscape/'+ref.id+'/crew',pinned,index=>{
+    if(seek.disabled)return;
+    jump(index);
+    video.scrollIntoView({block:'center'});
+    seek.focus({preventScroll:true});
+  });
   function revisit(){
     const match=/^#movie-([0-9a-f-]{36})-(0|[1-9]\d{0,2})$/.exec(location.hash);
     if(!match)return;
@@ -88,7 +151,7 @@ export function movieControls(root,ref,snapshot,hold,enter){
   const video=el('player'),state=el('state');
   let film=JSON.parse(panel.dataset.lsMovie),busy=false;
 
-  matchControls(el,video,ref.data.shots,index=>{hold();enter(index);},base,()=>film?.pinned?film:null);
+  matchControls(el,video,ref,index=>{hold();enter(index);},base,()=>film?.pinned?film:null);
 
   function display(){
     if(el('print'))el('print').hidden=!!film;

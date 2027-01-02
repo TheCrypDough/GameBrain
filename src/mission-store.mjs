@@ -14,6 +14,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import {pitchRoles} from './production/audience-choices.mjs';
 import { reviewPart } from './review-questions.mjs';
+import {landingGuide} from './landscape/landing-exercise.mjs';
 import {variantGuide} from './production/choice-exercise.mjs';
 import { attachStudioWork, isReviewPost } from './creative-review.mjs';
 import { readIdea } from './idea-paths.mjs';
@@ -4341,6 +4342,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
                 input.canvasQuestion.part.spoken?'Rewrite the same spoken request or statement in different words. Only the dialogue, with no stage direction or test.':
                   'Write one replacement for the screenplay excerpt with the same meaning. Give the proposed words only.':
                 input.canvasQuestion.part.scriptText?'Choose one focus and one test of these exact words.':'Give a test the writer can try without disclosing the text.') :
+              input.canvasQuestion.part?.kind === 'landing' ? landingGuide :
               input.canvasQuestion.part?.kind === 'variant' ? variantGuide :
               input.canvasQuestion.part?.kind === 'pitch' ? pitchRoles[role.id].guidance :
               input.canvasQuestion.part?.kind === 'mix' ? 'Choose one way to test the sound comparison. Studio supplies the exact frames and mix order.' :

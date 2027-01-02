@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {landingAnswers} from './landing-review.mjs';
 import {totalFrames,fps} from './shots.mjs';
 
 export const landscapeMovieSchema=`
@@ -49,5 +50,11 @@ export function landscapeMovies(db,write,landscapes,library){
     const {fps,frames,width,height}=record(p,match.take);
     return {take:match.take,id:version,fps,frames,width,height};
   }
-  return {record,find,keep,byPin};
+  function answers(p,id){
+    const film=find(p,id);
+    if(!film?.pinned)throw new StudioError('Choose a pinned landscape movie in this project.',404);
+    const {version,frames}=record(p,id);
+    return {id:film.id,rows:landingAnswers(db,p,{take:id,pin:film.id,version,frames})};
+  }
+  return {record,find,keep,byPin,answers};
 }

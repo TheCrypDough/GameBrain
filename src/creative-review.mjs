@@ -9,6 +9,7 @@ import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
 import {retestReview} from './review-copy/retest.mjs';
+import {landingReview,landingKey} from './landscape/landing-review.mjs';
 import {routeReview,routeKey} from './rooms/route-review.mjs';
 import {shootKey,shootReview} from './register/shoot-review.mjs';
 import {breakdownKey,breakdownReview} from './screenplay/breakdown-review.mjs';
@@ -220,6 +221,7 @@ const types={
 };
 
 function find(subject){
+  if(typeof subject==='string'&&subject.startsWith('landing.'))return {type:landingReview,id:landingKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('route.'))return {type:routeReview,id:routeKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('shoot.'))return {type:shootReview,id:shootKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('breakdown.'))return {type:breakdownReview,id:breakdownKey(subject)};
