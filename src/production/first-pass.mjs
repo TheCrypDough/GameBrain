@@ -6,6 +6,7 @@ import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {tips as challenges} from '../rule-lab/pitch.mjs';
 import {controls} from '../rule-lab/play-page.mjs';
+import {front} from '../figure/inside-markup.mjs';
 import {standalonePage} from '../figure/portable.mjs';
 import {previewLevel,servePlayer} from '../canvas-rehearsal.mjs';
 import {levelKind} from '../levels/kinds.mjs';
@@ -25,7 +26,7 @@ function proposal(idea){
 
 const tips={
   ...challenges,
-  scene:'Check the timing with stand-ins. Change the cast, camera or lighting in Film stage.',
+  scene:'Step inside to try two paths. Change the cast, camera or lighting in Film stage.',
   drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
   landscape:'Take control mid-shot to explore on foot.',
   scroll:'Try the first jump. Change the gap or the jump height in Level Studio.',
@@ -162,7 +163,14 @@ export function picturePlayers(pass,e){
     <div><strong id="ip-level"></strong><button type="button" data-ip-back>Back to idea</button></div>
     <div data-ip-player></div>
   </dialog>`:'';
-  return game+tripPanel(e,null,'idea')+'<script type="module" src="/production/first-picture.js"></script>';
+  const inside=`<template data-step-inside>
+    <dialog class="ip ip-pitch" aria-labelledby="ip-shot-title">
+      <header><h2 id="ip-shot-title">Step inside</h2><button type="button" data-exit-shot>Back to idea</button></header>
+      <p>Play the first shot or take control now. Tap a destination to walk there, then confirm. These are rehearsal choices.</p>
+      ${front()}
+    </dialog>
+  </template>`;
+  return game+inside+tripPanel(e,null,'idea')+'<script type="module" src="/production/first-picture.js"></script>';
 }
 
 export function picturePanel(base,pass,e){

@@ -7,7 +7,7 @@ import {challenges} from '../rule-lab/starter.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
 import {worldDirection,landscapeLead} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
-import {drivingPitch} from '../workspace/screen.mjs';
+import {drivingPitch,positivePitch} from '../workspace/screen.mjs';
 import {setupDirection,playKinds,formats} from './plan.mjs';
 
 
@@ -108,7 +108,9 @@ export function preparedChoices(saved,row,part){
     preview:{kind:'landscape',land,surface,travel,...(drive&&{drive:true})},
     summary:summary+(drive?' · 4 s opening · Hovercraft · 8 gates':' · Two shots · 4 s')};
   const scenic=['film','ad','trailer','short','series'].includes(row.kind)&&landscapeLead(landscapeText(saved,row,part,text));
-  if(!drive&&(row.kind==='interactive'||scenic))choices.unshift(landscape);
+  // A staged choice already has a place for the audience to step into.
+  const staged=row.kind==='interactive'&&(stage.plan.dressing?.length||/\b(?:rooftops?|courtyards?|interiors?|soundstages?|studios?|rooms?|actors?|performers?|characters?|close[- ]?ups?)\b/iu.test(positivePitch(text)));
+  if(!drive&&(row.kind==='interactive'&&!staged||scenic))choices.unshift(landscape);
   else if(!drive)choices.push(landscape);
   if(interactive){
     for(const genre of Object.keys(challenges)){

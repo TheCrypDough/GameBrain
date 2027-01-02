@@ -76,8 +76,8 @@ async function select(position=0){
     scrub.setAttribute('aria-label',view.frames?'Preview frame':'Explore map');
     const level=picture.kind==='level'||picture.kind==='rules';
     controls.hidden=steps===0&&!level;
-    test.hidden=!level&&!view.opening;
-    test.textContent=picture.kind==='rules'?'Play game':level?'Play level':view.drive?'Watch & race':'Watch & play';
+    test.hidden=!level&&!view.opening&&!view.trial;
+    test.textContent=view.trial?'Step inside':picture.kind==='rules'?'Play game':level?'Play level':view.drive?'Watch & race':'Watch & play';
     alternate.hidden=!view.opening;
     alternate.textContent=view.drive?'Walk instead':'Race';
     test.disabled=alternate.disabled=false;
@@ -96,6 +96,27 @@ if(game){
 alternate.onclick=test.onclick=async event=>{
   if(!view)return;
   pause();
+  if(view.trial){
+    const {signal}=controller;
+    const {trial}=view;
+    test.disabled=true;
+    try{
+      const {tryStage}=await import('./try-stage.js');
+      if(signal.aborted)return;
+      tryStage(trial,signal,label=>{
+        draw(frame);
+        test.disabled=false;
+        if(label)status.textContent='You tried “'+label+'”. Use Try a choice in Film stage to write both outcomes.';
+        test.focus({preventScroll:true});
+      });
+    }catch{
+      if(!signal.aborted){
+        test.disabled=false;
+        status.textContent='Try this choice in Film stage.';
+      }
+    }
+    return;
+  }
   if(view.opening){
     const {signal}=controller;
     const drive=event.currentTarget===test?view.drive:!view.drive;
@@ -120,18 +141,18 @@ alternate.onclick=test.onclick=async event=>{
   }
   if(!game)return;
   const label=choice.selectedOptions[0].textContent;
-  const frame=document.createElement('iframe');
-  frame.title='Try the '+label+' starter';
-  frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
-  frame.referrerPolicy='no-referrer';
+  const playerFrame=document.createElement('iframe');
+  playerFrame.title='Try the '+label+' starter';
+  playerFrame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
+  playerFrame.referrerPolicy='no-referrer';
   const url=new URL(saved?active.dataset.ipUrl:form.action,location.href);
   if(!saved)url.searchParams.set('revision',form.elements.revision.value);
   url.searchParams.set('option',choice.value);
-  frame.src=url.href;
+  playerFrame.src=url.href;
   game.querySelector('#ip-level').textContent=label;
-  game.querySelector('[data-ip-player]').replaceChildren(frame);
+  game.querySelector('[data-ip-player]').replaceChildren(playerFrame);
   game.showModal();
-  frame.focus();
+  playerFrame.focus();
 };
 
 play.onclick=()=>{

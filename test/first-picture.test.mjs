@@ -17,6 +17,8 @@ test('one idea offers local setups and opens the chosen editor with the same nam
   const {store,send}=await studio(t);
   for(const [brief,label,pick] of [
     [pitch,'Playable landscape',0],
+    ['A playable movie on a rainy rooftop.','Film stage',0],
+    ['A playable film in the Alps. No actors.','Playable landscape',0],
     ['A 3D racing game over a snowy coast.','3D time trial',0],
     ['A hovercraft time trial on an autumn coast at sunset.','3D time trial',0],
     ['A playable movie. Race a hovercraft through a blizzard.','3D time trial',0],
@@ -322,7 +324,9 @@ test('walk into a picture and make a playable choice without leaving the idea or
   assert.equal(await el('[data-ip-clock]').innerText(),'96 / 96');
   await choice.selectOption('1');
   await page.waitForFunction(()=>!document.querySelector('[data-ip-message]').textContent);
-  assert.equal(await play.isVisible(),false);
+  assert.equal(await play.innerText(),'Step inside');
+  assert.ok(await play.isVisible()&&!await other.isVisible());
+  await shown();
   await choice.selectOption('3');
   await play.tap();
   const frame=page.frameLocator('[data-ip-game] iframe');
@@ -374,6 +378,57 @@ test('a shared rule preserves the distinct settings of the film and game and rou
   const id=uuid();
   await send(base(other)+'/production/start',{id,seed:otherSeed,rule});
   assert.equal((await send(path(game).replace(base(p),base(other)).replace(plan.id,id))).status,404);
+});
+
+test('step inside a first shot, take either path and return to the same frame without a save',
+  {skip:!chrome,timeout:52000},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const p=make(store,'A playable film in a signal room at night. Choose between a barred door and a tall window.');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(14500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s),errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  await page.goto(origin+base(p)+'/idea');
+  const monitor=el('[data-ip-frame] canvas'),step=el('[data-ip-try]');
+  const find=s=>page.locator('dialog.ip-pitch '+s);
+  await step.waitFor();
+  assert.equal(await step.innerText(),'Step inside');
+  assert.equal(await el('[data-ip-choice] option:checked').innerText(),'Film stage');
+  await el('[data-ip-scrub]').press('End');
+  const end=await el('[data-ip-clock]').innerText();
+  assert.equal(end,'120 / 120');
+  const original=await monitor.elementHandle();
+  await step.tap();
+  await find('[data-ip-play]').tap();
+  await find('[data-ip-left]').waitFor();
+  assert.ok(await el('dialog.ip-pitch').evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await find('[data-ip-left]').tap();
+  await find('[data-ip-choose]').tap();
+  await find('[data-ip-result]').waitFor();
+  assert.equal(await find('[data-ip-answer]').innerText(),'Lift the bar');
+  await find('[data-exit-shot]').tap();
+  assert.ok(await monitor.evaluate((now,before)=>now===before,original));
+  assert.equal(await el('[data-ip-clock]').innerText(),end);
+  assert.match(await el('[data-ip-message]').innerText(),/Lift the bar/u);
+  assert.ok(await step.evaluate(b=>b===document.activeElement));
+  await step.tap();
+  await find('[data-ip-skip]').tap();
+  await find('[data-ip-right]').tap();
+  await find('[data-ip-choose]').tap();
+  await find('[data-ip-result]').waitFor();
+  assert.equal(await find('[data-ip-answer]').innerText(),'Look through the window');
+  await page.keyboard.press('Escape');
+  await monitor.waitFor();
+  assert.equal(await el('[data-ip-clock]').innerText(),end);
+  await el('[data-ip-play]').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-ip-play]').textContent==='Pause');
+  assert.ok(!store.production.latest(p));
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('a temporary shared preview is private, scoped to one visible piece and expires at save',async t=>{
