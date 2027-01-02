@@ -1277,6 +1277,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     if (!plan?.candidate) return;
     const { projectId, revisionId, revisionLabel, buildId, manifestSha256, missionId = revisionId } = plan;
     const candidate = browserBuilds.candidate(projectId, revisionId);
+    if (plan.source === 'player-web' && (candidate?.mission_id !== missionId || !matchesPreviewCheck(plan, data?.browserQa))) {
+      throw new StudioError('The game needs a complete browser check on this mission’s Godot Web export.', 409);
+    }
     if (plan.source === 'direction-build' && (candidate?.mission_id !== missionId || !matchesPreviewCheck(plan, data?.browserQa))) {
       throw new StudioError('The direction needs a complete playtest of this mission’s export.', 409);
     }
@@ -1294,7 +1297,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         !['passed', 'failed'].includes(data.browserQa.outcome)) {
       throw new StudioError('The completed candidate differs from the browser retest.', 409);
     }
-    const heading = { roundtable: 'Production roundtable browser build.', 'applied-repair': 'Rebuilt browser export after applying the reviewed repair.',
+    const heading = { 'player-web': 'Private Godot Web export of the saved game.', roundtable: 'Production roundtable browser build.', 'applied-repair': 'Rebuilt browser export after applying the reviewed repair.',
       'applied-preview': 'Rebuilt the working project after applying a passing preview and repeated the preview checks.',
       'portable-pipeline': 'Built with the reviewed portable pipeline and played the exact browser export.',
       'direction-build': 'Built the prepared source for a saved direction and repeated the original browser check.',

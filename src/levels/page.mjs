@@ -158,6 +158,7 @@ function delivery(view,path,base,e){
         <a data-lv-film href="${base}/revisions/${built??''}/cinematics">Add a film scene →</a>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-desktop href="${base}/revisions/${built??''}/play#desktop-game">Build a desktop game</a>
+        <a data-lv-web href="${base}/revisions/${built??''}/play#web-game">Build for the Web with Godot</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
       </div>
       ${canBuild&&!built?`<form class="lv-row" data-lv-build method="post">

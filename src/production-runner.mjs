@@ -133,7 +133,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
     }
     if (input?.playerGame && (agentId !== godotSpecialist.id || action !== 'build' ||
-        !(input.godotPackage?.platform === 'android' ? godot?.freezePlayerAndroid : godot?.freezePlayerGame))) {
+        !(input.godotWeb ? godot?.freezePlayerWeb : input.godotPackage?.platform === 'android' ? godot?.freezePlayerAndroid : godot?.freezePlayerGame))) {
       throw new StudioError('Configure local Godot player builds on this host.', 409);
     }
     if (agentId === godotSpecialist.id && action === 'build' && input?.godotWeb && !godot.canBuildWeb) {
@@ -232,6 +232,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canBuildGodotWeb: Boolean(godot?.canBuildWeb),
     godotDesktopPlatform: godot?.desktopPlatform,
     freezePlayerGame: godot?.freezePlayerGame,
+    freezePlayerWeb: godot?.freezePlayerWeb,
     freezePlayerAndroid: godot?.freezePlayerAndroid,
     godotConfigured: Boolean(godot),
     canCheckControls: Boolean(godot?.canCheckControls),
