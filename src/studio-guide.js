@@ -819,6 +819,10 @@
     ['Choose your sources', 'Only chapter versions approved for adaptation can become scenes. Check sources shows where a different version is in use.', '[data-edition-script] nav'],
     ['Find a moment', 'Step through short passages. Highlight a smaller part if only a few words matter. Add scene keeps this exact occurrence.', '[data-es-source]'],
     ['Keep the author’s words', 'Keep the passage as a reference, or choose to copy it as action. Save the draft, then write each scene in the screenplay editor.', '[data-es-draft]']]);
+  else if (find('[data-breakdown]')) add('Break down a script', [
+    ['Check one scene', 'Open an asset’s scenes. Follow its link back to the saved screenplay and verify who should use it.', '[data-breakdown] [data-entries] summary, [data-breakdown] .sb-key summary'],
+    ['Keep the page clean', 'Codes inside private notes are optional here. Use notes for wardrobe and voice direction that should stay off the exported script.', '[data-toggle-notes]'],
+    ['Find unplanned work', 'Choose Needs attention. Check the existing variant and pin before commissioning another file.', '[data-breakdown] [data-show]']]);
   else if (find('[data-screenplay]')) add('Write for the screen', [
     ['Name the moment', 'Write where we are and the time of day. Try an interior at dusk or an exterior at dawn.', '[data-sc-heading]'],
     ['Start from action', 'Describe something we can see. For dialogue, type @ and the speaker’s name, then put their words on a new line.', '[data-sc-body]'],
@@ -1833,7 +1837,7 @@
     else if (titles) box.querySelector('[data-bt-close]').before(help);
     else box.prepend(help);
   }
-  const editorAreas = '[data-reg-mentions][open], [data-reg-hint], [data-route-editor] :is(.fl-view, .lw-preview, #step-in, #cue, #instructions, #version, #earlier, #look-match, #location-team, #movie-status, .lw-confirm)';
+  const editorAreas = '[data-breakdown] :is(header, .sb-tools, [role=status], [data-entries], .sb-scope), [data-reg-mentions][open], [data-reg-hint], [data-route-editor] :is(.fl-view, .lw-preview, #step-in, #cue, #instructions, #version, #earlier, #look-match, #location-team, #movie-status, .lw-confirm)';
   const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker], [data-title-picker]';
   // Keep the launcher out of the way of editors, playback and focused controls.
   let frame, resized = false;

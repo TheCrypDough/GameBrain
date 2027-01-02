@@ -1,3 +1,34 @@
+.sc-breakdown { margin:24px auto 84px; max-width:950px; overflow-wrap:anywhere; --sea:#a2ded7 }
+.sc-breakdown [hidden] { display:none }
+.sc-breakdown :is(.sb-back,.sb-head,.sb-scope,.sb-tools,.sb-tally) { display:flex; align-items:center; justify-content:space-between; gap:6px 20px; flex-wrap:wrap }
+.sc-breakdown a,.sc-breakdown summary { display:inline-block; padding-block:11px; min-height:44px; color:var(--sea); cursor:pointer }
+.sc-breakdown summary { display:list-item }
+.sc-breakdown header { padding-block:14px 4px; max-width:75ch }
+.sc-breakdown header p,.sc-breakdown :is(li p,small) { margin:4px 0; color:var(--muted) }
+.sc-breakdown h1 { margin:0 0 10px; font-size:clamp(1.85rem,4vw,2.55rem) }
+.sc-breakdown .sb-tally { padding:16px 0; justify-content:start }
+.sc-breakdown .sb-tally b { color:var(--accent) }
+.sc-breakdown .sb-scope { justify-content:start }
+.sc-breakdown .sb-key { margin-bottom:14px }
+.sc-breakdown .sb-filters { display:grid; gap:10px; grid-template-columns:1.4fr 1fr 1fr auto; align-items:end }
+.sc-breakdown :is(button,select,input) { min-height:44px; font-size:1rem }
+.sc-breakdown :is(label,input,select) { min-width:0; width:100%; margin:0 }
+.sc-breakdown [role=status] { color:var(--muted); margin:12px 0 4px }
+.sc-breakdown ol { list-style:none; padding:0; margin:0 0 12px }
+.sc-breakdown li { padding:16px 0 6px; border-top:1px solid var(--rule) }
+.sc-breakdown li:last-child { border-bottom:1px solid var(--rule) }
+.sc-breakdown .sb-head strong { color:var(--accent); font-size:.94rem }
+.sc-breakdown [data-state=ready] strong { color:var(--sea) }
+.sc-breakdown h2 { margin:0; font-size:1.16rem }
+.sc-breakdown .sb-tools { align-items:start }
+.sc-breakdown details a { display:block; padding-inline-start:18px }
+.sc-breakdown details small { display:block }
+@media(max-width:680px){
+  .sc-breakdown .sb-filters { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) }
+  .sc-breakdown .sb-filters label:first-child { grid-column:1/-1; padding-right:68px; grid-row:1 }
+  .sc-breakdown .sb-filters button { grid-row:1; grid-column:2; justify-self:end }
+  .sc-breakdown .sb-filters select { padding-inline:4px; text-overflow:ellipsis }
+}
 .script-desk { --page:#f8f4eb; --type:#201e1a; --edge:clamp(.85rem,2.5vw,1.7rem) }
 .script-desk [hidden] { display:none!important }
 .script-desk .sc-audition { border-bottom:1px solid var(--rule); margin:.45rem 0; padding:.45rem 0 .7rem }
