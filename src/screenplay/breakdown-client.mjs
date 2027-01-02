@@ -78,6 +78,21 @@ function paint(append=false){
 }
 type.onchange=show.onchange=query.oninput=()=>paint();
 more.onclick=()=>paint(true);
+const team=find('#asset-team');
+if(team){
+  const expand=()=>{if(location.hash==='#asset-team')team.open=true;};
+  expand();addEventListener('hashchange',expand);
+  for(const button of team.querySelectorAll('[data-team-check]'))button.onclick=()=>{
+    query.value='';
+    type.value=button.dataset.type;
+    show.value=button.dataset.teamCheck;
+    paint();
+    if(!found.length&&!type.value)status.textContent='Nothing in this view matches the check right now. Clear to see every reference.';
+    status.tabIndex=-1;
+    status.focus({preventScroll:true});
+    type.closest('.sb-filters').scrollIntoView({block:'start'});
+  };
+}
 find('[data-clear]').onclick=()=>{
   query.value=type.value='';
   show.value='all';

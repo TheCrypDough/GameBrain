@@ -7373,6 +7373,10 @@ Use **Export** on a saved version to download [Fountain text](https://fountain.i
 
 #### Script breakdown
 
+**Ask the breakdown team** prepares a Canvas draft about this saved version. It uses asset types and counts across the page, plus marks in private notes only when included in this view. Search filters never change that scope. Expect the Asset Librarian and Continuity Editor with specialists for the two most-used types, or one specialist for a single type. Each code counts once per scene for that ranking.
+
+Read the draft before you send it. Keep separate assignments to get individual checks. Return to this version and the same notes setting to read the replies. A **Show** button opens a local filter for a recognized suggestion. It clears the current search. A check can show zero results when the register is already in order or has changed since the question.
+
 While writing, choose **Mark assets**. Search for a prop, location, costume, voice or other register item. Pick the variants you want, then select any other scenes that need the same items. **Add to notes** appends the exact code and version in private direction notes. **Follow the latest versions** keeps only the code. Studio skips duplicates and stops the whole change if a note already calls for another revision or would run out of space. **Undo asset marks** removes the last insertion before saving if those notes still match. Save the script or an alternative to keep the marks.
 
 Choose **Script breakdown** on a saved screenplay. It checks register codes in the headings and text for this version. **Include codes from private notes** adds matches from notes without putting the notes in the script or sending them to the team. Follow a scene number back to the original scene. Changes in an unsaved draft stay in the editor.

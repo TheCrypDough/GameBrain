@@ -9,7 +9,13 @@
 .sc-breakdown .sb-tally { padding:16px 0; justify-content:start }
 .sc-breakdown .sb-tally b { color:var(--accent) }
 .sc-breakdown .sb-scope { justify-content:start }
-.sc-breakdown .sb-key { margin-bottom:14px }
+.sc-breakdown :is(.sb-key,.sb-team) { margin-bottom:10px }
+.sc-breakdown .sb-team { border-block:1px solid var(--rule); margin-top:12px; padding:6px 0 }
+.sc-breakdown .sb-team p { margin:4px 0 12px; max-width:72ch; white-space:pre-line }
+.sc-breakdown .sb-team section { border-top:1px solid var(--rule); padding:16px 0 }
+.sc-breakdown .sb-team section p { line-height:1.6 }
+.sc-breakdown .sb-team .quiet { padding:10px 14px; margin:0 0 12px }
+.sc-breakdown .sb-team small { margin:6px 0 16px; max-width:68ch }
 .sc-breakdown .sb-filters { display:grid; gap:10px; grid-template-columns:1.4fr 1fr 1fr auto; align-items:end }
 .sc-breakdown :is(button,select,input) { min-height:44px; font-size:1rem }
 .sc-breakdown :is(label,input,select) { min-width:0; width:100%; margin:0 }

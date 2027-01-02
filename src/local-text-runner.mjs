@@ -26,6 +26,7 @@ import {frameExercise} from './bloodshot/framing-review.mjs';
 import {retestExercise} from './review-copy/exercise.mjs';
 import {routeExercise} from './rooms/route-exercise.mjs';
 import {shootExercise} from './register/shoot-exercise.mjs';
+import {breakdownExercise} from './screenplay/breakdown-exercise.mjs';
 import {takeExercise} from './register/takes-exercise.mjs';
 import {detailExercise} from './bloodshot/detail-review.mjs';
 import {recutExercise} from './assembly/recut-exercise.mjs';
@@ -405,6 +406,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? retestExercise(role.id,input.retestReview)
           ?? routeExercise(role.id,input.routeReview)
           ?? shootExercise(role.id,input.shootReview)
+          ?? breakdownExercise(role.id,input.breakdownReview)
           ?? takeExercise(role.id,input.takeReview)
           ?? frameExercise(role.id,input.framingTrial)
           ?? detailExercise(role.id,input.playableDetail)
@@ -1039,6 +1041,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='retest'&&{retestReview:part.retest}),
         ...(part?.kind==='route'&&{routeReview:part.route}),
         ...(part?.kind==='shoot'&&{shootReview:part.shoot}),
+        ...(part?.kind==='breakdown'&&{breakdownReview:part.breakdown}),
         ...(part?.kind==='slate'&&{takeReview:part.take}),
         ...(part?.kind==='framing'&&part.framing&&{framingTrial:part.framing}),
         ...(part?.kind==='detail'&&part.playable&&{playableDetail:part.playable}),

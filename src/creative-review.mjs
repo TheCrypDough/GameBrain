@@ -11,6 +11,7 @@ import { frameReview } from './frame-notes/crew.mjs';
 import {retestReview} from './review-copy/retest.mjs';
 import {routeReview,routeKey} from './rooms/route-review.mjs';
 import {shootKey,shootReview} from './register/shoot-review.mjs';
+import {breakdownKey,breakdownReview} from './screenplay/breakdown-review.mjs';
 import {takeReview} from './register/takes-review.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
@@ -221,6 +222,7 @@ const types={
 function find(subject){
   if(typeof subject==='string'&&subject.startsWith('route.'))return {type:routeReview,id:routeKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('shoot.'))return {type:shootReview,id:shootKey(subject)};
+  if(typeof subject==='string'&&subject.startsWith('breakdown.'))return {type:breakdownReview,id:breakdownKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('variant.')){
     choiceKey(subject);
     return {type:choiceReview,id:subject};

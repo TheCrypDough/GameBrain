@@ -27,6 +27,7 @@ export function reviewPart(draft,goal,roleId){
   if(parts.retest&&draft.subject?.startsWith('retest.'))return {kind:'retest',shared,ask:asks[roleId],retest:parts.retest};
   if(parts.route&&draft.subject?.startsWith('route.'))return {kind:'route',shared,ask:asks[roleId],route:parts.route};
   if(parts.shoot&&draft.subject?.startsWith('shoot.'))return {kind:'shoot',shared,ask:asks[roleId],shoot:parts.shoot};
+  if(parts.breakdown&&draft.subject?.startsWith('breakdown.'))return {kind:'breakdown',shared,ask:asks[roleId],breakdown:parts.breakdown};
   if(parts.take&&draft.subject?.startsWith('slate.'))return {kind:'slate',shared,ask:asks[roleId],take:parts.take};
   if(parts.challenge&&/^(?:connection|opinion)\./u.test(draft.subject))return {kind:'connection',shared,ask:asks[roleId],challenge:parts.challenge};
   if(draft.subject?.startsWith('variant.'))return {kind:'variant',shared,ask:asks[roleId]};
