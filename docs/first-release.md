@@ -256,6 +256,8 @@ Keep the suggested question, request separate replies and review the assignment.
 
 Like the opening of A and a shot from B? Open **Combine drafts**. Choose the full shots you want from B, then **Try combined edit**. Its times and frame format start from A. Other shots from A keep their place. If B runs longer, its ending includes the whole shot crossing A’s end and every shot after it. If B ends earlier, choose **Stop at B’s ending** to shorten A. You can trim, reorder and watch before saving a new draft from A. Both originals remain available.
 
+A draft saved from a combination now remembers both originals. After trimming or reordering, **Starting edit** opens a fresh copy of the exact initial arrangement with A’s original format. **Original comparison** opens A and B in their original order. Older saves keep their existing history.
+
 **Repeats between shots** appears when neighboring shots replay some of the same source video. Jump to **First use** and **Second use**, then **Watch join** to start just before the cut. Keep the repeat if you want it. Where a single trim or removal preserves every distinct source moment, you can try it and **Undo** before saving. This check uses exact source times. It cannot recognize a repeated action performed in a different video.
 
 #### Collect a sequence

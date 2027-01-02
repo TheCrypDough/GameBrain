@@ -6,7 +6,7 @@ import {projectVideos} from './footage.mjs';
 import {alternatives,combineShots} from './combine.mjs';
 import {draftDiscussion} from './draft-review.mjs';
 import {differences} from './differences.mjs';
-import {listDrafts,readDraft,recordDraft} from './drafts.mjs';
+import {listDrafts,readDraft,recordDraft,startingEdit} from './drafts.mjs';
 import {footageBins} from './bins.mjs';
 
 const expired=()=>new StudioError('These shots changed. Check the saved cut before starting another.',409);
@@ -71,7 +71,15 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const {shots,confirm}=await verifyShots(p,input,checkFootage,current);
     return write(()=>{
       confirm();
-      return recordDraft(db,p,request,input.parent||null,title,format,shots);
+      let origin;
+      if(input.origin!==undefined){
+        if(!input.parent||typeof input.origin!=='string')throw expired();
+        const [other,...keys]=input.origin.split('.');
+        if(!keys.length||keys.length>limits.maxClips+1||!requestId.test(other))throw expired();
+        const base=compare(p,input.parent+'.'+other,null,null,keys);
+        origin={other,use:base.combined.use,initial:base.draft};
+      }
+      return recordDraft(db,p,request,input.parent||null,title,format,shots,origin);
     });
   }
   function history(p,before,against=null){
@@ -83,6 +91,13 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       history.held={id,title,number};
     }
     return {history};
+  }
+  function reopenStart(p,id){
+    const {parent,other,use,initial}=startingEdit(db,p,id);
+    const model=compare(p,parent+'.'+other,null,null,use.map(item=>item.key));
+    if(JSON.stringify(model.draft)!==JSON.stringify(initial)||JSON.stringify(model.combined.use)!==JSON.stringify(use))
+      throw new StudioError('The original combination could not be matched. Your saved draft is unchanged.',409);
+    return model;
   }
   function compare(p,pair,at=null,token=null,take=[]){
     const ids=typeof pair==='string'?pair.split('.'):[];
@@ -98,7 +113,7 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       if(plan.error)throw new StudioError(plan.error);
       return {...prepared({files:a.files,limits},shots,collectedTakes(db,p,shots)),
         saved:{...a.saved,title:'Draft '+a.saved.number+' + '+b.saved.number},
-        combined:{pair,other:b.saved.number,use}};
+        combined:{pair,other:b.saved.number,use,origin:[b.saved.id,...use.map(item=>item.key)].join('.')}};
     }
     const sides=drafts.map(({saved,draft,files,labels})=>{
       const index=new Map(files.map(f=>[f.id,f]));
@@ -170,5 +185,5 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const fps=n/d;
     return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
   }
-  return {view,assemble,measure,draft,saveDraft,history,resume,compare,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
+  return {view,assemble,measure,draft,saveDraft,history,resume,compare,reopenStart,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
 }

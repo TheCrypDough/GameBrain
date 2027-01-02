@@ -24,6 +24,7 @@ function history(path,{rows,before,more,held},e){
       </a>
       ${held?held.id===row.id?'<span class="as-held">A</span>':`<a class="as-from" data-as-compare href="${base}?pair=${held.id}.${row.id}">Compare with A</a>`:
         `<a class="as-from" data-as-hold href="${base}?drafts${here}&amp;against=${row.id}">Hold as A</a>`}
+      ${row.also?`<a class="as-from" href="${base}?origin=${row.id}">Starting edit · ${row.earlier} + ${row.also}</a>`:''}
       ${row.earlier?`<a class="as-from" href="${base}?draft=${row.parent}">From draft ${row.earlier}</a>`:''}
     </li>`).join('')}</ol>
     <nav aria-label="Draft pages">
@@ -153,7 +154,7 @@ export function assemblyPage(path,model,e,formats){
       <a class="cs-link" href="${path}/content/storyboards">Storyboard first</a>
     </section>
   </article>`;
-  return `<article class="cs-home" data-as-room${model.combined?' data-combined':''} data-draft-request="${randomUUID()}"${model.saved?` data-parent="${model.saved.id}"`:''}${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}" data-logged="${e(JSON.stringify(model.labels))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
+  return `<article class="cs-home" data-as-room${model.combined?` data-combined="${e(model.combined.origin)}"`:''} data-draft-request="${randomUUID()}"${model.saved?` data-parent="${model.saved.id}"`:''}${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}" data-logged="${e(JSON.stringify(model.labels))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
     ${back}
     <fieldset class="as-desk" data-as-desk>
       <legend>Assemble pinned clips</legend>
@@ -189,6 +190,11 @@ export function assemblyPage(path,model,e,formats){
             ${model.combined.use.map(alternateName).join(', ')} from draft ${model.combined.other}.
             <a href="${path}/content/assembly?pair=${model.combined.pair}" target="_blank" rel="noopener">Original comparison ↗</a></p>`:
             model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a> · <a href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.id}" target="_blank" rel="noopener">Compare drafts ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
+          ${!model.combined&&model.saved?.also?`<nav class="as-origin" aria-label="Combined from">
+            <a target="_blank" rel="noopener" href="${path}/content/assembly?draft=${model.saved.alternate}">Other draft ${model.saved.also} ↗</a>
+            <a target="_blank" rel="noopener" href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.alternate}">Original comparison ↗</a>
+            <a target="_blank" rel="noopener" data-as-original href="${path}/content/assembly?origin=${model.saved.id}">Starting edit ↗</a>
+          </nav>`:''}
           <div class="as-heading"><h2>Sequence</h2><output data-as-count></output></div>
           <p data-as-empty>${model.first&&!model.draft?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
           <details hidden data-as-repeats class="as-repeats">
