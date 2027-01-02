@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {routeAnswers} from './route-review.mjs';
 import {route,portableLocation,trail} from './location-route.mjs';
 
 export const routeSchema=`
@@ -75,5 +76,10 @@ export function routeBook(db,write,places,rooms,insertRevision){
         null,null,build);
     });
   }
-  return {open,save,list,games,keepGame,geometry:(p,id)=>set(p,id).clean};
+  function forTeam(p,key){
+    const where=db.prepare('SELECT w.source FROM location_walk w JOIN connected_place c ON c.id=w.source WHERE c.project_id=? AND w.id=?').get(p,key);
+    if(!where)throw invalid();
+    return open(p,where.source,key);
+  }
+  return {open,save,list,games,keepGame,forTeam,replies:(p,take)=>routeAnswers(db,p,take),geometry:(p,id)=>set(p,id).clean};
 }

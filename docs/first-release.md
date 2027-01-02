@@ -3728,6 +3728,14 @@ On **Connect floors**, save the location and choose **Direct a route**. Pick the
 - **Play the route** turns the move into a first-person challenge. Edit the title and direction players will see. Review the full geometry, including unseen floors. **Build game on Canvas** keeps the game private. Choose Play or Watch route. When watching, take over partway through or let playback finish to try the route from the start. Follow the turn and distance hints to each mark. **Face next** aims toward the next mark. At the finish, match the camera angle and choose **Capture view**.
 - Try a second screen using **Download game**. This single HTML file needs WebGL 2 and works offline. For feedback, use **Offline playtest** on the revision. The file contains the complete drawn set, route and game text. Studio keeps the source link, layout names, original cameras and reference material out of it. Review what can be shared before distributing a copy.
 
+### Ask the location team
+
+Pause **Direct a route** on a saved picture. Choose **Ask the location team** and check the measurements on Canvas. Picture 1 is offset 0. No map coordinates, image, audio or model travel in this draft. You can leave without sending it.
+
+For individual advice, choose the suggested crew and use separate replies. A Cinematographer tests another lens. A Lighting Artist compares another light. A Level Designer suggests a wayfinding check. A Playability Specialist tests the handover. The unchanged local exercise also asks each to pick a second check at a real moment in this route. These are proposals. Play the scene to find out what is actually visible. An edited request or a handoff uses the full draft.
+
+**Return to picture** reopens the original route at that moment. The route shows up to twelve recent completed replies. A private consultation appears here only once you share it on Canvas. Choose the picture beside a reply to try its suggestion. Nothing moves in the saved take.
+
 ### Export a connected location
 
 With a saved take in **Direct a route**, open **Open this set in another editor**. Use Blockout to check scale, Lightweight for a smaller file or Full for surface detail. Confirm the entire set can travel. **Download set ZIP** contains every floor, even those the lens never reaches. Work from an extracted copy.

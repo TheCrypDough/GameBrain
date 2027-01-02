@@ -96,7 +96,22 @@ function kitPanel(base,take,exporter){
   </details>`;
 }
 
-function directorPage({base,path,place,list,take,clean,games,ready,films,printing,exporter}){
+function crewPanel(base,take,replies){
+  if(!take)return '';
+  return `<div class="lw-crew" id="location-team" hidden>
+    <span data-pause-crew hidden>Pause to discuss this picture</span>
+    <a data-picture-crew data-root="${base}/canvas?studioWork=route.${take.id}.">Ask the location team</a>
+    <small>Draft only. Shares measurements, no image or model.</small>
+    ${replies.length?`<details><summary>Team replies · ${replies.length}</summary>
+      <p>Up to 12 recent replies for this route. Try a suggestion on its original picture.</p>
+      ${replies.map(r=>`<section><div class="fl-row">
+        <button type="button" data-picture="${r.picture}">Picture ${r.picture}</button>
+        <strong>${e(r.author)}</strong><a href="${base}/missions/${e(r.mission)}">Mission</a></div>
+        <p>${e(r.body)}</p></section>`).join('')}</details>`:''}
+  </div>`;
+}
+
+function directorPage({base,path,place,list,take,replies,clean,games,ready,films,printing,exporter}){
   const levels=place.saved.levels;
   const options=levels.slice(1).map((_,i)=>`<option value="${i}">Floors ${i+1} and ${i+2}</option>`);
   const state=JSON.stringify({clean,fields:take?.fields??null});
@@ -126,6 +141,7 @@ function directorPage({base,path,place,list,take,clean,games,ready,films,printin
             <output id="clock"></output>
           </div>
           <p role="status" id="cue"></p>
+          ${crewPanel(base,take,replies)}
         </section>
         <aside>
           <div class="fl-fields">
@@ -204,5 +220,5 @@ export async function directWalk([,p,id,key,action],tools){
   const films=take?links(store.locationFilms.list(p,take)):[];
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src-attr 'none'");
-  return page(response,directorPage({base,path,place,take,list,clean,games,films,printing,exporter:tools.layoutExporter,ready:Boolean(webBuilds)}));
+  return page(response,directorPage({base,path,place,take,list,replies:take?book.replies(p,take):[],clean,games,films,printing,exporter:tools.layoutExporter,ready:Boolean(webBuilds)}));
 }

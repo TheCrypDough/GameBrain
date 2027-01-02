@@ -12,6 +12,17 @@ const stage=fromDrawings(initial.clean);
 const keys=['flight','down','lens','light'];
 let data=initial.fields??{flight:0,down:false,light:'afternoon',lens:81,input:null};
 const original=JSON.stringify(data);
+const crew=root.querySelector('[data-picture-crew]');
+function invite(){
+  if(!crew)return;
+  const panel=$('location-team');
+  panel.hidden=!!recording||changes();
+  crew.hidden=play!==null;
+  panel.querySelector('[data-pause-crew]').hidden=!crew.hidden;
+  if(panel.hidden||crew.hidden)return;
+  crew.href=crew.dataset.root+(index+1);
+  crew.textContent='Ask the location team · Picture '+(index+1);
+}
 const board=$('stage'),state={walking:false};
 let light,engine,frames=[],index=0,previous=null;
 let tick=0,play=null,recording=null;
@@ -35,6 +46,7 @@ function sync(){
   button.disabled=active||!!initial.fields&&!newer;
   keep.elements.record.value=JSON.stringify(data);
   versions.disabled=active;
+  invite();
 }
 function setup(){
   for(const k of keys)$(k).value=k==='down'?data.down?'down':'up':data[k];
@@ -55,7 +67,7 @@ function paint(){
 }
 function hold(){
   if(recording){finish();return;}
-  play=null;$('watch').textContent=index>0&&index<frames.length-1?'Continue':'Play route';
+  play=null;invite();$('watch').textContent=index>0&&index<frames.length-1?'Continue':'Play route';
 }
 
 function finish(){
@@ -116,7 +128,7 @@ $('watch').onclick=()=>{
   if(play!==null){hold();return;}
   if(index===frames.length-1)index=0;
   play=performance.now()-1000*index/fps;
-  $('watch').textContent='Pause';paint();
+  $('watch').textContent='Pause';invite();paint();
 };
 $('scrub').oninput=()=>{
   index=Number($('scrub').value);hold();paint();
@@ -174,6 +186,15 @@ try{setup();}catch{
   message('Use a browser with WebGL 2 to preview and record this route. Your saved work is unchanged.');
   for(const k of keys)$(k).disabled=true;
   $('scrub').disabled=true;
+}
+for(const button of root.querySelectorAll('[data-picture]'))button.onclick=()=>matchFrame(Number(button.dataset.picture)-1);
+function returnToPicture(){
+  const picture=/^#picture-([1-9]\d{0,2})$/u.exec(location.hash);
+  if(picture&&initial.fields&&Number(picture[1])<=frames.length&&!recording&&!changes())matchFrame(Number(picture[1])-1);
+}
+if(crew){
+  window.addEventListener('hashchange',returnToPicture);
+  returnToPicture();
 }
 const fromNotes=/^#view-(silent|steps)-(\d{1,3})$/.exec(location.hash);
 if(fromNotes&&initial.fields&&Number(fromNotes[2])<frames.length){

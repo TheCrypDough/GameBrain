@@ -6,6 +6,8 @@ export const clampHeading=h=>((h%360)+360)%360;
 export const turn=(a,b)=>clampHeading(b-a+180)-180;
 const invalid=()=>Error('Choose a route from a saved landing with valid camera and movement controls.');
 
+export const routeLength=(leg,input)=>input===null?Math.round(distance(leg)*.73*fps):input.length+1;
+
 // Save player inputs. The Studio host reconstructs every step from a
 // known landing. Neither a client position nor a claimed result is trusted.
 export function cue(pose,motion){
@@ -26,7 +28,7 @@ export function route(stage,fields){
       ![65,81,96].includes(lens)||input!==null&&(!Array.isArray(input)||input.length<1||input.length>=limit))throw invalid();
   const frames=[];
   if(input===null){
-    const total=Math.round(distance(leg)*.73*fps);
+    const total=routeLength(leg,input);
     for(let i=0;i<total;i++)frames.push({...ride(stage,flight,down,i/(total-1)),fov:lens});
   }else{
     frames.push({...landing(stage,flight,down),fov:lens});
