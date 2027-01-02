@@ -1,9 +1,9 @@
 import {readFile} from 'node:fs/promises';
 import {required,StudioError} from '../studio-fields.mjs';
 
-const style=(await readFile(new URL('./preview.css',import.meta.url),'utf8')).replaceAll('\r\n','\n');
+export const style=(await readFile(new URL('./preview.css',import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const client=(await readFile(new URL('./preview.js',import.meta.url),'utf8')).replaceAll('\r\n','\n');
-const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
 export function storyWords(input){
   function words(key,label,max,optional=false){
@@ -23,11 +23,9 @@ export function storyWords(input){
   };
 }
 
-// One movie backs both the screening and the playable opening. Put only
-// escaped text into markup. The game's two inline scripts remain fixed.
-export function samplerShell(keeper,bytes,words){
-  const {title,credit,passage,ending}=words;
-  const opening=`<nav id="ways" aria-label="Explore this story">
+export function front(bytes,words,invitation){
+  const {title,credit,passage}=words;
+  return `<nav id="ways" aria-label="Explore this story">
     <button data-way="read" aria-pressed="true">Read</button>
     <button data-way="watch" aria-pressed="false">Watch</button>
     <button data-way="play" aria-pressed="false">Play</button>
@@ -40,12 +38,19 @@ export function samplerShell(keeper,bytes,words){
     </article>
     <section aria-label="Screening">
       <video id="picture" playsinline preload="auto" controls aria-label="Watch the scene" src="data:video/mp4;base64,${bytes.toString('base64')}"></video>
-      <div id="invitation"><div><h2>Signal Keeper</h2>
-        <p>Bring the last three trains home.${ending?' Finish the shift to read the ending.':''}</p></div>
-        <button id="enter">Play now</button></div>
+      ${invitation}
     </section>
-  </main>
-  <main id="game" hidden>`;
+  </main>`;
+}
+
+// One movie backs both the screening and the playable opening. Put only
+// escaped text into markup. The game's two inline scripts remain fixed.
+export function samplerShell(keeper,bytes,words){
+  const {title,ending}=words;
+  const invitation=`<div id="invitation"><div><h2>Signal Keeper</h2>
+        <p>Bring the last three trains home.${ending?' Finish the shift to read the ending.':''}</p></div>
+        <button id="enter">Play now</button></div>`;
+  const opening=front(bytes,words,invitation)+'<main id="game" hidden>';
   const finish=ending?`<aside id="epilogue" aria-live="polite" hidden>
     <h2>At dawn</h2><p class="prose" dir="auto">${escape(ending)}</p></aside>`:'';
   return keeper.replace('<title>Signal Keeper</title>',()=>`<title>${escape(title)}</title>`)

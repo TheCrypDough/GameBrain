@@ -11,6 +11,8 @@ async function request(download){
   const url=download?form.action:movie.dataset.preview;
   const body=new URLSearchParams(download?new FormData(form):{mode:'preview'});
   const controller=job=new AbortController();
+  const changed=()=>controller.abort();
+  if(download)form.addEventListener('input',changed);
   load.disabled=submit.disabled=true;
   if(download)movie.pause();
   output.textContent=download?'Building your copy…':'Preparing the trim…';
@@ -18,7 +20,7 @@ async function request(download){
     const reply=await fetch(url,{method:'POST',mode:'same-origin',redirect:'error',body,signal:controller.signal});
     if(!reply.ok||!reply.headers.get('Content-Type')?.startsWith(download?'application/octet-stream':'video/mp4'))throw Error();
     const blob=await reply.blob();
-    if(job!==controller)return;
+    if(job!==controller||controller.signal.aborted)return;
     const link=URL.createObjectURL(blob);
     if(download){
       const a=document.createElement('a');
@@ -35,9 +37,11 @@ async function request(download){
       movie.focus();
     }
   }catch{
-    if(job===controller)output.textContent='Could not prepare this story. Check the pin, plain text, Studio sign-in and FFmpeg. One trim can render at a time.';
+    if(job===controller)output.textContent='Could not prepare this story. Check the pin, scene approval, plain text, Studio sign-in and FFmpeg. One trim can render at a time.';
   }finally{
+    form.removeEventListener('input',changed);
     if(job===controller){
+      if(controller.signal.aborted)output.textContent='The story changed. Check your new selection before downloading.';
       job=null;
       load.disabled=submit.disabled=false;
     }

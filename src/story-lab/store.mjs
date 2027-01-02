@@ -126,6 +126,13 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
   }
   // Only offer current approvals with no chapter. A withdrawn chapter or
   // a newer unapproved take must not bring an older choice back into play.
+  function reviewedChoices(p){
+    project(p);
+    return db.prepare(`SELECT id,version,json_extract(content,'$.title') AS title FROM beat_take t
+      WHERE project_id=? AND version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+        AND (SELECT decision FROM beat_review WHERE take=t.id ORDER BY rowid DESC LIMIT 1)='approve'
+      ORDER BY created DESC,rowid DESC`).all(p);
+  }
   function independentChoices(p){
     project(p);
     const rows=db.prepare(`SELECT t.id FROM beat_take t WHERE t.project_id=?
@@ -298,6 +305,6 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
       WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
   }
-  return {games:(p,take)=>gamesForScene(db,p,take),open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom,
+  return {games:(p,take)=>gamesForScene(db,p,take),open,save,review,list,reviewedChoices,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom,
     scriptOrigin:(p,take)=>playOrigin(db,p,take.story)};
 }
