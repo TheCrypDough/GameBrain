@@ -118,5 +118,18 @@ export function placeBook(db,write,project,saveVersion,pinVersion){
     });
   }
   const reconstruction=reconstructionBook(db,write,open,pictures,saveVersion,pinVersion);
-  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures,reconstruction),reconstruction};
+  const rooms=layoutBook(db,write,project,open,pictures,reconstruction);
+  function insertFloor(p,plan){
+    if(!db.isTransaction)throw new Error('Save survey floors with their connected location.');
+    const site=oneLine(plan.name,'Place name',76),id=randomUUID();
+    const exists=db.prepare('SELECT 1 FROM studio_place WHERE project_id=? AND record=?');
+    let n=1,record;
+    do{
+      record=JSON.stringify({name:n===1?site:site+' ('+n+')',localOnly:true});
+      n++;
+    }while(exists.get(p,record));
+    db.prepare('INSERT INTO studio_place VALUES(?,?,?,?)').run(id,p,record,now());
+    return rooms.firstFloor(p,id,plan);
+  }
+  return {add,list,open,pictures,retain,edit,insertFloor,rooms,reconstruction};
 }

@@ -4052,6 +4052,14 @@ Walk between the marks. Try a door, move a wall and check the frame in Film. The
 
 **Save plan** checks the scan approval and pinned source again, then creates a separate layout revision. Earlier plans stay in history. The point cloud, notes, other floors, lift, stairs and per-frame camera edits stay in the scan. To join two saved layouts, open [Connect floors](#connect-floors-in-an-editable-location) and fit a new staircase. Changes in Rooms stay there. Try the layout in a game kit or open it in Blender. A walk through the inferred set checks clearances in the model only.
 
+#### Keep a survey together
+
+On an approved scan, open **Build an editable room** and choose **Connect the floors**. Visit two to five levels, 2.4 to 6 m apart. Each needs a player wall. The lowest becomes the zero height of the set. Spacing and horizontal alignment stay fixed during the preview. Blue rings show the original lift stops. The gold staircase is a new design. Tap either drawing to move both centres. Use **Fit stairs** or try another bearing if a wall blocks the landings.
+
+**Walk in 3D** lets you check each flight before saving. The estimates use a rectangular floor, 2.4 m walls shortened where necessary and simple doorways. All visits help size the floor. Only the first uninterrupted camera visit becomes editable marks in that room. Lifts, slopes, private notes, photo models and per-frame keys stay with the scan.
+
+Confirm **Save floors and location** to create one private place per level, each with its own plan. The original stays in the scan. Revising the new rooms does not change existing versions. Choose **Direct a route** for a new film or game. If the stairs cannot fit, use the individual floor links to revise the plans separately.
+
 #### Connect floors in a scan
 
 Choose a capture with both rooms. Check the scale against a known length. Place a stop at a lift, open **Connect floors** and enter the destination elevation in metres relative to ground. Use 3.2 for an upper floor 3.2 m above ground, a negative value for a basement, or 0 to return. Leave 2 m between marked floors. Choose **Add lift ride**. It uses one stop and two seconds from the eight-stop, twenty-second pass. The two marks share a position. Move one and both move. The camera glides between them without footsteps.

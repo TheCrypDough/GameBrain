@@ -33,7 +33,7 @@ function fit(canvas,plan){
   return {point,pick,w,h,s};
 }
 
-export function landingMap(canvas,plan,flight,other,choose){
+export function landingMap(canvas,plan,flight,other,choose,marks=[]){
   const c=clear(canvas),{point,pick,w,h,s}=fit(canvas,plan);
   const polygon=(pts,...styles)=>path(c,pts.map(point),...styles);
   const grid=10**Math.ceil(Math.log10(31/s));
@@ -68,6 +68,11 @@ export function landingMap(canvas,plan,flight,other,choose){
     }
     c.beginPath();c.arc(...at(0,0),10,0,Math.PI*2);
     c.fillStyle=gold;c.fill();c.lineWidth=4;c.strokeStyle=sea;c.stroke();
+  }
+  for(const mark of marks){
+    c.beginPath();c.arc(...point(mark),16,0,Math.PI*2);
+    c.lineWidth=10;c.strokeStyle=sea;c.stroke();
+    c.lineWidth=5;c.strokeStyle='#80cdff';c.stroke();
   }
   path(c,[[w-37,23],[w-25,60],[w-37,54],[w-49,60]],ice);
   text(c,'N',w-37,88,ice,23,'center');

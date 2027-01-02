@@ -15,7 +15,7 @@ function input(key,label,min,max,step){
   return `<label>${label}<input data-${key} type="number" inputmode="decimal" min="${min}" max="${max}" step="${step}"></label>`;
 }
 
-function editor(){
+function editor(survey){
   return `<nav class="fl-row fl-tools" aria-label="Edit location">
     <button data-plan aria-pressed="true">Plan</button><button data-walk aria-pressed="false">Walk in 3D</button>
     <select data-flight aria-label="Staircase"></select>
@@ -27,7 +27,7 @@ function editor(){
     <div>
       <section data-drawing>
         <div class="fl-drawings">${drawing('from','Lower floor')}${drawing('to','Upper floor')}</div>
-        <p class="fl-tip">Tap a plan to move its stairwell. The arrows show the climb. Studio lines up the two gold centres and cuts the opening for you.</p>
+        <p class="fl-tip">${survey?'The gold arrow points upstairs. Keep both dashed landing areas clear.':'Tap a plan to move its stairwell. The arrows show the climb. Studio lines up the two gold centres and cuts the opening for you.'}</p>
         <details><summary>Set exact centres in metres</summary>
           <div class="fl-fields">${['from','to'].map(side=>['east','north'].map(axis=>
             input(side+'-'+axis,(side==='from'?'Lower':'Upper')+' · '+axis,-500,500,.1)).join('')).join('')}</div>
@@ -59,7 +59,8 @@ function editor(){
       <div class="fl-row"><button data-find>Find a clear spot</button><button data-fit>Fit stairs</button></div>
       <div class="fl-row fl-levels"><button data-add>Add floor</button><button data-remove>Remove top floor</button></div>
       <label>Location name<input data-name maxlength="80" required></label>
-      <div class="fl-row"><button class="action" data-save>Save location</button><button data-copy>Save as new</button></div>
+      ${survey?`<label class="lw-confirm"><input type="checkbox" data-agree>Save the proposed stairs and ${survey.floors.length} private rooms with estimated outlines, heights and doors. Each gets a new place.</label>`:''}
+      <div class="fl-row"><button class="action" data-save>${survey?'Save floors and location':'Save location'}</button><button data-copy>Save as new</button></div>
       <small data-saved></small>
     </aside>
   </div>
@@ -71,12 +72,27 @@ function editor(){
   </details>`;
 }
 
+function scanNote(project,{survey,current}){
+  const origin=survey?.origin??current?.origin;
+  if(!origin)return '';
+  const href='/studio/projects/'+project.id+'/splats/'+origin.id;
+  return `<aside class="fl-survey" data-survey>
+    <div class="fl-row"><strong>${survey?'Plan a stairwell':'Based on scan v'+origin.version}</strong>
+      <a href="${href}" target="_blank" rel="noopener">Review scan v${origin.version} ↗</a></div>
+    ${survey?`<p>Tap either plan to place the new stairs. Blue rings show the original lift stops.</p>
+      <details><summary>What came from the scan?</summary>
+        <ol>${survey.floors.map(f=>`<li>${e(f.label)} · ${f.plan.walls.length} walls · ${f.doors} estimated doors · ${f.visits===1?'One visit':'First of '+f.visits+' visits'}</li>`).join('')}</ol>
+        <p>The floors keep their original spacing. Studio uses the player walls and the first continuous camera visit to each level. The rectangular edges, wall heights and doors are estimates. Other stops help size each floor. The scan, lift, slopes, later shots, dense keys and notes stay in the source.</p>
+      </details>`:`<p>${origin.same?'Preserves the original plan positions and elevations.':'The saved floor choices, positions or elevations have changed.'} Scan levels in metres · ${origin.heights.join(' · ')}. Stairs are designed. Outlines, heights and doors are estimates.</p>`}
+  </aside>`;
+}
+
 function locationPage(project,path,data,history){
   return layout('Connect floors',`<link rel="stylesheet" href="/rooms/location.css">
-  <article data-location-editor data-path="${path}">
+  <article data-location-editor data-path="${path}"${data.survey?' data-survey-draft':''}>
     <textarea hidden data-initial>${e(JSON.stringify(data))}</textarea>
     <header class="fl-row"><a href="${path.slice(0,-7)}">← Build a place · ${e(project.title)}</a>
-      <a href="#saved-locations">Saved locations</a></header>
+      <a href="#saved-locations">History</a></header>
     <div class="fl-row fl-title"><h1>Connect floors</h1>
       <a href="${path.slice(0,-7)}/design/layout" target="_blank" rel="noopener">Draw a floor in Rooms ↗</a>
       <button data-refresh>Refresh plans</button></div>
@@ -84,7 +100,8 @@ function locationPage(project,path,data,history){
     <section data-empty hidden><h2>Draw your first floor</h2>
       <p>In Rooms, choose <b>Room</b> and tap opposite corners. Try a room 8 m wide and 10 m long. Choose <b>Save plan</b>. Return here and refresh. You can use the same plan on both floors, or draw a different one.</p>
     </section>
-    <div data-editor hidden>${editor()}</div>
+    ${scanNote(project,data)}
+    <div data-editor hidden>${editor(data.survey)}</div>
     <section id="saved-locations">
       <div class="fl-row"><h2>Saved locations</h2><a href="${path}">Begin a new location</a></div>
       <nav data-history aria-label="Saved locations">${history.map(row=>`<a href="${path}/${e(row.id)}"${data.current?.id===row.id?' aria-current="page"':''}>
@@ -99,24 +116,26 @@ export async function serveLocation([,p,action,plan],{store,request,response,pag
   const book=store.connectedPlaces,path='/studio/projects/'+p+'/places/floors';
   response.setHeader('Cache-Control','private, no-store');
   const json=(value,status=200)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
-  if(request.method==='POST'&&!action&&!query.size){
+  const fromScan=!action&&query.size===2&&query.has('scan')&&query.has('review');
+  if(request.method==='POST'&&!action&&(!query.size||fromScan)){
     try{
-      const fields=await formData(request,32768,['id','parent','record']);
+      const fields=await formData(request,32768,fromScan?['id','parent','record','consent']:['id','parent','record']);
       check();
-      const current=book.save(p,fields);
+      const current=fromScan?book.saveSurvey(p,{...fields,scan:query.get('scan'),review:query.get('review')}):book.save(p,fields);
       return json({current,history:book.history(p)});
     }catch(e){
       if(!(e instanceof StudioError))throw e;
       return json({error:e.message},e.status);
     }
   }
-  if(request.method!=='GET'||plan&&action!=='plan'||query.size&&(action||query.size!==1||!query.get('plan')))
+  if(request.method!=='GET'||plan&&action!=='plan'||query.size&&!fromScan&&(action||query.size!==1||!query.get('plan')))
     throw new StudioError('Open the location from Build a place.');
   if(action==='plan'&&plan)return json(book.source(p,plan));
   if(action==='options')return json(book.options(p));
   const project=store.project(p),current=action?book.open(p,action):null;
   const first=query.get('plan');
-  const options=book.options(p);
+  const survey=fromScan?book.survey(p,query.get('scan'),query.get('review')):null;
+  const options=survey?survey.floors.map(({id,name})=>({id,name})):book.options(p);
   const initial=current?.saved.levels??(first?[first]:[]);
   for(const id of new Set(initial)){
     if(!options.some(o=>o.id===id)){
@@ -127,5 +146,5 @@ export async function serveLocation([,p,action,plan],{store,request,response,pag
   }
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'; img-src 'self'; style-src-attr 'none'");
-  return page(response,locationPage(project,path,{first,options,current},book.history(p)));
+  return page(response,locationPage(project,path,{first,options,current,survey},book.history(p)));
 }

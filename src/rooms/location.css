@@ -94,8 +94,16 @@
 @media(max-width:820px){[data-route-editor] .lw-outputs{grid-template-columns:1fr}}
 [data-route-editor] .lw-outputs h2{margin-top:8px;font-size:clamp(1.35rem,4vw,2rem)}
 [data-route-editor] .lw-outputs form{display:grid;gap:12px;margin-top:20px;max-width:68ch}
-[data-route-editor] .lw-confirm{display:flex;align-items:flex-start;gap:10px;line-height:1.5;color:var(--ink);font-size:1rem}
-[data-route-editor] .lw-confirm input{flex:0 0 22px;width:22px;height:22px;min-height:22px;margin:0;accent-color:var(--fl-gold)}
+[data-survey-draft] :is(.fl-levels,.fl-title a){display:none}
+[data-survey-draft] .fl-survey details{margin-block:0 8px}
+[data-survey-draft] .fl-survey summary{padding-block:11px}
+.fl-survey{border-top:1px solid var(--rule);padding:13px 0 0}
+.fl-survey strong{color:var(--fl-ice);font-weight:650}
+.fl-survey .fl-row{justify-content:space-between}
+.fl-survey ol{line-height:1.75;padding-inline-start:24px}
+.fl-survey p{margin:8px 0 14px}
+[data-location-editor] .lw-confirm{display:flex;align-items:flex-start;gap:10px;line-height:1.5;color:var(--ink);font-size:1rem}
+[data-location-editor] .lw-confirm input{flex:0 0 22px;width:22px;height:22px;min-height:22px;margin:0;accent-color:var(--fl-gold)}
 [data-route-editor] .lw-outputs form button{justify-self:start}
 @media(max-width:900px){
   [data-route-editor] .fl-main aside{display:flex;flex-direction:column}

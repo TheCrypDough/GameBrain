@@ -32,7 +32,7 @@ function opening(a,b){
   if(cross(i,j)>.003||cross(k,l)>.003)return;
   return {width,center:lengthOf(a)+width/2};
 }
-export function roomFromScan(plan,start){
+export function roomFromScan(plan,start,{height=2.4,footprint}={}){
   const run=floorRuns(plan).find(row=>row.start===start);
   if(!run)throw Error('Select a continuous floor with at least one player wall.');
   const {walls:lines,label,end}=run;
@@ -42,19 +42,19 @@ export function roomFromScan(plan,start){
     const id=walls.length+1;
     if(!door&&lengthOf(lines[i])<.25)throw Error('Extend wall '+(i+1)+' to at least 25 cm in the scan before opening Rooms.');
     if(door)i++;
-    walls.push({id:'wall-'+id,a,b:lines[i].slice(2,4),height:2.4,thickness:.1,finish:'lime',
+    walls.push({id:'wall-'+id,a,b:lines[i].slice(2,4),height,thickness:.1,finish:'lime',
       openings:door?[{id:'door-'+id,kind:'door',height:2.1,sill:0,...door}]:[]});
   }
   const stops=plan.stops.slice(start,end+1);
   if(stops.some(p=>p.height>5||Math.max(Math.abs(p.east),Math.abs(p.north))>500))
     throw Error('Keep marks within 500 m of centre and eye heights up to 5 m to use Rooms.');
-  const x=walls.flatMap(w=>[w.a[0],w.b[0]]).concat(stops.map(p=>p.east));
-  const z=walls.flatMap(w=>[w.a[1],w.b[1]]).concat(stops.map(p=>p.north));
+  const x=walls.flatMap(w=>[w.a[0],w.b[0]]).concat((footprint??stops).map(p=>p.east));
+  const z=walls.flatMap(w=>[w.a[1],w.b[1]]).concat((footprint??stops).map(p=>p.north));
   const lo=a=>Math.max(-500,Math.min(...a)-1),hi=a=>Math.min(500,Math.max(...a)+1);
   const points=[[lo(x),lo(z)],[hi(x),lo(z)],[hi(x),hi(z)],[lo(x),hi(z)]];
-  const floor={id:'floor-1',points,height:2.4,finish:'stone',roof:false};
+  const floor={id:'floor-1',points,height,finish:'stone',roof:false};
   const result=layout({...empty(),name:'Scanned floor',basis:'inferred',
-    source:'Player walls and stops from one scan floor. Rectangular floor, 2.4 m walls and any door heights are estimates.',
+    source:'Player walls and stops from one scan floor. Rectangular floor, '+height+' m walls and any door heights are estimates.',
     walls,floors:[floor],start:stops[0],stops});
   return {label,plan:result,doors:walls.filter(w=>w.openings.length).length};
 }

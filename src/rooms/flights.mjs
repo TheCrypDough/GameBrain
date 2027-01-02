@@ -168,3 +168,22 @@ export function suggest(lower,upper,prev,match){
   }
   return {rise,run:runs[0],heading:match?.heading??0,from:first(a),to:first(b)};
 }
+
+// Floors drawn from one survey already share the same east/north coordinates.
+// Look for ONE clear strip. Do not translate a storey to create an opening.
+export function registered(lower,upper,rise,previous,next,match,landings=[]){
+  const a=drawing(lower),b=drawing(upper);
+  const prior=previous&&{...previous,center:previous.to};
+  const above=next&&{...next,center:next.from};
+  const runs=match?[match.run]:[.27,.22].map(t=>Math.max(2.4,Math.ceil(steps({rise})*t*100-1e-7)/100));
+  for(const run of runs)for(const heading of match?[match.heading]:[0,90,45,135]){
+    const s={rise,run,heading};
+    const strip=[...landings,...candidates(a,s),...candidates(b,s)];
+    for(const center of strip){
+      const f={...s,center};
+      if(!conflict(a,f,prior)&&!conflict(b,f,above))return {...s,from:[...center],to:[...center]};
+    }
+  }
+  const point=match?.from??landings[0]??a.floors[0].box.center;
+  return {rise,run:runs[0],heading:match?.heading??0,from:[...point],to:[...point]};
+}

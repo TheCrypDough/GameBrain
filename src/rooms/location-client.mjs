@@ -1,4 +1,4 @@
-import {connect,suggest} from './flights.mjs';
+import {connect,registered,suggest} from './flights.mjs';
 import {landingMap,section} from './landing-map.mjs';
 import {walkView} from './location-view.mjs';
 
@@ -7,7 +7,17 @@ const $=name=>root.querySelector('[data-'+name+']');
 const initial=JSON.parse($('initial').value),plans=new Map(),loaded=new Map();
 const past=[],future=[];
 let {current,options}=initial;
-let draft=current?.saved,index=0,stage,busy=false,ticket=null;
+const survey=initial.survey;
+if(survey){
+  for(const row of survey.floors){
+    loaded.set(row.id,row);
+    plans.set(row.id,row.plan);
+  }
+  for(const key of ['from','to','rise','to-east','to-north'])$(key).disabled=true;
+  for(const key of ['refresh','add','remove','match','from-edit','to-edit'])$(key).hidden=true;
+  $('agree').onchange=setDirty;
+}
+let draft=current?.saved??survey?.draft,index=0,stage,busy=false,ticket=null;
 let baseline=JSON.stringify(draft),typing=false;
 window.addEventListener('beforeunload',e=>{
   if(!(busy&&ticket)&&JSON.stringify(draft)===baseline)return;
@@ -45,7 +55,7 @@ function action(fn){
 function setDirty(){
   const dirty=JSON.stringify(draft)!==JSON.stringify(current?.saved);
   $('saved').textContent=current?'Location v'+current.version+(dirty?' · Changed':' · Saved'):'Private draft';
-  $('save').disabled=!stage||!dirty||!draft.name.trim();
+  $('save').disabled=!stage||!dirty||!draft.name.trim()||Boolean(survey&&!$('agree').checked);
   $('direct').hidden=dirty||!current;
   if(current)$('direct').href=path+'/'+current.id+'/direct';
   $('copy').hidden=!current;$('copy').disabled=!stage||!draft.name.trim();
@@ -53,16 +63,19 @@ function setDirty(){
 function draw(side,n,next){
   const list=$(side),id=draft.levels[n],source=loaded.get(id),flight=draft.stairs[index];
   const available=options.some(row=>row.id===id)?options:[source,...options];
-  list.replaceChildren(...available.map(row=>new Option(row.name+' · v'+row.revision+(row.place?' · '+row.place:''),row.id)));
+  list.replaceChildren(...available.map(row=>new Option(survey?row.name:row.name+' · v'+row.revision+(row.place?' · '+row.place:''),row.id)));
   list.value=id;
   $(side+'-label').textContent='Floor '+(n+1)+(side==='from'?' · Lower':' · Upper');
-  $(side+'-edit').href=path.slice(0,-7)+'/'+source.space+'/layout?floor='+id;
+  if(!survey)$(side+'-edit').href=path.slice(0,-7)+'/'+source.space+'/layout?floor='+id;
   const center=flight[side];
   $(side+'-point').textContent=center.map(v=>v.toFixed(2)).join(', ')+' m';
   const prior=next&&{...next,center:next[side==='from'?'to':'from']};
   landingMap($(side+'-map'),plans.get(id),{...flight,center},prior,point=>{
-    if(!busy)edit(v=>{v.stairs[index][side]=point;});
-  });
+    if(!busy)edit(v=>{
+      if(survey)v.stairs[index].from=point;
+      else v.stairs[index][side]=point;
+    });
+  },source.marks);
   for(const [i,axis] of ['east','north'].entries()){
     const el=$(side+'-'+axis);
     el.value=Number(center[i].toFixed(4));
@@ -70,6 +83,7 @@ function draw(side,n,next){
 }
 function render(){
   view.clear();
+  if(survey)$('agree').checked=false;
   $('storage').textContent='';
   if(!draft){$('empty').hidden=false;$('editor').hidden=true;return;}
   $('empty').hidden=true;$('editor').hidden=false;
@@ -87,7 +101,7 @@ function render(){
   try{
     stage=connect(draft,plans);
     $('status').textContent='Ready to walk · '+levels.length+' floors';
-    $('hint').textContent=levels[index]===levels[index+1]?'Both floors use the same plan. Choose another version to change one.':
+    $('hint').textContent=survey?'Try both directions.':levels[index]===levels[index+1]?'Both floors use the same plan. Choose another version to change one.':
       'Start at either end and try the route before saving.';
   }catch(e){
     $('status').textContent='Check the fit';$('hint').textContent=e.message;
@@ -103,6 +117,7 @@ function remember(stack){
 function edit(change){
   notice('');
   const next=structuredClone(draft),focus=change(next);
+  if(survey)for(const s of next.stairs)s.to=[...s.from];
   if(JSON.stringify(draft)===JSON.stringify(next)){render();return;}
   remember(past);future.length=0;
   draft=next;
@@ -117,7 +132,9 @@ function restore(stack,other){
 
 function fit(v,i,keep=false){
   const [a,b]=v.levels.slice(i,i+2).map(id=>plans.get(id));
-  v.stairs[i]=suggest(a,b,v.stairs[i-1],keep?v.stairs[i]:null);
+  const match=keep?v.stairs[i]:null;
+  v.stairs[i]=survey?registered(a,b,survey.floors[i].rise,v.stairs[i-1],v.stairs[i+1],match,survey.floors[i].marks)
+    :suggest(a,b,v.stairs[i-1],match);
 }
 
 async function refresh(reload){
@@ -159,8 +176,13 @@ function save(copy=false){
   action(async()=>{
     const parent=copy?'':current?.id??'',record=JSON.stringify(draft);
     if(!ticket||parent!==ticket.parent||record!==ticket.record)ticket={id:newId(),parent,record};
-    const data=await fetchData(path,ticket);
+    const data=survey?await fetchData(path+'?scan='+survey.origin.id+'&review='+survey.origin.review,
+      {...ticket,consent:$('agree').checked?'yes':'no'}):await fetchData(path,ticket);
     current=data.current;ticket=null;draft=current.saved;baseline=JSON.stringify(draft);
+    if(survey){
+      window.location.replace(path+'/'+current.id);
+      return;
+    }
     $('name').value=draft.name;
     history.replaceState(null,'',path+'/'+current.id);
     historyLinks(data.history);setDirty();
@@ -197,6 +219,7 @@ for(const side of ['from','to'])for(const [j,axis] of ['east','north'].entries()
   field(side+'-'+axis,(s,n)=>{s[side][j]=n;});
 $('name').oninput=()=>{
   if(!typing){remember(past);future.length=0;typing=true;}
+  if(survey)$('agree').checked=false;
   draft={...draft,name:$('name').value};
   $('undo').disabled=false;$('redo').disabled=true;
   setDirty();
