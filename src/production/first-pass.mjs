@@ -28,7 +28,7 @@ function proposal(idea){
 
 const tips={
   ...challenges,
-  scene:'Step inside to try two paths. Change the cast, camera or lighting in Film stage.',
+  scene:'Stand-ins show timing, color and framing. Step inside to try two paths. Change the cast in Film stage.',
   drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
   landscape:'Take control mid-shot to explore on foot.',
   scroll:'Try the first jump. Change the gap or the jump height in Level Studio.',
@@ -67,7 +67,7 @@ function settings(store,choices,home,source){
   });
 }
 
-function variationPath(path,key){
+export function variationPath(path,key){
   return path.replace(/([?&](?:startPiece|piece)=[^&]+)/u,'$1~'+key);
 }
 function selected(index,choices){

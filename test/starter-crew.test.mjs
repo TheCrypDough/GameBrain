@@ -17,6 +17,9 @@ import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {chromium} from 'playwright-core';
 import {starterKey,starterPath} from '../src/production/starter-crew.mjs';
 import {starterExercise,choiceResult} from '../src/production/choice-exercise.mjs';
+import {fromPiece,preparedChoices} from '../src/production/starters.mjs';
+import {teamCombinations,changePicture,variations} from '../src/production/variation.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
 import {player} from '../src/rule-lab/play.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 
@@ -121,6 +124,41 @@ test('a green-screen crew protects key color and gives the compositor an edge te
   assert.ok(parts.starter.compositor.every(s=>/^(Lighting|Framing)/u.test(s)));
 });
 
+test('team combinations only change distinct controls and rebuild from the same plan',async t=>{
+  const {store,send,plan,p,link}=await saved(t);
+  const [piece]=plan.outputs;
+  const choices=preparedChoices(plan,piece);
+  for(const [i,{preview}] of choices.entries()){
+    const menu=variations(preview);
+    const fields=[...new Set(menu.map(v=>v.field))];
+    const suggestions=fields.slice(0,3).map(field=>menu.find(v=>v.field===field));
+    const combinations=teamCombinations(preview,suggestions);
+    assert.throws(()=>changePicture(preview,menu[0].key+'.'+menu[0].key));
+    assert.throws(()=>changePicture(preview,menu[0].key+'.missing-2'));
+    if(fields.length===1){
+      assert.deepEqual(teamCombinations(preview,menu.slice(0,2)),[]);
+      continue;
+    }
+    assert.ok(combinations.length,preview.genre??preview.kind);
+    const {kind,genre}=preview;
+    const editor={rules:'rules',level:'levels',scene:'stage',drawing:'cels',landscape:'landscape'}[kind];
+    for(const entry of combinations){
+      const {part,key}=entry;
+      const result=changePicture(preview,key);
+      const draft=fromPiece(store,p,piece.id+'~'+key,editor,genre);
+      for(const suggestion of suggestions.filter(c=>key.split('.').includes(c.key))){
+        const {field,patch}=suggestion;
+        const value=kind==='rules'?draft.game.settings[field]:kind==='drawing'?draft[field]:draft[part][field];
+        assert.deepEqual(value,kind==='rules'?patch.settings[field]:patch[field]);
+      }
+      if(kind!=='drawing')assert.deepEqual(draft[part],result[part]);
+    }
+    const {key}=combinations[0];
+    assert.equal((await send(link+'/setup?offline='+i+'~'+key)).status,200);
+    assert.equal((await send(link+'/setup?offline='+i+'~'+key+'.'+key)).status,400);
+  }
+});
+
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const live=process.env.GAMEBRAIN_TEST_STARTER_OPENBOT;
 for(const key of ['scene','stealth'])test('an approved '+key+' team returns settings you can try against the original',
@@ -202,6 +240,46 @@ for(const key of ['scene','stealth'])test('an approved '+key+' team returns sett
     assert.equal(await ui('variation').inputValue(),'');
     assert.equal(await page.locator('[data-piece-go]').getAttribute('href'),row.href);
   }
+  const together=page.locator('[data-starter-combine]');
+  assert.equal(await together.count(),4);
+  await together.first().tap();
+  await page.locator('[data-ip-kind]').waitFor();
+  const keys=suggestions.map(r=>r.key).join('.');
+  assert.equal(await ui('variation').inputValue(),keys);
+  assert.equal(await ui('clock').textContent(),clock);
+  const mark=await page.locator('[data-starter-view]').getAttribute('href');
+  assert.ok(mark.endsWith('#preview.'+(key==='scene'?119:0)+'.'+keys),mark);
+  assert.ok(mark.includes('reply=mission.'+mission));
+  await page.goto(origin+link);
+  assert.equal(new URL(mark,origin).origin,origin);
+  await page.goto(new URL(mark,origin).href);
+  await page.locator('[data-ip-kind]').waitFor();
+  assert.equal(await ui('variation').inputValue(),keys);
+  assert.equal(await ui('clock').textContent(),clock);
+  const editor=await page.locator('[data-piece-go]').getAttribute('href');
+  assert.ok(editor.includes('~'+keys));
+  assert.equal((await send(editor)).status,200);
+  const response=page.waitForResponse(r=>r.url().includes('offline='));
+  await Promise.all([page.waitForEvent('download'),ui('download').tap()]);
+  const file=await response;
+  assert.ok(decodeURIComponent(file.url()).endsWith('~'+keys));
+  const html=await file.text();
+  assert.doesNotMatch(html,/Unannounced|locked message|guards search|Studio playtest|Try this change/iu);
+  const combined=changePicture(production.starterDiscussion(p,subject).choice.preview,keys);
+  if(key==='scene'){
+    const match=html.match(/<script [^>]*id="picture"[^>]*>([^<]+)<\/script>/u);
+    assert.deepEqual(JSON.parse(match[1]).plan,combined.plan);
+  }else{
+    const data=html.match(/data-lv-game="([^"]+)"/u)[1];
+    assert.deepEqual(JSON.parse(data.replaceAll('&quot;','"').replaceAll('&amp;','&')),levelKind('stealth').pack(combined.data));
+    await ui('try').tap();
+    await page.frameLocator('[data-ip-game] iframe').locator('[data-lv-stats]').waitFor();
+    await ui('back').tap();
+  }
+  await ui('compare').tap();
+  await page.locator('[data-ip-kind]').waitFor();
+  assert.equal(await ui('variation').inputValue(),'');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.locator('[data-starter-ask]').tap();
   await page.waitForURL(origin+base+'/canvas?studioWork='+subject);
   assert.equal(production.work.list(p,starterKey(subject).piece).rows.length,0);

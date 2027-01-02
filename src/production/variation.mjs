@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {levelVariations,ruleVariations} from './play-variations.mjs';
+import {levelVariations,ruleVariations,compatiblePlay} from './play-variations.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
 import {lights,sets} from '../figure/stage.mjs';
@@ -57,15 +57,44 @@ export function variations(picture){
   return rows;
 }
 
+
+// A creator can compare up to three settings from the same original.
+// A rule starter carries a whole settings object in each individual
+// patch, so merge only the field the rule actually changes.
+export function combineSettings(picture,keys,menu=variations(picture)){
+  if(keys.length<2||keys.length>3)return;
+  const picks=keys.map(key=>menu.find(row=>row.key===key));
+  if(picks.includes(undefined)||new Set(picks.map(row=>row.field)).size!==keys.length)return;
+  const {part}=picks[0];
+  if(picks.some(pick=>pick.part!==part))return;
+  const fields=Object.fromEntries(picks.map(({field,patch})=>[field,
+    part==='game'?patch.settings[field]:patch[field]]));
+  const patch=part==='game'?{settings:{...picture.game.settings,...fields}}:fields;
+  const revised={...picture,[part]:{...picture[part],...patch}};
+  if(!compatiblePlay(revised))return;
+  const title=picks.map(p=>p.group.split(' · ')[0]).join(' + ');
+  const summary=picture.genre?picks.map(p=>p.summary).join(' / '):variationSummary(revised);
+  return {key:keys.join('.'),part,patch,group:'Team combinations',title,summary,
+    check:'Compare with the original. Then try each change alone to see what makes the difference.'};
+}
+
+export function teamCombinations(picture,suggestions){
+  const keys=[...new Set(suggestions.flatMap(r=>r.key?[r.key]:[]))];
+  if(keys.length<2||keys.length>3)return [];
+  const menu=variations(picture);
+  const sets=keys.length===2?[keys]:[keys,...keys.map((_,i)=>keys.filter((k,n)=>n!==i))];
+  return sets.map(group=>combineSettings(picture,group,menu)).filter(Boolean);
+}
+
 export function changePicture(picture,key){
   if(!key)return picture;
-  const row=variations(picture).find(choice=>choice.key===key);
+  const row=key.includes('.')?combineSettings(picture,key.split('.')):variations(picture).find(choice=>choice.key===key);
   if(!row)throw new StudioError('Choose a variation offered for this starter.');
   return {...picture,[row.part]:{...picture[row.part],...row.patch}};
 }
 
 export function separateVariation(input){
-  const match=typeof input==='string'&&/^([^~]+)(?:~([a-z]+-[a-z0-9]+))?$/u.exec(input);
+  const match=typeof input==='string'&&/^([^~]+)(?:~([a-z]+-[a-z0-9]+(?:\.[a-z]+-[a-z0-9]+){0,2}))?$/u.exec(input);
   if(!match)throw new StudioError('Choose one starter and an optional variation.');
   return [match[1],match[2]];
 }
