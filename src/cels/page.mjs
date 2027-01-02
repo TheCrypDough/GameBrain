@@ -1,6 +1,7 @@
 import {keepWithPiece} from '../production/work-page.mjs';
 import {drawingNotes} from '../workspace/drawing-notes-panel.mjs';
 import {poseDialog} from './acting-panel.mjs';
+import {places} from './places.mjs';
 import {actions,palettes} from './study.mjs';
 import {formats} from './model.mjs';
 
@@ -34,7 +35,11 @@ function moves(study,e){
     ${select('movement','Movement',actions,study?.kind)}
     ${select('scheme','Colors',palettes,study?.theme)}
     ${select('speed','Frames per drawing',{1:'One frame',2:'Two frames',3:'Three frames',4:'Four frames'},String(study?.step??2))}
-    <label class="ce-scenery"><input data-cel="scenery" type="checkbox"${study?.scenery?' checked':''}> Add a skyline to a blank action</label>
+    ${select('place','Backdrop',places,study?.place)}
+    <canvas data-cel="place-preview" aria-label="Preview this pose with the selected backdrop"></canvas>
+    <button type="button" data-cel="apply-place">Replace backdrop</button>
+    <small>The preview uses this pose. Replace only the background on all drawings. Undo to return.</small>
+    <label class="ce-scenery"><input data-cel="scenery" type="checkbox"${study?.scenery?' checked':''}> Include backdrop on a blank action</label>
     <button data-cel="study">Add drawings</button>
     <small>New drawings follow your last pose. A blank first pose can be replaced. Existing backdrops stay in place.</small>
   </details>`;

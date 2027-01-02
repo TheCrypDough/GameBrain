@@ -19,7 +19,9 @@ import {actions,study,firstAction,retime} from '../src/cels/study.mjs';
 import {exchange,responses} from '../src/cels/duet.mjs';
 import {blocking,cast,actions as directions,positionAt,samples} from '../src/cels/blocking.mjs';
 import {drawCast} from '../src/cels/cast-drawing.mjs';
-import {drawnStart} from '../src/cels/pitch.mjs';
+import {places} from '../src/cels/places.mjs';
+import {downloadStarter} from '../src/production/portable-start.mjs';
+import {drawnSetup,drawnStart} from '../src/cels/pitch.mjs';
 import {layout} from '../src/cels/export.mjs';
 import {workflowReview} from '../src/workspace/store.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
@@ -278,10 +280,38 @@ test('print the saved exposures to MP4, verify frame transitions and open the sa
   assert.deepEqual(errors,[]);
 });
 
+test('a location in the pitch creates an editable, portable set without the private text',async()=>{
+  const brief='A short anime film in a ruined cathedral at sunrise. Secret script notes.';
+  const start=drawnSetup(brief),classic=drawnSetup(brief,true);
+  assert.equal(start.place,'ruins');
+  assert.equal(start.theme,'sun');
+  assert.equal(classic.place,undefined);
+  assert.equal(drawnSetup('Anime at a lighthouse without a cathedral').place,'bay');
+  assert.equal(drawnSetup('Sprite in outer space').place,undefined);
+  assert.equal(drawnSetup('A transparent animation at the coast').place,undefined);
+  assert.equal(drawnSetup('Outer space').place,'orbit');
+  assert.equal(drawnSetup('Walk in the woods').place,'grove');
+  for(const size of ['portrait','wide','square','scope']){
+    const original=firstAction({...start,size,place:'city'});
+    for(const place of Object.keys(places)){
+      const clip=firstAction({...start,size,place});
+      assert.ok(clip.back.length>0);
+      assert.deepEqual(clip.poses,original.poses);
+      if(place!=='city')assert.notDeepEqual(clip.back,original.back);
+      const next=study(clip,{...start,place:'bay'}).clip;
+      assert.equal(next.back,clip.back);
+      assert.ok(!JSON.stringify(clip).includes('Secret script'));
+    }
+  }
+  const html=await downloadStarter(null,{writeHead(status){assert.equal(status,200)},end:body=>body},
+    ()=>({kind:'drawing',study:start}));
+  assert.ok(html.includes('Ruined cathedral')&&!html.includes('Secret script'));
+});
+
 test('a private animation idea can play, save and reopen before a crew adjusts the timing',
   {skip:!browser,timeout:30000},async t=>{
   const {s,cookie,origin,send}=await host(t);
-  const brief='An anime about a character jumping under the stars. These words are private.';
+  const brief='An anime about a character jumping in a ruined cathedral under the stars. These words are private.';
   const p=s.exploreIdea({requestId:randomUUID(),brief});
   const base='/studio/projects/'+p;
   const {chromium}=await import('playwright-core');
@@ -299,6 +329,34 @@ test('a private animation idea can play, save and reopen before a crew adjusts t
   await el('strip').locator('button').first().waitFor();
   assert.equal(s.cels.page(p).rows.length,0);
   assert.equal(await el('name').inputValue(),'Jump and land');
+  await page.locator('#moves summary').tap();
+  assert.equal(await el('place').inputValue(),'ruins');
+  // Compare a spread of interior colors. Repainting antialiased edges
+  // can change PNG bytes. The saved vector marks are checked exactly below.
+  const picture=()=>el('pad').evaluate(canvas=>{
+    const {width:w,height:h}=canvas;
+    const data=canvas.getContext('2d').getImageData(0,0,w,h).data;
+    const rgb=[];
+    for(let y=12;y<h;y+=24)for(let x=12;x<w;x+=24){
+      const i=4*(y*w+x);
+      rgb.push(data[i],data[i+1],data[i+2]);
+    }
+    return rgb;
+  });
+  const original=await picture();
+  await el('place').selectOption('bay');
+  assert.ok((await el('place-preview').getAttribute('aria-label')).includes('Lighthouse bay'));
+  const difference=async()=>{
+    const rgb=await picture();
+    assert.equal(rgb.length,original.length);
+    return rgb.reduce((sum,v,i)=>sum+Math.abs(v-original[i]),0)/rgb.length;
+  };
+  assert.equal(await difference(),0);
+  await el('apply-place').tap();
+  assert.ok(await difference()>10);
+  await el('undo').tap();
+  assert.ok(await difference()<1);
+  await page.locator('#moves summary').tap();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await el('play').tap();
   await page.waitForFunction(()=>document.querySelector('[data-cel="seek"]').valueAsNumber>1);
@@ -307,6 +365,7 @@ test('a private animation idea can play, save and reopen before a crew adjusts t
   await page.waitForURL('**/cels/*');
   const id=page.url().split('/').at(-1),saved=s.cels.open(p,id).clip;
   assert.equal(saved.poses.length,16);
+  assert.deepEqual(saved.back,firstAction(drawnSetup(brief)).back);
   assert.ok(!JSON.stringify(saved).includes('These words'));
   assert.equal((await send(base+'/cels/'+id+'?idea=1')).status,400);
   assert.equal((await send(base+'/cels?idea=0')).status,400);

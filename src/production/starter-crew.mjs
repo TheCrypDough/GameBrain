@@ -112,7 +112,10 @@ function resolve(db,owner,subject){
     .map(row=>({id:row.id,...JSON.parse(row.spec)}));
   const output=saved.outputs.find(o=>o.id===piece);
   requireStarter(output&&!['book','other'].includes(output.kind),404);
-  const choice=preparedChoices(saved,output).find(c=>starterName(c)===starter);
+  let choice=preparedChoices(saved,output).find(c=>starterName(c)===starter);
+  // A previously discussed skyline stays on that original starter.
+  if(choice?.preview.study?.place&&starterSubject(plan,piece,choice)!==subject)
+    choice=preparedChoices(saved,output,undefined,true).find(c=>starterName(c)===starter);
   requireStarter(choice&&starterSubject(plan,piece,choice)===subject,404);
   return {choice,version:saved.version};
 }

@@ -47,14 +47,14 @@ function seek(at){
   const next=clock.poses.find(row=>row.end>time).index;
   const changed=next!==index;
   index=next;
-  if(changed)preview();
+  if(changed){preview();if(!running)onDesk.previewPlace();}
   strip.update();
 }
 function stop(){
   padInput.cancel();
   if(!running)return;
   cancelAnimationFrame(raf);
-  running=false;preview();strip.update();
+  running=false;preview();onDesk.previewPlace();strip.update();
 }
 function play(){
   if(running)return stop();

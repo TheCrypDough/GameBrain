@@ -4,6 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
 import {lights,sets} from '../figure/stage.mjs';
 import {stageStyles,stageProfile} from '../figure/stage-style.mjs';
+import {places} from '../cels/places.mjs';
 import {palettes,actions} from '../cels/study.mjs';
 import {surfaces} from '../landscape/surfaces.mjs';
 import {landFields} from '../landscape/plan.mjs';
@@ -49,6 +50,7 @@ export function variations(picture){
     group('study','step','Timing',{1:'24 poses/s',2:'12 poses/s',3:'8 poses/s',4:'6 poses/s'},
       'Play the action. At which speed do you see both the anticipation and the result?',Number);
     group('study','kind','Performance',actions,'Watch the first pose. Can you guess what the character will do?');
+    if(picture.study.place)group('study','place','Backdrop',places,'Keep the action fixed. Which setting makes its purpose clearest?');
   }else if(picture.kind==='landscape'){
     group('land','weather','Weather',landFields.weather[1],'Pick a landmark. When does it first come into view?');
     group('land','light','Light',landFields.light[1],'Can you still follow the route where the shadows cross it?');
@@ -102,6 +104,6 @@ export function separateVariation(input){
 export function variationSummary({plan,study,land,surface}){
   if(plan)return [sets[plan.set],lights[plan.light],...(plan.style?.mix?[stageStyles[plan.style.source]]:[]),
     plan.format==='tall'?'Vertical':'Widescreen',plan.shots.length+(plan.shots.length===1?' shot':' shots')].join(' · ');
-  if(study)return [actions[study.kind],palettes[study.theme][0],study.size,24/study.step+' poses/s'].join(' · ');
+  if(study)return [actions[study.kind],palettes[study.theme][0],study.size,24/study.step+' poses/s',...(study.place?[places[study.place]]:[])].join(' · ');
   return [surfaces[surface],...['landform','light','weather','wind'].map(k=>landFields[k][1][land[k]])].join(' · ');
 }

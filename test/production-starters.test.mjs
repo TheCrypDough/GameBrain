@@ -405,6 +405,9 @@ test('try a sentence or a highlighted passage across formats on a phone and keep
   await mark('midnight two friends run across a rooftop');
   await get('[data-preview]').tap();
   await get('[data-try-go][href*="'+play.id+'."]').waitFor();
+  // A rooftop is already a playable set. The landscape remains available.
+  assert.match(await get('[data-try-go]').getAttribute('href'),/film-stage\?startPiece=/);
+  await get('[data-try-editor]').selectOption({label:'Playable landscape'});
   assert.match(await get('[data-try-go]').getAttribute('href'),/landscape\?piece=/);
   await get('[data-try-editor]').selectOption({label:'Film stage'});
   const [draft]=await Promise.all([page.waitForEvent('popup'),get('[data-try-go]').tap()]);

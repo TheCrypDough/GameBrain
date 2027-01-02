@@ -2693,6 +2693,10 @@ Schema 208 stores action choices and schema 209 adds saved picture takes. Back u
 
 ### Cel Studio
 
+Try *A short anime film in a ruined cathedral at sunrise*. An animation pitch can start in cathedral ruins, a lighthouse bay, a lantern forest or an orbital station. The first figure is a stand-in for timing. A transparent background or sprite request starts without scenery.
+
+In **Draw a movement**, choose **Backdrop** and **Colors**. Compare the same pose in each preview. Are the hand and face clear against the setting? **Replace backdrop** changes the background layer across the action. Poses and timing stay put. Use **Undo** to restore earlier artwork. Save a version before changing direction if you want both. The setting uses ordinary editable marks, so you can paint on the backdrop and export it with your animation.
+
 In **Direct poses**, preview up to 12 key drawings at a time with a courier, kitten or heron. Start from a practice sequence or choose **Crew notes → Direct these poses** to use your exposure sheet. Studio suggests movements using the pose names. Check which action it chose, especially a word like “contact”. Select a drawing in the strip to set its movement, expression, facing, position and hold. Select a letter or orb and set a drawing to **Catch** for a falling prop that then follows the hand. Longer sheets still work in **Draw these holds** or as blank poses.
 
 For two performers, choose **Animate an exchange between two characters** in Team lineups. The storyboard, layout, animation and continuity teams can work in order. Open the animation step in Cel Studio. Try the crew’s proposals, check both performers and the handoff, then adjust the poses or **Bring hands together**. Keep drawings held or add editable in-betweens. Check where the second performer takes the prop, especially across close-ups. Compare the original key drawings against the new motion before saving a take.
