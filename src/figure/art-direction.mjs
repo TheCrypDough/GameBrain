@@ -15,7 +15,7 @@ export function setRequest({dressing=[]}){
 }
 
 const areas={
-  'environment-artist':['door','arch','window','gate','wall','tree','stone','bench','post'],
+  'environment-artist':['door','barrier','arch','window','gate','wall','tree','stone','bench','post'],
   'prop-artist':['chair','table','lamp','stool','books','plant','rug','clock','couch','console','crate']
 };
 

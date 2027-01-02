@@ -12,7 +12,7 @@ export const spots=[[-2.42,1.09],[2.42,1.09]];
 // clearance includes half a cell diagonal so a turn needn't clip a corner.
 const sizes={
   chair:[50,53],table:[180,91],stool:[47,47],couch:[193,87],books:[140,51],
-  lamp:[43],plant:[56],rug:[278,165],clock:[66,54],wall:[220,29],door:[220,61],
+  lamp:[43],plant:[56],rug:[278,165],clock:[66,54],wall:[220,29],door:[220,61],barrier:[220,65],
   arch:[220,57],window:[220,42],crate:[94,96],console:[120,76],gate:[220,57],
   tree:[45],stone:[126,101],post:[34],bench:[191,54]
 };
@@ -104,7 +104,7 @@ export function walkMap(items,pair,gap,slot='a'){
 
 // Offer a pair of reachable objects. Prefer a distinct kind on each
 // side and the foreground over a distant wall or an overhead fixture.
-const featured=['door','console','clock','arch','lamp','crate','bench','books','post','tree','stool','chair','couch','table','plant','stone','gate','window','wall','rug'];
+const featured=['door','barrier','console','clock','arch','lamp','crate','bench','books','post','tree','stool','chair','couch','table','plant','stone','gate','window','wall','rug'];
 export function withChoices(items,pair,gap,wanted){
   function offered(direction){
     return items.filter(item=>(!wanted||wanted.includes(item.kind))&&!item.role&&item.y<120&&item.x*direction>10&&Math.abs(item.x)<=310&&item.z>=-300&&item.z<=190)

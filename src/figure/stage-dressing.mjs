@@ -3,14 +3,14 @@
 export const maxDressing=20;
 export const props={
   chair:'Chair',table:'Dining table',stool:'Round stool',couch:'Sofa',books:'Bookcase',lamp:'Standing lamp',
-  plant:'Potted plant',rug:'Woven rug',clock:'Tall clock',wall:'Wall panel',door:'Panelled door',arch:'Open arch',
+  plant:'Potted plant',rug:'Woven rug',clock:'Tall clock',wall:'Wall panel',door:'Panelled door',barrier:'Barred door',arch:'Open arch',
   window:'Tall window',crate:'Cargo crate',console:'Control console',gate:'Signal gate',
   tree:'Pine',stone:'Rock',post:'Trail lantern',bench:'Bench'
 };
 export const paints={oak:'Walnut',ash:'Ash blue',ivory:'Ivory',teal:'Deep teal',plum:'Mulberry',
   red:'Vermilion',brass:'Burnished gold',black:'Charcoal'};
 export const layouts={meal:'Dining room',study:'Reading room',hall:'Entry hall',deck:'Command deck',
-  freight:'Freight bay',grove:'Forest clearing'};
+  freight:'Freight bay',grove:'Forest clearing',signal:'Signal room'};
 export const distances={
   x:['Left / right',-600,600],z:['Back / front',-600,400],
   y:['Lift',0,400],yaw:['Turn',-180,180],scale:['Scale',25,250]
@@ -39,6 +39,9 @@ function response(label,pivot,axis,keys,channel='rotation'){
 export const responses={
   bench:response('The seat lifts to reveal a sealed letter.',[0,.442,-.23],'x',[0,-.14,-.96,-.82,-.85]),
   door:response('The brass handle dips twice.',[.474,1.203,.218],'z',[0,0,.46,.03,.46,.09,0,0,0]),
+  barrier:response('The crossbar lifts off its rest and holds.',[-.632,1.12,.226],'z',[0,0,.065,.37,.84,1.02,.986,.99]),
+  window:response('The signal shutter opens twice briefly and once for longer.',[0,1.46,.229],'y',
+    [1,.06,.06,1,1,.06,.06,1,.65,.06,.06,.06,.06,.06,1,1,1],'scale'),
   clock:response('The minute hand turns back a quarter hour.',[0,1.752,.264],'z',[0,.04,.82,1.61,Math.PI/2]),
   books:response('A volume slides forward.',[0,0,0],'z',[0,0,.055,.147,.122],'position'),
   plant:response('The leaves sway.',[0,.45,0],'z',[0,.22,-.12,.07,-.04,.015,0]),
@@ -56,6 +59,8 @@ const detailFraming={
   // centre X, Y, Z, width, height, forward clearance, camera elevation
   bench:[0,.46,0,1.38,.83,.68,.69],
   door:[.342,1.158,.226,.82,.58,.20,0],
+  barrier:[0,1.68,.225,1.93,1.57,.35,0],
+  window:[0,1.227,.22,.86,.74,.16,0],
   clock:[0,1.72,.26,.78,.68,.14,0],
   books:[.09,1.48,.13,.67,.62,.27,.13],
   plant:[0,.94,0,1.55,1.28,.71,.16],
@@ -93,7 +98,7 @@ export function propProgress(event,walk,cue,frame=0){
 export const actionFor={
   chair:'Check the chair',table:'Inspect the table',stool:'Check the stool',couch:'Search the sofa',
   books:'Check the books',lamp:'Check the lamp',plant:'Inspect the plant',rug:'Inspect the rug',
-  clock:'Read the clock',wall:'Check the wall',door:'Try the door',arch:'Examine the arch',
+  clock:'Read the clock',wall:'Check the wall',door:'Try the door',barrier:'Lift the bar',arch:'Examine the arch',
   window:'Look through the window',crate:'Inspect the crate',console:'Use the console',
   gate:'Approach the gate',tree:'Examine the tree',stone:'Inspect the rock',post:'Check the lantern',bench:'Check the bench'
 };
@@ -103,6 +108,7 @@ export const discovery={
   books:'One book has no dust on its spine.',lamp:'A second shadow crosses the light.',
   plant:'A small key sticks out of the soil.',rug:'The weave hides a seam in the floor.',
   clock:'The minute hand moves backwards.',wall:'One section sounds hollow.',
+  barrier:'The beam clears the latch. The next sound is yours.',
   door:'Two knocks answer from the far side.',arch:'Another set of footsteps echoes through the arch.',
   window:'Someone on the other side steps out of sight.',crate:'A shipping label covers the original destination.',
   console:'The last entry is dated tomorrow.',gate:'The lock clicks twice.',
@@ -176,6 +182,12 @@ export function stageLayout(name){
       prop('wall',315,-220,'oak'),prop('wall',-345,-220,'oak'),
       prop('lamp',-18,-196,'brass'),prop('plant',183,-94,'brass',0,128),
       prop('bench',-195,-95,'oak',44)
+    ];
+    case 'signal':return [
+      prop('barrier',-220,-164,'teal'),prop('wall',0,-164,'teal'),prop('window',220,-164,'black'),
+      ...[-1,1].flatMap(side=>[prop('wall',440*side,-164,'teal'),prop('wall',550*side,-54,'teal',-90*side)]),
+      prop('rug',0,-47,'brass',0,135),prop('clock',-399,-122,'oak',18),
+      prop('books',421,-126,'oak',-8),prop('post',357,-78,'red',0,124)
     ];
     case 'deck':return [
       ...back('gate','black','window'),prop('rug',0,-120,'ash',0,130),
