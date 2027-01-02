@@ -1,3 +1,4 @@
+import {filmControls} from './direct-film.mjs';
 import {world} from './world.mjs';
 import {movement} from './visit-input.mjs';
 import {architecture,stagePlan} from './stair-mesh.mjs';
@@ -16,11 +17,14 @@ let light,engine,frames=[],index=0,previous=null;
 let tick=0,play=null,recording=null;
 const controls=movement($,state,{within:root,refresh:paint,pause:hold});
 const keep=$('keep'),button=keep.querySelector('button');
+let pauseFilms;
 const changes=()=>JSON.stringify(data)!==original;
 function message(text){$('cue').textContent=text;}
 function sync(){
   const newer=changes(),active=!!recording;
+  root.classList.toggle('lw-recording',active);
   $('deliver').hidden=newer||active;
+  if($('deliver').hidden)pauseFilms?.();
   if($('earlier'))$('earlier').hidden=!$('deliver').hidden;
   for(const k of keys)$(k).disabled=active;
   $('auto').hidden=active||data.input===null;
@@ -108,6 +112,7 @@ $('record').onclick=()=>{
 };
 $('cut').onclick=finish;
 $('watch').onclick=()=>{
+  pauseFilms?.();
   if(play!==null){hold();return;}
   if(index===frames.length-1)index=0;
   play=performance.now()-1000*index/fps;
@@ -150,8 +155,24 @@ window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k==='i'||k==='k')state.pose.pitch=Math.min(85,Math.max(-85,state.pose.pitch+(k==='i'?3:-3)));
 });
+function matchFrame(frame){
+  if(!engine){message('Use a browser with WebGL 2 to match this frame.');return;}
+  $('scrub').value=frame;
+  $('scrub').oninput();
+  $('scrub').focus({preventScroll:true});
+  board.scrollIntoView({block:'center'});
+}
+if(initial.fields){
+  const count=route(stage,data).frames.length;
+  pauseFilms=filmControls(root,count,matchFrame,hold);
+}
 try{setup();}catch{
   message('Use a browser with WebGL 2 to preview and record this route. Your saved work is unchanged.');
   for(const k of keys)$(k).disabled=true;
   $('scrub').disabled=true;
+}
+const fromNotes=/^#view-(silent|steps)-(\d{1,3})$/.exec(location.hash);
+if(fromNotes&&initial.fields&&Number(fromNotes[2])<frames.length){
+  const frame=Number(fromNotes[2]),movie=$('movie-'+fromNotes[1])?.querySelector('video');
+  if(movie){matchFrame(frame);movie.currentTime=(frame+.25)/fps;}
 }

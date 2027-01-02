@@ -28,7 +28,7 @@ function normalize(data){
   }catch(e){throw new StudioError(e.message);}
 }
 
-export function frameNotebook(db,write,library,roomMovies){
+export function frameNotebook(db,write,library,roomMovies,locationFilms){
   const videos=p=>library.edits.pins(p).filter(f=>f.kind==='video');
   function file(p,id){
     const item=videos(p).find(v=>v.id===id);
@@ -50,6 +50,11 @@ export function frameNotebook(db,write,library,roomMovies){
     if(walk){
       const {frames,key}=walk;
       return {clock:reviewClock({fps:24,frames,width:1280,height:720,duration:frames/24}),walk:{key,id:walk.id}};
+    }
+    const route=locationFilms.byPin(p,id);
+    if(route){
+      const {frames}=route;
+      return {clock:reviewClock({fps:24,frames,width:1280,height:720,duration:frames/24}),route};
     }
     return {};
   }

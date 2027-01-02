@@ -49,7 +49,7 @@ const openingFiles=new Map([
 ]);
 const walkFiles=new Map([
   ['/frame.mjs',new URL('../rooms/film-frame.mjs',import.meta.url)],
-  ...['world','surface','daylight','geometry','mesh','shell','navigation','furnish']
+  ...['flights','stair-mesh','world','surface','daylight','geometry','mesh','shell','navigation','furnish']
     .map(name=>['/'+name+'.mjs',new URL('../rooms/'+name+'.mjs',import.meta.url)]),
   ...[...files].filter(([key])=>key.startsWith('/vendor/'))
 ]);

@@ -24,7 +24,7 @@ const noteJoin=' JOIN room_movie_note n ON n.movie=m.id WHERE l.project_id=? AND
 export const movieReference='SELECT m.version'+from+noteJoin;
 const unavailable=()=>new StudioError('Choose a saved movie from this project and place.',404);
 
-function verify(take,report,bytes,stamp){
+export function verifyMovieReport(take,report,bytes,stamp){
   const {version,status,closed,frames,fps,branch,runtime,elapsed,budget}=report??{};
   if(version!==1||status!=='verified'||closed!==true||stamp!==report.stamp||!/^[a-f0-9]{64}$/.test(stamp)||
     frames!==take.frames||frames<1||fps!==24||branch!=='walk'||bytes!==report.bytes||!Number.isSafeInteger(bytes)||
@@ -47,7 +47,7 @@ export function movieStore(db,write,library){
       JOIN library_version v ON v.id=m.pin WHERE l.project_id=? AND m.id=?`).get(p,id);
     if(!row||key&&key!==row.space)throw unavailable();
     const take=prepare(p,row.space,row.source,JSON.parse(row.style)),prior=JSON.parse(row.report);
-    const report=verify(take,prior,row.size,prior.stamp);
+    const report=verifyMovieReport(take,prior,row.size,prior.stamp);
     if(row.digest!==take.digest||row.seal!==hash([row.digest,row.pin,row.sha256,report]))throw changed();
     const pin={id:row.pin,asset_id:row.asset_id,size:row.size,sha256:row.sha256};
     return {...take,id,version:row.version,pin,report};
@@ -72,7 +72,7 @@ export function movieStore(db,write,library){
       const prior=find(p,now);
       if(prior)return {assetId:prior.pin.asset_id,versionId:prior.pin.id};
       if(file.filename!=='walkthrough.mp4'||file.kind!=='video'||file.preview!=='video/mp4')throw changed();
-      const proof=verify(now,report,file.size,stamp);
+      const proof=verifyMovieReport(now,report,file.size,stamp);
       const version=db.prepare('SELECT COALESCE(MAX(version),0)+1 AS v FROM room_movie WHERE source=?').get(source).v;
       const pin=library.saveRoomMovie(p,now.layout,version,style,file);
       const seal=hash([now.digest,pin.versionId,file.sha256,proof]);

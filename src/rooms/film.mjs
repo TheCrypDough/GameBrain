@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { scorePass } from '../splats/music.mjs';
+import { fromDrawings } from './flights.mjs';
 import { doors } from './join.mjs';
 import { contains,projection } from './geometry.mjs';
 import { follow,inspection } from './navigation.mjs';
@@ -79,7 +80,40 @@ export async function renderPlan(input,style,source){
   }
   // No paths, project labels, owner notes, credits or source references
   // enter the browser. Bind picture and audio before the print worker starts.
-  const pcm=soundtrack(timing,style.sound),soundHash=createHash('sha256').update(pcm).digest('hex');
+  return bind(film,soundtrack(timing,style.sound));
+}
+
+// Use distance travelled, including the rise. Turning on the landing or
+// waiting for a door doesn't create footsteps. The stairs have oak treads.
+export function locationContacts({frames,clean}){
+  const {layers}=fromDrawings(clean);
+  const contacts=[];
+  let stride=0;
+  for(let frame=1;frame<frames.length;frame++){
+    const a=frames[frame-1],b=frames[frame];
+    const stairs=b.climb!==null||a.climb!==null;
+    stride+=Math.hypot(b.east-a.east,b.north-a.north,b.height-a.height)/(stairs ? .54 : .72);
+    if(stride<1)continue;
+    stride--;
+    const floor=layers[b.level].plan.floors.find(f=>contains(f.points,b.east,b.north));
+    const surface=stairs||['oak','cedar'].includes(floor?.finish)?'wood':floor?.finish==='stone'?'stone':'paving';
+    contacts.push({frame,surface,left:contacts.length%2===0});
+  }
+  return contacts;
+}
+
+export function renderLocation(walk,sound){
+  if(!['silent','steps'].includes(sound))throw new StudioError('Choose silence or footsteps.');
+  const images=walk.frames.map(({east,north,height,heading,pitch,fov})=>({east,north,height,heading,pitch,fov}));
+  const frames=images.length;
+  const film={branch:'walk',mode:'location',location:walk.clean,images,quality:'full',time:walk.fields.light,fps:24,frames};
+  const pcm=sound==='silent'?new Int16Array(frames*2000):
+    scorePass({frames,contacts:locationContacts(walk)},{room:'gallery',feet:76,score:0}).pcm;
+  return bind(film,pcm);
+}
+
+function bind(film,pcm){
+  const soundHash=createHash('sha256').update(pcm).digest('hex');
   authorised.set(film,{stamp:hash([film,soundHash]),pcm,soundHash});
   return film;
 }

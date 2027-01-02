@@ -8,6 +8,10 @@ export const through=(a,x,z)=>plus(a.center,rotate([x,z],-a.heading));
 export const along=(a,p)=>rotate(minus(p,a.center),a.heading);
 export const outline=(a,x=edge,z=a.run/2)=>[[-x,-z],[x,-z],[x,z],[-x,z]].map(v=>through(a,...v));
 
+export function fromDrawings({spec,plans}){
+  return connect(spec,new Map(spec.levels.map((id,i)=>[id,plans[i]])));
+}
+
 function fail(message){throw new Error(message);}
 function number(n,lo,hi,message){
   if(!Number.isFinite(n)||n<lo||n>hi)fail(message);
