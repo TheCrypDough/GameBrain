@@ -36,6 +36,18 @@
 .fp [data-fp-list] button:is(:hover,:focus-visible){border-color:var(--accent)}
 .fp [data-fp-list] button[aria-current]{border-left-color:var(--accent);background:var(--cs-wash)}
 .fp [data-fp-list] button[aria-current] small{color:var(--cs-note)}
+.fp .fp-count{flex-wrap:wrap}
+.fp .fp-count output{margin-right:auto}
+.fp .fp-count [data-fp-frames]{font-weight:600;padding:6px 10px;border:1px solid var(--rule);text-decoration:none;cursor:pointer}
+.fp .fp-count [data-fp-frames][aria-pressed=true]{background:var(--cs-wash);border-color:var(--accent)}
+.fp .fp-count [data-fp-frames]:disabled{color:var(--muted);opacity:.75}
+.fp [data-fp-frame-count]{margin:0;color:var(--muted);font-size:.9rem}
+.fp [data-fp-frame-count]:not(:empty){margin-bottom:.65rem}
+.fp .fp-list .fp-stills button{grid-template-columns:clamp(80px,27%,122px) minmax(0,1fr);column-gap:10px;padding:.5rem}
+.fp .fp-stills .fp-still{grid-row:1/span 3;display:flex;align-items:center;justify-content:center;
+  align-self:center;width:100%;aspect-ratio:4/3;border-radius:4px;overflow:hidden;
+  background:#080a0a;color:#c4cbc4;text-align:center;font-size:.8rem}
+.fp .fp-still canvas{display:block;width:100%;height:100%;object-fit:contain}
 .fp [data-fp-pages]{margin-top:1rem}
 .fp [data-fp-back]{display:none}
 .fp [data-fp-panel]{scroll-margin-top:1rem;min-width:0}

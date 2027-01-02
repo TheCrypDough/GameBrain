@@ -50,7 +50,9 @@ export async function sampleLane(side,times,signal){
     signal.throwIfAborted();
     video.src=side.src;
     await ready(video,signal);
-    for(const time of times){
+    // Project footage learns the midpoint only after reading the duration.
+    const picks=typeof times==='function'?times(video.duration):times;
+    for(const time of picks){
       signal.throwIfAborted();
       const ms=side.start+side.offset+time;
       if(ms>=side.end||ms>=video.duration*1000)throw new Error('Outside clip.');
@@ -60,7 +62,9 @@ export async function sampleLane(side,times,signal){
       canvas.width=Math.max(1,Math.round(scale*video.videoWidth));
       canvas.height=Math.max(1,Math.round(scale*video.videoHeight));
       canvas.setAttribute('aria-hidden','true');
-      canvas.getContext('2d',{alpha:false}).drawImage(video,0,0,canvas.width,canvas.height);
+      // The decoder goes away immediately. Keep a CPU copy so the browser
+      // can recycle its video textures without blanking earlier frames.
+      canvas.getContext('2d',{alpha:false,willReadFrequently:true}).drawImage(video,0,0,canvas.width,canvas.height);
       results.push(canvas);
     }
     return results;

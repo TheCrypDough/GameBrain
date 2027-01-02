@@ -218,6 +218,8 @@ For a single pinned reference, **Try the earlier reference** starts a separate d
 
 Open **Content Studio → Footage** or search for *Project footage* with Ctrl K. Find a video by title, filename, cut, storyboard shot, take code or asset variant. Combine words with **Source** and **Show**. For example, look for a sequence name and choose **Keepers** to find a take worth editing. Search works inside this tab. It only covers video versions pinned to this project.
 
+Turn on **Frames** for a contact sheet. It loads a still from each matching video on the current page, one at a time. A marked print uses its marked frame. An ordinary video uses its midpoint when the browser knows the length. Turn Frames off to stop and clear the pictures. Search and bin filters also work with Frames off.
+
 Choose **Play clip** to load a single file. **See frame** goes to the review mark on a supported export from a first pass, replay, print or captioned video. Turn to **Frame notes** to continue reviewing. A marked moment can also lead to the take log, reframing or a playable detail when those tools are connected.
 
 Check **Cut placements** for each use, including the source in and out times. Two uses in one cut are listed separately. **Outside cuts** means this version has no rough cut placements in this project. It may still be used on a storyboard or in a game. The take links open the exact storyboard version. The asset links reopen the recorded variant and revision. A matching filename or even identical picture data on another pin keeps its own history.

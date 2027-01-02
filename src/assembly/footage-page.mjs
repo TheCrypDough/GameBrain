@@ -65,7 +65,9 @@ export function footagePage(path,files,access,e){
         </div>
         <p data-fp-bin-tip role="status"></p>
         <div class="fp-count"><output data-fp-count aria-live="polite"></output>
+          ${access.library?'<button type="button" data-fp-frames aria-pressed="false" title="Load one still per clip on each page, one video at a time">Frames</button>':''}
           <button type="button" data-fp-reset hidden>Clear filters</button></div>
+        <p data-fp-frame-count role="status"></p>
         <div data-fp-list></div>
         <nav aria-label="Video results" data-fp-pages hidden>
           <button type="button" class="quiet" data-fp-prev>← Previous</button>

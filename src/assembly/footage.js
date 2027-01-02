@@ -1,3 +1,4 @@
+import {contactSheet} from './contact-sheet.mjs';
 import {filing} from './bins.js';
 import {selects} from './selects.mjs';
 
@@ -10,6 +11,7 @@ root.dataset.fpFiles='';
 const media='media' in root.dataset,edit='edit' in root.dataset,direct='direct' in root.dataset;
 const search=get('search'),filter=get('filter'),tool=get('tool'),list=get('list'),panel=get('panel');
 const small=matchMedia('(max-width:760px)');
+const sheet=contactSheet(root,get,list,small);
 const size=10,limits=JSON.parse(root.dataset.limits);
 let matches=[],page=0,selected,video;
 const add=selects(root,get,base,files,limits);
@@ -188,6 +190,7 @@ function paint(){
     if(selected===file)el.setAttribute('aria-current','true');
     list.append(el);
   }
+  sheet(entries);
 }
 function update(at=0,filing=false){
   const words=normalize(search.value).split(/\s+/u);
