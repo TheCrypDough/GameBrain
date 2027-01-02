@@ -10,6 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {studio} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {openStudio} from '../src/studio-store.mjs';
+import {samples} from '../src/register/strip.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 
 const input=(file,extra={})=>({request:id(),file,reference:'',stage:'test',delta:'Hold one beat.',start:'0.25',end:'1.25',...extra});
@@ -328,6 +329,17 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   }finally{app.close()}
 });
 
+test('a motion strip samples the overlap without passing the out point or losing a close mark',()=>{
+  assert.deepEqual(samples(0),[0]);
+  assert.deepEqual(samples(3),[0,1,2,3]);
+  assert.deepEqual(samples(999),[0,250,500,749,999]);
+  for(const center of [0,1,3,157,500,978,999,1000]){
+    const times=samples(1000,center);
+    assert.ok(times.includes(center)&&times.length<=5);
+    assert.ok(times.every((ms,i)=>ms>=0&&ms<=1000&&Math.abs(center-ms)<=500&&(!i||ms>times[i-1])));
+  }
+});
+
 test('a phone compares real trims, marks a moment and places the keeper without losing the other shot',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'},async t=>{
     const folder=await mkdtemp(join(tmpdir(),'gb-log-browser-'));
@@ -389,6 +401,20 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     await el('[data-play]').waitFor();
     assert.equal(await el('[data-side="0"] select').inputValue(),second.id);
     assert.equal(await el('[data-side="1"] select').inputValue(),'');
+    const panel=el('[data-strip]'),sample=el('[data-moment]');
+    const scan=async mode=>{
+      await panel.locator('[data-'+mode+']').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-moment]')||document.querySelector('[data-strip] [role=status]').textContent.includes('Cannot'));
+      assert.equal(await sample.count(),5,await panel.innerText());
+      await fits();
+    };
+    await panel.locator('summary').tap();
+    assert.equal(await sample.count(),0);
+    await scan('wide');
+    assert.equal(await panel.locator('canvas').count(),5);
+    assert.deepEqual(await sample.evaluateAll(nodes=>nodes.map(n=>+n.dataset.moment)),[0,500,1000,1499,1999]);
+    await panel.locator('summary').tap();
+    await sample.first().waitFor({state:'detached'});
     await fits();
     await page.goto(origin+url);
     await fits();
@@ -430,6 +456,23 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     assert.equal(await el('[data-scrub]').getAttribute('max'),'1999');
     assert.deepEqual(await position(),[1176,1176]);
     assert.match(await el('[data-clock]').textContent(),/A 0.676 s · B 1.176 s/u);
+    await panel.locator('summary').tap();
+    await scan('close-up');
+    assert.equal(await panel.locator('canvas').count(),10);
+    assert.deepEqual(await sample.evaluateAll(nodes=>nodes.map(n=>+n.dataset.moment)),[176,426,676,926,1176]);
+    const pictures=await sample.evaluateAll(nodes=>nodes.map(n=>Array.from(n.querySelectorAll('canvas'),c=>c.toDataURL())));
+    assert.ok(pictures.every(([a,b])=>a===b));
+    assert.equal(new Set(pictures.map(pair=>pair[0])).size,5);
+    assert.deepEqual(await position(),[1176,1176]);
+    assert.equal(await el('[data-look-mode]').getAttribute('data-look-mode'),'difference');
+    await sample.nth(1).tap();
+    await settled();
+    assert.deepEqual(await position(),[926,926]);
+    assert.match(await el('[data-clock]').textContent(),/A 0.426 s · B 0.926 s/u);
+    await sample.nth(2).tap();
+    await settled();
+    assert.deepEqual(await position(),[1176,1176]);
+    await panel.locator('summary').tap();
     await el('[data-magnify]').tap();
     await area.press('ArrowUp');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('Manual copy')}}}));
@@ -457,7 +500,15 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     await el('[data-play]').tap();
     await el('[data-cue="0"]').fill('1.7');
     await el('[data-cue="1"]').fill('0.9');
-    await el('[data-align]').tap();
+    await panel.locator('summary').tap();
+    // A change while the first decoder is opening must clear the pending strip.
+    await page.evaluate(()=>{
+      document.querySelector('[data-strip] [data-wide]').click();
+      document.querySelector('[data-align]').click();
+    });
+    assert.equal(await panel.locator('[role=status]').innerText(),'');
+    assert.equal(await sample.count(),0);
+    await panel.locator('summary').tap();
     assert.equal(await el('[data-scrub]').getAttribute('max'),'1199');
     await settled();
     assert.deepEqual(await position(),[2200,900]);

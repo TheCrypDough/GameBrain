@@ -148,6 +148,16 @@ function monitors({rows,available,code},video,e){
     </div>
     <p class="tk-muted" role="status" data-monitor-status>${code} · Measured from the start of each trim.</p>
     ${pair.length===2?timing():''}
+    <details class="tk-strip" data-strip data-guide-clear>
+      <summary>Scan motion</summary>
+      <p>Sample up to five moments across the shared time or within half a second of the playhead. Use the full picture to spot a gesture or a change before reviewing a take.</p>
+      <div class="tk-line">
+        <button type="button" class="quiet" data-wide>Across the trim</button>
+        <button type="button" class="quiet" data-close-up>Near playhead</button>
+      </div>
+      <small role="status"></small>
+      <div data-moments></div>
+    </details>
   </section>`;
 }
 

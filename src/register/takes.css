@@ -11,6 +11,19 @@
 .tk a:hover{color:#d9fffa}
 .tk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .tk-grid>*{min-width:0}
+.tk-strip { margin-top:14px; padding-top:4px; border-top:1px solid var(--line) }
+.tk-strip summary { color:var(--sea); min-height:44px; padding:12px 0; cursor:pointer }
+.tk-strip [role=status] { display:block; padding:8px 0; max-width:68ch }
+.tk-strip [data-moments] { display:grid; gap:6px; grid-template-columns:repeat(5,minmax(0,1fr)) }
+.tk .tk-strip [data-moment] { display:grid; gap:4px; padding:3px; background:#101412; color:var(--sea); border:1px solid var(--line); font:600 .85rem/1.5 ui-monospace,monospace }
+.tk .tk-strip [data-moment] > span { display:grid; justify-items:center; gap:4px; min-width:0 }
+.tk .tk-strip [data-moment] canvas { display:block; background:#050806; width:100%; height:auto; aspect-ratio:16/9; object-fit:contain }
+.tk .tk-strip [data-moment]:is([aria-current],:hover,:focus-visible) { border-color:var(--accent); color:var(--accent) }
+@media(max-width:780px) {
+  .tk-strip [data-moments] { grid-template-columns:1fr }
+  .tk-strip [data-moments][data-lanes="1"] { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .tk-strip [data-moments][data-lanes="2"] button { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
 .tk label{display:grid;color:var(--sea);gap:6px;font-weight:600;font-size:.9rem;min-width:0}
 .tk input,.tk select,.tk textarea,.tk button{font:400 1rem/1.3 system-ui;min-height:44px;min-width:0;max-width:100%}
 .tk input,.tk select,.tk textarea{width:100%}
