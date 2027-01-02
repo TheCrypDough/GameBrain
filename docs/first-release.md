@@ -211,6 +211,14 @@ Open the HTML file in a browser. **Read** introduces the story. **Watch** plays 
 
 You can make this before your first release. These form entries stay unsaved. The file travels without a sign-in and can be copied. Check for visible titles, voices and material you cannot distribute. Studio sends nothing to guests and leaves Discover and review decisions alone.
 
+##### Let the viewer choose a different ending
+
+Approve a scene in this project’s [Story Lab](#story-lab) before opening the maker. Under **What can they play?** choose its title and version. Read the handoff clue, spoken and recovery lines, the film route and both actions, reactions and payoffs. Check that the clip actually shows the clue. The author’s private notes and original manuscript stay out of the download. The opening prose comes from the box you fill.
+
+Confirm both outcomes separately from the clip. Studio checks the current approved scene and source again after preparing the film. A revision or changed source means reviewing the selection again. A file you already downloaded keeps the earlier story.
+
+**Watch** shows the clip followed by the route the author chose. **Play** starts the clip and hands control to the visitor. After **Skip opening**, the recovery line and the same clue appear before either decision. Choose a response and **See what happens later**. **Choose again** returns to the same decision without replaying the clip.
+
 #### Find a flicker
 
 Pause near a change, open **Scan motion → Find a flicker** and choose the whole frame or one of nine areas. Use **Look closer** to inspect the same region in all three pictures. Select **Before**, **Check** or **After** to move both players. In a pair, each take gets its own result. They can differ in time and position.

@@ -545,12 +545,12 @@ test('watch or skip the actual trimmed take before a first move in the game and 
   assert.deepEqual(await (await import('node:fs/promises')).readdir(scratch),[]);
 });
 
-test('make one offline story from a take, read it, watch the clip and earn the last lines',
-  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
+async function storyFixture(t){
   const dir=await mkdtemp(join(tmpdir(),'gb-take-story-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
-  const {store,p,origin,send,accessKey,other}=await studio(t,{environmentScratchRoot:join(dir,'work'),
+  const context=await studio(t,{environmentScratchRoot:join(dir,'work'),
     libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const {store,p}=context;
   const {pin,log,anchor}=slate(store,p);
   const path=join(dir,'clip.mp4');
   await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
@@ -559,6 +559,12 @@ test('make one offline story from a take, read it, watch the clip and earn the l
   await writeFile(join(dir,file),bytes);
   const a=await log.log(p,anchor,input(file,{start:'0.25',end:'2.75',delta:'Do not share this direction'}),noop,noop);
   const base='/studio/projects/'+p+'/content/takes/',url=base+a.id+'/story';
+  return {...context,dir,file,a,log,base,url,anchor};
+}
+
+test('make one offline story from a take, read it, watch the clip and earn the last lines',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
+  const {dir,store,p,origin,send,accessKey,other,file,a,log,base,url,anchor}=await storyFixture(t);
   const words={title:'Last $& <light>',credit:'A “reader”',passage:'Four. Two. Three.\n\n</script><script>alert(1)</script>',ending:'They came home. $&'};
   const data={...words,consent:'include'};
   assert.equal((await send(url,data,false)).status,401);
@@ -622,6 +628,85 @@ test('make one offline story from a take, read it, watch the clip and earn the l
   assert.equal(log.get(p,a.id).review,0);
   store.library.unpin(p,file);
   assert.equal((await send(url,data)).status,409);
+});
+
+test('my approved decision can change the film ending offline and keeps the clue after Skip',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
+  const {dir,origin,p,send,accessKey,url,save,approve,lab}=await storyFixture(t);
+  const {borrowedHour,tideMarks}=await import('../src/story-lab/borrowed-hour.mjs');
+  const first=save({...borrowedHour,leftReply:'The ferry ties up. </script><script>alert(1)</script>'});
+  const chosen=()=>send(url+'?choice='+first.id);
+  assert.equal((await chosen()).status,409);
+  const decision=approve(first);
+  const scene=lab.open(p,first.id).scene;
+  const words={title:'An hour',credit:'Anon',passage:'The last bell.',consent:'include',
+    choice:first.id,decision,includeChoices:'include'};
+  assert.equal((await send(url,{...words,decision:''})).status,400);
+  assert.equal((await send(url,{...words,includeChoices:''})).status,400);
+  assert.equal((await send(url,{...words,ending:'A different ending.'})).status,400);
+  const wrong=await send(url,{...words,decision:first.id});
+  assert.equal(wrong.status,409);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'});
+  const issues=[],el=s=>page.locator(s);
+  page.setDefaultTimeout(8500);
+  page.on('pageerror',err=>issues.push(err.message));
+  page.on('dialog',d=>{issues.push(d.message());d.dismiss()});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+url);
+  for(const name of ['title','credit','passage'])await el('[name='+name+']').fill(words[name]);
+  await el('[data-choice]').selectOption(first.id);
+  await el('[data-route]').waitFor();
+  assert.equal(await el('[data-train]').isVisible(),false);
+  assert.match(await el('[data-route]').innerText(),/Film route[\s\S]*Walk away/);
+  await el('[name=includeChoices]').check();
+  await el('[name=consent]').check();
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await fits();
+  const pending=page.waitForEvent('download');
+  await el('[data-make] button').tap();
+  const result=await pending,out=join(dir,'choice.html');
+  await result.saveAs(out);
+  await result.delete();
+  const html=await readFile(out,'utf8');
+  assert.equal(html.split('data:video/mp4;base64,').length,2);
+  for(const secret of [origin,decision,p,first.id,'Hidden author notes.',scene.title,scene.prose,scene.want,
+      scene.secret,scene.picture,scene.voice,scene.pov,scene.leftValue,'Signal Keeper','<script>alert(1)'])
+    assert.ok(!html.includes(secret),secret);
+  save({...borrowedHour,leftReply:'The boat departs.'},tideMarks,first.id);
+  assert.equal((await chosen()).status,409);
+  assert.equal((await send(url,words)).status,409);
+  await page.context().setOffline(true);
+  const {pathToFileURL}=await import('node:url');
+  await page.goto(pathToFileURL(out).href);
+  await fits();
+  await el('[data-way=watch]').tap();
+  await el('#play-it').waitFor();
+  assert.equal(await el('#payoff').innerText(),scene.rightLater);
+  await el('#play-it').tap();
+  await el('#skip').tap();
+  await el('#choose').waitFor();
+  assert.equal(await el('#cue').innerText(),scene.clue);
+  assert.equal(await el('#context').innerText(),scene.reminder);
+  await el('#left').tap();
+  assert.equal(await el('#reply').innerText(),scene.leftReply);
+  assert.ok(!await el('#payoff').isVisible());
+  await el('#later').tap();
+  assert.equal(await el('#payoff').innerText(),scene.leftLater);
+  await fits();
+  await el('#again').tap();
+  await el('#right').tap();
+  await el('#later').tap();
+  assert.equal(await el('#payoff').innerText(),scene.rightLater);
+  await el('#replay').tap();
+  await el('#choose').waitFor();
+  assert.equal(await el('#context').innerText(),scene.line);
+  assert.equal(await el('#cue').innerText(),scene.clue);
+  await el('[data-way=read]').tap();
+  assert.equal(await el('#story .prose').innerText(),words.passage);
+  assert.deepEqual(issues,[]);
 });
 
 test('find a two-frame change in the right area, try the moment and draft a review without sending anything',

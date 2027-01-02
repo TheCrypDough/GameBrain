@@ -46,7 +46,15 @@
 .world-sampler figcaption {display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;padding:6px 0}
 .world-sampler figure video {width:100%;max-height:48vh;background:black}
 .world-sampler figure p {color:var(--muted);margin-top:8px}
-.world-sampler [data-result]:empty {display:none}
+.world-sampler [data-result]:empty,.world-sampler [data-cue]:empty,.world-sampler fieldset[hidden] {display:none}
+.world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
+.world-sampler fieldset legend {padding:0 8px;color:var(--accent)}
+.world-sampler fieldset p,.world-sampler .world-game p {margin-top:10px}
+.world-sampler :is(.world-game,select) {min-width:0;max-width:100%;text-overflow:ellipsis}
+.world-sampler [data-route] dl {margin:0 0 16px}
+.world-sampler [data-route] dt {font:.9rem/1.6 var(--mono);color:var(--accent);margin-top:13px}
+.world-sampler [data-route] dd {margin:0}
+.world-sampler .world-game small {display:block;margin-top:8px;color:var(--muted)}
 .world-sampler .review label:has(input[type=checkbox]) {display:flex;align-items:start;gap:12px}
 .world-sampler .review input[type=checkbox] {width:1.3em;height:1.3em;min-height:0;margin:3px 0;flex:none}
 .world-picker li a {display:block;padding:13px 8px;color:var(--ink);border-bottom:1px solid var(--rule)}
