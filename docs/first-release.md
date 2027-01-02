@@ -181,6 +181,14 @@ Return to that decision and choose **Show replies**. Refresh after work finishes
 
 For a single pinned reference, **Try the earlier reference** starts a separate draft with the earlier file, credit, usage and cue. It keeps the later camera, timing and other rows. Check the old cue and adjust the draft. After saving, use **Match shots** in that set to compare the result. Check the new set separately before export.
 
+### Project footage
+
+Open **Content Studio → Footage** or search for *Project footage* with Ctrl K. Find a video by title, filename, cut, storyboard shot, take code or asset variant. Combine words with **Source** and **Show**. For example, look for a sequence name and choose **Keepers** to find a take worth editing. Search works inside this tab. It only covers video versions pinned to this project.
+
+Choose **Play clip** to load a single file. **See frame** goes to the review mark on a supported export from a first pass, replay, print or captioned video. Turn to **Frame notes** to continue reviewing. A marked moment can also lead to the take log, reframing or a playable detail when those tools are connected.
+
+Check **Cut placements** for each use, including the source in and out times. Two uses in one cut are listed separately. **Outside cuts** means this version has no rough cut placements in this project. It may still be used on a storyboard or in a game. The take links open the exact storyboard version. The asset links reopen the recorded variant and revision. A matching filename or even identical picture data on another pin keeps its own history.
+
 ### Take log
 
 After pinning a replay, adjusted clip, print or title render, choose **Log a take** for clips of at least a tenth of a second. See the selected frame and any earlier uses of this version. Pick a shot or create a new sequence and its first shot. When the list grows past eight shots, search by sequence, shot title or an existing production code. Give the clip its own direction and trim. Logging it leaves your current edit in place.

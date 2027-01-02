@@ -7,7 +7,7 @@ export function assemblyPage(path,model,e,formats){
     value="${e(v.id)}"${model.first===v.id?' selected':''}>${e(v.title)} · ${e(v.label)}</option>`).join('');
   const back=`<header>
     <div><a class="back" href="${path}/content">← Content Studio</a><h1>Make a rough cut</h1></div>
-    <nav aria-label="Rough cut"><a href="/studio/library">Library</a><a href="${path}/workspace?job=cut">Plan with the editor ↗</a></nav>
+    <nav aria-label="Rough cut"><a href="${path}/content/footage" target="_blank" rel="noopener">Find footage ↗</a><a href="/studio/library">Library</a><a href="${path}/workspace?job=cut">Plan with the editor ↗</a></nav>
   </header>`;
   if(!files)return `<article class="cs-home">${back}
     <section class="cs-path">
