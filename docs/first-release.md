@@ -7477,6 +7477,14 @@ On a saved plan, open a film, animation or game and choose **Try with the team**
 3. After the mission, follow **First pass** from the Canvas post. Choose **Try this change** beneath a specialist’s idea. Compare the same pose or try the opening move. **Show original** switches back. Only a matching reply from that role and request can offer a control.
 4. Open the editor or download the active version. The original plan stays intact. Earlier plan versions keep their own notes. The preview uses the current version.
 
+#### Try together
+
+When two or three replies change different settings, **Try together** lists combinations for the same starter. A lighter scene and a tighter frame might reveal an expression that neither change made clear alone. In a stealth game, try the patrol count with the sight distance and footstep range. Each combination goes through the same rules as the individual controls. If two people disagree on a single setting, try their versions separately.
+
+**Open this view** opens a second tab with the same discussion, frame and changes. You can bookmark its private address. Anyone opening it needs Studio access. It does not include a live game in progress.
+
+**Show original** turns all the selected changes off. Return to the combination to play it, take it offline or open the matching editor. With a different question or a different revision, start from the replies on that version.
+
 #### Try a variation
 
 Pick a frame you care about, then choose **Try a variation**. On **Film stage**, try a different finish such as Anime, Comic print or Neon future. Compare the expression in the same pose. Or check the lighting or a vertical crop. **Cel Studio** lets you change the action, palette or number of frames per drawing. On a landscape, try sunset, wind or a snowstorm on the same route.

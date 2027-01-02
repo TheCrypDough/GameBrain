@@ -4,6 +4,7 @@ import {viewFrame} from './view-frame.js';
 let pick=document.querySelector('[data-ip-pick]');
 const saved=document.querySelector('[data-saved-picture]');
 const form=saved??document.querySelector('[data-first-picture]');
+const privateView=document.querySelector('[data-starter-view]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
 const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get('message');
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
@@ -80,6 +81,7 @@ function pause(){
 }
 
 function unavailable(){
+  if(privateView)privateView.hidden=true;
   delete form.dataset.ipKind;
   pause();
   controller?.abort();
@@ -94,7 +96,12 @@ function draw(n){
   try{
     frame=n;
     const team=get('team');
-    if(team&&!team.hidden)team.hash='preview.'+frame+'.'+variation.value;
+    const mark='preview.'+frame+'.'+variation.value;
+    if(team&&!team.hidden)team.hash=mark;
+    if(privateView){
+      privateView.hash=mark;
+      privateView.hidden=false;
+    }
     const cue=view.draw(n,view.pan?n:0);
     clock.textContent=view.frames?(n+1)+' / '+view.frames:cue;
     scrub.value=String(n);
@@ -153,6 +160,7 @@ async function select(position=0,key='',last=''){
   const {signal}=controller;
   view=null;
   clearReport();
+  if(privateView)privateView.hidden=true;
   const {picture,label,summary,tip,href}=vary(JSON.parse(choice.selectedOptions[0].dataset.setup),key,last);
   cancelDownload();
   download.disabled=false;
@@ -358,7 +366,11 @@ async function showPiece(){
     next.querySelector('[data-ip-error]')?.remove();
     get('title').textContent=pick&&pick.options.length>1?'Preview in':title+' · Start in';
     choice.disabled=false;
-    if(next.dataset.starter&&!rows.some(row=>row.subject===next.dataset.starter))throw Error();
+    if(next.dataset.starter){
+      const entry=rows.find(row=>row.subject===next.dataset.starter);
+      if(!entry)throw Error();
+      entry.changes.push(...JSON.parse(next.dataset.combinations??'[]'));
+    }
     choice.replaceChildren(...rows.map((row,i)=>{
       const option=new Option(row.label,String(i));
       option.dataset.setup=JSON.stringify(row);
@@ -369,12 +381,14 @@ async function showPiece(){
     if(!pick)next.querySelector('.is-actions').before(form);
     form.hidden=false;
     const restore=choice.selectedOptions[0].textContent===previous.label;
-    const requested=next.dataset.starter&&/^#preview\.(\d{1,6})\.([a-z]+-[a-z0-9]+)?$/u.exec(location.hash);
+    const requested=next.dataset.starter&&/^#preview\.(\d{1,6})\.([a-z]+-[a-z0-9]+(?:\.[a-z]+-[a-z0-9]+){0,2})?$/u.exec(location.hash);
     if(requested)await select(Number(requested[1]),requested[2]);
     else await select(previous.frame??0,restore?previous.variation:'',restore?previous.last:'');
     if(next.dataset.starter&&next===active){
-      for(const button of document.querySelectorAll('[data-starter-try]')){
-        const key=button.dataset.starterTry;
+      if(view&&location.hash.startsWith('#preview.')&&(!requested||variation.value!==(requested[2]??'')||frame!==Number(requested[1])))
+        status.textContent='That exact preview is unavailable. Check the active frame and settings.';
+      for(const button of document.querySelectorAll('[data-starter-try],[data-starter-combine]')){
+        const key=button.dataset.starterTry??button.dataset.starterCombine;
         if(![...variation.options].some(row=>row.value===key))continue;
         button.disabled=false;
         button.onclick=async()=>{

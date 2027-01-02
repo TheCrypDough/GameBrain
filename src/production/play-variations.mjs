@@ -1,6 +1,20 @@
 import {levelKind} from '../levels/kinds.mjs';
 import {challenge,fieldsFor} from '../rule-lab/starter.mjs';
 
+// Individually valid proposals can interfere. Ask the real game
+// before offering a pair or rebuilding it in the player or editor.
+export function compatiblePlay({kind,genre,game,data}){
+  if(kind==='level'){
+    const level=levelKind(genre);
+    return !level.problem(level.layout(level.readLevel(data)));
+  }
+  if(kind==='rules'){
+    try{challenge(genre,game.settings);}
+    catch{return false;}
+  }
+  return true;
+}
+
 // The same option goes to the first player, offline file and editor.
 // Keep a single rule different. Build every choice from the pitch again.
 const exercises={
