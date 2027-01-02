@@ -15,7 +15,7 @@ let pending;
 function setupURL(key){
   const url=new URL(saved?active.dataset.ipUrl:form.action,location.href);
   if(!saved)url.searchParams.set('revision',form.elements.revision.value);
-  url.searchParams.set(key,choice.value);
+  url.searchParams.set(key,choice.value+(variation.value?'~'+variation.value:''));
   return url;
 }
 function cancelDownload(){
@@ -64,8 +64,9 @@ function clearReport(){
 function reportFor({plan,figures}){
   const memory=saved?remembered():single;
   const key=JSON.stringify([plan,figures]);
-  if(memory.key!==key)Object.assign(memory,{key,runs:[]});
-  return memory.runs;
+  const log=memory.runs??=new Map();
+  if(!log.has(key))log.set(key,[]);
+  return log.get(key);
 }
 function clearRuns(){
   status.textContent='';
@@ -100,7 +101,44 @@ function draw(n){
   }catch{unavailable()}
 }
 
-async function select(position=0){
+const variation=get('variation'),compare=get('compare');
+let menu;
+function vary(entry,key,last){
+  const {changes=[],picture}=entry;
+  const current=changes.find(item=>item.key===key);
+  const alt=current??changes.find(item=>item.key===last);
+  if(menu!==choice.selectedOptions[0]){
+    menu=choice.selectedOptions[0];
+    const groups=new Map();
+    variation.replaceChildren(new Option('Original',''));
+    for(const {group,title,key} of changes){
+      if(!groups.has(group)){
+        const part=document.createElement('optgroup');
+        part.label=group;
+        groups.set(group,part);
+        variation.append(part);
+      }
+      groups.get(group).append(new Option(title,key));
+    }
+  }
+  variation.value=current?.key??'';
+  variation.disabled=!changes.length;
+  get('variations').hidden=!changes.length;
+  get('look').textContent=current?.check??'';
+  compare.hidden=!alt;
+  if(alt){
+    compare.textContent=current?'Show original':'Show '+alt.title;
+    compare.onclick=()=>select(frame,current?'':alt.key,alt.key);
+  }else compare.onclick=null;
+  if(saved)Object.assign(remembered(),{variation:variation.value,last:alt?.key});
+  if(!current)return entry;
+  const {part,patch,summary,href}=current;
+  picture[part]={...picture[part],...patch};
+  return {...entry,picture,summary,href};
+}
+variation.onchange=()=>select(frame,variation.value);
+
+async function select(position=0,key='',last=''){
   delete form.dataset.ipKind;
   pause();
   controller?.abort();
@@ -108,7 +146,7 @@ async function select(position=0){
   const {signal}=controller;
   view=null;
   clearReport();
-  const {picture,label,summary,tip,href}=JSON.parse(choice.selectedOptions[0].dataset.setup);
+  const {picture,label,summary,tip,href}=vary(JSON.parse(choice.selectedOptions[0].dataset.setup),key,last);
   cancelDownload();
   download.disabled=false;
   download.textContent='Download '+(picture.kind==='scene'?'playable scene':picture.kind==='drawing'?'animation':
@@ -321,7 +359,8 @@ async function showPiece(){
     choice.selectedIndex=Math.max(0,rows.findIndex(row=>row.label===previous.label));
     if(!pick)next.querySelector('.is-actions').before(form);
     form.hidden=false;
-    await select(previous.frame??0);
+    const restore=choice.selectedOptions[0].textContent===previous.label;
+    await select(previous.frame??0,restore?previous.variation:'',restore?previous.last:'');
   }catch{
     if(signal.aborted)return;
     if(pick){
@@ -342,10 +381,11 @@ if(pick){
   const engaged=()=>{if(pick)pick.dataset.engaged=''};
   pick.onchange=()=>{engaged();showPiece()};
   choice.addEventListener('change',engaged);
+  variation.addEventListener('change',engaged);
   controls.addEventListener('click',engaged);
   controls.addEventListener('input',engaged);
 }
-window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden&&choice.selectedOptions.length)select(frame)});
+window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden&&choice.selectedOptions.length)select(frame,variation.value)});
 if(saved){
   document.addEventListener('idea-piece',showPiece);
   showPiece();

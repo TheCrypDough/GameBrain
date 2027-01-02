@@ -7468,6 +7468,14 @@ For an animation or a shared plan, save the optional rule first. For example, tr
 
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
+#### Try a variation
+
+Pick a frame you care about, then choose **Try a variation**. On **Film stage**, try a different finish such as Anime, Comic print or Neon future. Compare the expression in the same pose. Or check the lighting or a vertical crop. **Cel Studio** lets you change the action, palette or number of frames per drawing. On a landscape, try sunset, wind or a snowstorm on the same route.
+
+Choose **Show original** to switch back. The button lets you return to your other option. Each variation starts from your pitch and changes one setting. The visual styles are previews with stand-ins. Use the full editor for final assets, lighting and motion.
+
+The active version is the one you play, download or open in the editor. Save the version in that editor to keep it with your project. Your original plan stays as written. Switching variations resets the video trim, so download or pin a rendered clip you want to keep first.
+
 #### Play or watch the first pass
 
 Try “A playable film in a signal room. Choose between a barred door and a tall window.” In **Film stage**, try **Step inside**. Watch the opening once. The second time, take control early. Try both paths and choose **Back to idea → Compare paths**. The actors, actions and endings are stand-ins. The list of completed paths lasts only on this page. If a direction or team draft is available, you can copy the note into it and edit it before sending.

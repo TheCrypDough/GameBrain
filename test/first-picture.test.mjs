@@ -13,6 +13,102 @@ const make=(store,brief=pitch)=>store.exploreIdea({requestId:uuid(),brief});
 const base=p=>'/studio/projects/'+p;
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('trying an art, animation or weather variation rebuilds the same settings in the editor and preserves the vision',async t=>{
+  const {store,send,other}=await studio(t);
+  for(const [ask,editor,label,variation] of [
+    ['A playable film about two people at night in anime style.','stage','Film stage','style-gouache'],
+    ['A vertical film on a rooftop.','stage','Film stage','format-wide'],
+    ['A film in the forest.','cels','Cel Studio','theme-ink'],
+    ['An ad featuring a run cycle.','cels','Cel Studio','step-3'],
+    ['A 3D racing game over a snowy coast.','landscape','3D time trial','weather-blizzard'],
+    ['A film with mountains at dawn.','landscape','Playable landscape','light-moon']
+  ]){
+    const p=make(store,ask),path=base(p)+'/production/first';
+    const {rows,id,revision}=firstPictures(store,store.studioIdea(p));
+    const index=rows.findIndex(r=>r.label===label);
+    const {picture,changes}=rows[index];
+    const {part,patch}=changes.find(row=>row.key===variation);
+    const fields={id,revision,option:String(index),variation};
+    for(const key of ['__proto__','light-private','../../name','theme-ink~step-1'])
+      assert.equal((await send(path,{...fields,variation:key})).status,400);
+    assert.equal((await send(path+'?revision='+revision+'&offline='+index+'~style-unknown')).status,400);
+    assert.equal(store.production.latest(p),null);
+    const result=await send(path,fields);
+    assert.equal(result.status,303);
+    const plan=store.production.latest(p);
+    assert.equal(plan.vision,ask);
+    const token=plan.outputs[0].id+'~'+variation;
+    assert.ok(result.headers.get('location').endsWith('='+token));
+    assert.equal((await send(result.headers.get('location'))).status,200);
+    assert.throws(()=>fromPiece(store,other,token,editor));
+    const draft=fromPiece(store,p,token,editor);
+    const target=editor==='cels'?Object.fromEntries(Object.keys(picture.study).map(k=>[k,draft[k]])):draft[part];
+    assert.deepEqual(target,{...picture[part],...patch});
+    if(picture.drive)assert.equal(draft.drive,true);
+    const home=base(p)+'/production/'+plan.id+'/'+plan.outputs[0].id+'/setup';
+    const reply=await (await send(home)).json();
+    assert.equal(reply.rows[index].changes.find(c=>c.key===variation).href,result.headers.get('location'));
+    assert.equal((await send(home+'?offline='+index+'~'+variation)).status,200);
+  }
+});
+
+test('try a finish, toggle back on the same film frame and open that finish on a phone',
+  {skip:!chrome,timeout:70000},async t=>{
+    const {store,origin,accessKey}=await studio(t);
+    const p=make(store,'An anime playable film at midnight in a signal room. Choose a barred door or a tall window.');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+    page.setDefaultTimeout(14000);
+    const ui=k=>page.locator('[data-first-picture] [data-ip-'+k+']');
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const posted=[];
+    page.on('request',r=>{if(r.method()==='POST')posted.push(new URL(r.url()).pathname)});
+    await page.goto(origin+base(p)+'/idea');
+    const loaded=()=>page.locator('[data-first-picture][data-ip-kind=scene]').waitFor();
+    await loaded();
+    await ui('scrub').press('End');
+    const end=await ui('clock').innerText();
+    const picture=()=>ui('frame').locator('canvas').evaluate(canvas=>canvas.toDataURL());
+    const first=await picture();
+    await ui('variation').selectOption('style-neon');
+    await loaded();
+    assert.equal(await ui('clock').innerText(),end);
+    assert.match(await ui('summary').innerText(),/Neon future/u);
+    const changed=await picture();
+    assert.ok(changed!==first);
+    await ui('compare').tap();
+    await loaded();
+    assert.equal(await ui('variation').inputValue(),'');
+    assert.ok(await picture()===first);
+    await ui('compare').tap();
+    await loaded();
+    assert.equal(await ui('variation').inputValue(),'style-neon');
+    assert.ok(await picture()===changed);
+    assert.equal(store.production.latest(p),null);
+    assert.deepEqual(posted,[]);
+    const download=page.waitForRequest(r=>r.url().includes('offline='));
+    const [file]=await Promise.all([page.waitForEvent('download'),ui('download').tap()]);
+    const {pathToFileURL}=await import('node:url');
+    const offline=await browser.newPage({offline:true});
+    const saved=(await file.path())+'.html';
+    await file.saveAs(saved);
+    await offline.goto(pathToFileURL(saved).href);
+    const spec=JSON.parse(await offline.locator('#picture').textContent());
+    assert.equal(spec.plan.style.source,'neon');
+    assert.equal(spec.plan.style.step,2);
+    await offline.locator('[data-ip-skip]').click();
+    await offline.locator('[data-ip-right]').waitFor();
+    await offline.close();
+    assert.equal(new URL((await download).url()).searchParams.get('offline'),'0~style-neon');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.locator('[data-first-picture] [type=submit]').tap();
+    await page.waitForURL('**/film-stage?startPiece=*');
+    await page.waitForFunction(()=>document.querySelector('[data-fs-inherit]')?.textContent.includes('Neon future'));
+    assert.ok(['inherit','neon'].includes(await page.locator('[data-fs-style]').inputValue()));
+    assert.deepEqual(posted,[base(p)+'/production/first']);
+  });
+
 test('one idea offers local setups and opens the chosen editor with the same named settings',async t=>{
   const {store,send}=await studio(t);
   for(const [brief,label,pick] of [
@@ -657,6 +753,8 @@ test('previewing different parts of a pitch keeps the chosen editor and frame th
   await el('[name=rule]').fill('Keep the moon visible.');
   await choose.selectOption({label:'Film stage'});
   await ready();
+  await el('[data-ip-variation]').selectOption('style-comic');
+  await ready();
   await el('[data-ip-scrub]').press('End');
   const last=await clock.innerText();
   await pick.selectOption({label:'Game'});
@@ -668,6 +766,7 @@ test('previewing different parts of a pitch keeps the chosen editor and frame th
   await ready();
   assert.equal(await clock.innerText(),last);
   assert.equal(await el('[name=rule]').inputValue(),'Keep the moon visible.');
+  assert.equal(await el('[data-ip-variation]').inputValue(),'style-comic');
   assert.deepEqual(posts,[]);
   assert.ok(!store.production.latest(p));
   await el('[data-start-together] button').tap();
@@ -677,6 +776,8 @@ test('previewing different parts of a pitch keeps the chosen editor and frame th
   assert.equal(await clock.innerText(),last);
   assert.match(await el('[data-piece-view]:not([hidden]) [data-piece-go]').getAttribute('href'),/film-stage\?startPiece=/u);
   assert.equal(store.production.latest(p).outputs.length,3);
+  assert.equal(await el('[data-ip-variation]').inputValue(),'style-comic');
+  assert.match(await el('[data-piece-view]:not([hidden]) [data-piece-go]').getAttribute('href'),/~style-comic$/u);
   assert.deepEqual(posts,[origin+base(p)+'/production/start']);
   assert.deepEqual(errors,[]);
 });

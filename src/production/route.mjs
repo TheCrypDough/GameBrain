@@ -80,7 +80,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   }
   if(editing==='first'){
     if(request.method!=='POST')throw new StudioError('Choose a starting point on your idea.',405);
-    const fields=await formData(request,680,['id','revision','option']);
+    const fields=await formData(request,680,['id','revision','option'],['variation']);
     check();
     return redirect(response,startPicture(store,owner,fields));
   }
