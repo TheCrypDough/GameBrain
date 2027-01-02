@@ -40,6 +40,16 @@
 .as-pair .as-pair-tools h2{margin:0 0 1rem;font-size:1.18rem}
 .as-pair [data-as-where]{color:var(--cs-note);line-height:1.35}
 .as-pair .as-pair-tools small{line-height:1.45;color:var(--muted)}
+.as-pair .as-review,.as-pair .as-team nav{display:flex;gap:.25rem 1rem;align-items:center;flex-wrap:wrap}
+.as-review a:not([hidden]),.as-team nav a{display:inline-flex;min-height:44px;align-items:center}
+.as-review a[hidden]{display:none}
+.as-team{border-top:1px solid var(--rule);padding-top:1rem;scroll-margin-top:4rem}
+.as-team h2,.as-team h3{margin:0 0 .5rem}
+.as-team p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.as-team .as-replies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1rem}
+.as-replies article{padding-top:.8rem;border-top:2px solid var(--cs-note)}
+.as-replies b{color:var(--cs-note)}
+.as-sides button{scroll-margin-top:4rem}
 .as-pair .as-deltas ol{list-style:none;margin:0;padding:0}
 .as-pair .as-deltas li{display:grid;gap:.5rem;padding:.8rem 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 .as-pair .as-deltas button{text-align:left;justify-self:start;max-width:100%;white-space:normal}

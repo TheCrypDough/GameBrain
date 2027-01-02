@@ -35,7 +35,8 @@ export function reviewPart(draft,goal,roleId){
   if(parts.challenge&&/^(?:connection|opinion)\./u.test(draft.subject))return {kind:'connection',shared,ask:asks[roleId],challenge:parts.challenge};
   if(parts.leadTests&&draft.subject?.startsWith('passlead.'))return {kind:'starter',shared,ask:asks[roleId],
     menu:Object.keys(parts.leadTests),leadTests:parts.leadTests};
-  if(parts.starter&&draft.subject?.startsWith('starter.'))return {kind:'starter',shared,ask:asks[roleId],menu:parts.starter[roleId],
+  if(parts.starter&&/^(?:starter|draftpair)\./u.test(draft.subject))return {kind:'starter',shared,ask:asks[roleId],menu:parts.starter[roleId],
+    ...(parts.watchTests&&{watchTests:parts.watchTests[roleId]}),
     ...(parts.exercises&&{exercises:parts.exercises[roleId]})};
   if(draft.subject?.startsWith('variant.'))return {kind:'variant',shared,ask:asks[roleId]};
   if(draft.subject?.startsWith('pitch.'))return {kind:'pitch',shared,ask:asks[roleId]};

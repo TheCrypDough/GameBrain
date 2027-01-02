@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {draftSubject,draftReturn} from './draft-review.mjs';
 import {quickPass} from '../content-shelf-page.mjs';
 
 import {screenTime} from '../content-clock.mjs';
@@ -32,9 +33,32 @@ function history(path,{rows,before,more,held},e){
   </article>`;
 }
 
-function comparison(path,{sides,changes},e){
+function feedback(path,{at,post,subject,suggestions},e){
+  const other=(token,name)=>token?`<a href="${e(path+draftReturn(subject,token))}">${name}</a>`:'';
+  return `<section class="as-team" id="draft-team" aria-labelledby="as-replies" data-as-time="${at}">
+    <h2 id="as-replies">Crew at ${(+at/1000).toFixed(3)} s</h2>
+    ${post?`<nav aria-label="Discussion history">
+      ${other(post.older,'← Earlier discussion')}${other(post.newer,'Later discussion →')}
+      <a href="${path}/canvas">Canvas</a>
+    </nav>
+    <details><summary>${post.mission?'Question':'Your note'}</summary><p>${e(post.body)}</p></details>
+    ${post.mission?`<p>${suggestions.length?'Try a starting point, then switch edits to judge the change.':'No completed replies yet.'}
+      <a href="${path}/missions/${e(post.mission)}">Open assignment</a></p>`:''}
+    <div class="as-replies">${suggestions.map(({author,body,trial,why,check})=>`<article>
+      <h3>${e(author)}</h3>
+      ${trial?`<button type="button" data-as-try="${trial.i}" data-ms="${trial.ms}">Try ${e(trial.label)}</button>
+        <p>${e(why)}</p><p><b>Watch for</b> · ${e(check)}</p>`:`<p>${e(body)}</p>`}
+    </article>`).join('')}</div>`:'<p>Ask the crew to suggest a starting point for this change.</p>'}
+  </section>`;
+}
+
+function comparison(path,{sides,changes,discussed,team},e){
   const base=path+'/content/assembly';
   const [a,b]=sides;
+  const pair=a.id+'.'+b.id;
+  const current=team?.at??String(changes[0]?.start);
+  const ask=at=>path+'/canvas?studioWork='+draftSubject(pair,at);
+  const read=at=>path+draftReturn(draftSubject(pair,at));
   const seconds=ms=>(ms/1000).toFixed(3)+' s';
   const details=(side,n)=>'Shot '+n+' · '+side.shots[n-1].title;
   const difference=b.duration-a.duration;
@@ -56,12 +80,17 @@ function comparison(path,{sides,changes},e){
         <h2>${difference?'B runs '+seconds(Math.abs(difference))+(difference>0?' longer':' shorter'):'Same running time'}</h2>
         ${a.format!==b.format?'<p>Frame format changed. Both previews show the source picture.</p>':''}
         ${changes.length?`<label>Jump to a change
-          <select data-as-changes>${changes.map(({start,reason},i)=>`<option value="${start}">${i+1} · ${seconds(start)} · ${reason}</option>`).join('')}</select>
+          <select data-as-changes>${changes.map(({start,reason},i)=>`<option value="${start}"${current===String(start)?' selected':''}
+            data-ask="${ask(start)}"${discussed.has(String(start))?` data-post="${e(read(start))}"`:''}>${i+1} · ${seconds(start)} · ${reason}${discussed.has(String(start))?' · Discussed':''}</option>`).join('')}</select>
         </label>
         <div class="cs-actions">
           <button class="quiet" type="button" data-as-jump>At change</button>
           <button class="quiet" type="button" data-as-lead>1 s earlier</button>
-        </div>`:'<p>Same source versions, timing, shot boundaries and take decisions.</p>'}
+        </div>
+        <nav class="as-review" aria-label="Discuss this change">
+          <a href="${ask(current)}" data-as-ask>Ask the crew</a>
+          <a href="${e(read(current))}" data-as-discussion${discussed.has(current)?'':' hidden'}>Latest discussion</a>
+        </nav>`:'<p>Same source versions, timing, shot boundaries and take decisions.</p>'}
         <p role="status" data-as-where></p>
         <small>Switch between A and B at the same time. This is a silent preview. Source files and edits stay intact.</small>
       </section>
@@ -69,6 +98,7 @@ function comparison(path,{sides,changes},e){
         ${sides.map((side,i)=>`<div data-as-watch="${i}" ${i?'hidden':''}>${quickPass(side.shots,side.duration,e)}</div>`).join('')}
       </div>
     </div>
+    ${team?feedback(path,team,e):''}
     ${changes.length?`<details class="as-deltas">
       <summary>What changed · ${changes.length} ${changes.length===1?'section':'sections'}</summary>
       <ol>${changes.map(({start,end,a:left,b:right,reason},i)=>`<li>

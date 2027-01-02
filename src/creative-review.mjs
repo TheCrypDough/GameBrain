@@ -25,6 +25,7 @@ import {finishReview,finishTrial} from './figure/stage-finish-review.mjs';
 import {actingReview,actingTrial} from './figure/stage-acting-review.mjs';
 import {framingReview} from './bloodshot/framing-review.mjs';
 import {detailReview} from './bloodshot/detail-review.mjs';
+import {draftReview} from './assembly/draft-review.mjs';
 import {recutReview} from './assembly/recut-store.mjs';
 import {joinReview,joinReturn} from './joins/review.mjs';
 import {challengeReview} from './manuscript/challenge.mjs';
@@ -261,6 +262,7 @@ function find(subject){
     finishTrial(subject);
     return {type:finishReview,id:subject};
   }
+  if(typeof subject==='string'&&subject.startsWith('draftpair.'))return {type:draftReview,id:subject};
   if(typeof subject==='string'&&subject.startsWith('recut.'))return {type:recutReview,id:subject};
   if(typeof subject==='string'&&subject.startsWith('join.')){
     joinReturn(subject);
@@ -288,7 +290,7 @@ export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,s
   }
   if(subject===undefined)return;
   const {type,id}=find(subject);
-  const item=type===recutReview?type.reference(content,projectId,id):
+  const item=type===recutReview||type===draftReview?type.reference(content,projectId,id):
     type===mixReview||type===cutReview?type.reference(chapterReels,projectId,id,storyLab):
     typeof type.reference==='function'?type.reference(db,projectId,id,storyLab,firstReaders):db.prepare(type.reference).get(projectId,id);
   if(!item)throw new StudioError('Choose a saved version in this project.',404);

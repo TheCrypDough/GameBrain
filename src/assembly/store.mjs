@@ -3,6 +3,7 @@ import {required,choice,StudioError} from '../studio-fields.mjs';
 import {inspectAssembly} from './plan.mjs';
 import {collectedTakes,collectedOrder,linkCollectedClip} from './clip-source.mjs';
 import {projectVideos} from './footage.mjs';
+import {draftDiscussion} from './draft-review.mjs';
 import {differences} from './differences.mjs';
 import {listDrafts,readDraft,recordDraft} from './drafts.mjs';
 import {footageBins} from './bins.mjs';
@@ -82,7 +83,7 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     }
     return {history};
   }
-  function compare(p,pair){
+  function compare(p,pair,at=null,token=null){
     const ids=typeof pair==='string'?pair.split('.'):[];
     if(ids.length!==2||ids[0]===ids[1])throw new StudioError('Choose two different drafts.');
     const drafts=ids.map(id=>resume(p,id));
@@ -96,7 +97,9 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       });
       return {...saved,shots};
     });
-    return {comparison:{sides,changes}};
+    const comparison={sides,changes};
+    draftDiscussion(db,p,pair,comparison,at,token,project(p).media==='game');
+    return {comparison};
   }
   function resume(p,id){
     project(p);

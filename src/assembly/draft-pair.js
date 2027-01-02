@@ -28,7 +28,14 @@ for(const [i,button] of views.entries()){
   for(const b of players[i].querySelectorAll('[data-cs-shot],[data-cs-play]'))b.addEventListener('click',moving);
   seek[i].addEventListener('input',moving);
 }
+function links(){
+  const {ask,post}=cue.selectedOptions[0].dataset;
+  get('ask').href=ask;
+  get('discussion').hidden=!post;
+  if(post)get('discussion').href=post;
+}
 function jump(lead=0){
+  links();
   const at=Math.max(0,Number(cue.value)-lead);
   show(side,at);
 }
@@ -43,4 +50,13 @@ if(cue){
     get('jump').scrollIntoView({block:'center'});
   };
 }
+for(const button of all('try'))button.onclick=()=>{
+  cue.value=get('time').dataset.asTime;
+  links();
+  const i=Number(button.dataset.asTry);
+  show(i,Number(button.dataset.ms));
+  views[i].focus({preventScroll:true});
+  views[i].scrollIntoView({block:'start'});
+};
+if(cue)links();
 show(0,cue?Number(cue.value):0);

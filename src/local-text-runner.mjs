@@ -401,7 +401,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
         ? (input.scriptAlternative?replacementReview(input.spoken):scriptExercise(role.id,input.scriptText,scriptSpots))
           ?? challengeExercise(role.id,input.connection)
-          ?? starterExercise(input.starterChoices,input.starterExercises,input.leadTests)
+          ?? starterExercise(input.starterChoices,input.starterExercises,input.leadTests,input.watchTests)
           ?? (input.addressedReview==='variant'?variantExercise():undefined)
           ?? (input.addressedReview==='pitch'?pitchExercise(role.id):undefined)
           ?? improvementExercise(input.improvement?.duty,canvasSource.body,input.improvement?.playback)
@@ -1050,7 +1050,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='finish'&&{finishTrial:part.differences}),
         ...(part?.kind==='retest'&&{retestReview:part.retest}),
         ...(part?.kind==='continuity'&&{continuityReview:part.continuity}),
-        ...(part?.kind==='starter'&&{starterChoices:part.menu,starterExercises:part.exercises,leadTests:part.leadTests}),
+        ...(part?.kind==='starter'&&{starterChoices:part.menu,starterExercises:part.exercises,leadTests:part.leadTests,watchTests:part.watchTests}),
         ...(part?.kind==='landing'&&{landingReview:part.landing}),
         ...(part?.kind==='route'&&{routeReview:part.route}),
         ...(part?.kind==='shoot'&&{shootReview:part.shoot}),

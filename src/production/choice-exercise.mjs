@@ -7,7 +7,11 @@ const format=(side,why,check)=>'Try · '+side+'\nWhy · '+why+'\nCheck · '+chec
 export function variantExercise(){
   return recommend(choices,variantGuide);
 }
-export function starterExercise(menu,exercises,leadTests){
+export function starterExercise(menu,exercises,leadTests,watchTests){
+  if(watchTests)return options({side:menu,watch:Object.keys(watchTests)},
+    'Choose a starting point for a silent draft comparison and the most useful visual test. '+
+    Object.entries(watchTests).map(([name,[,check]])=>name+' · '+check).join(' '),
+    ({side,watch})=>format(side,...watchTests[watch]));
   if(leadTests)return options({side:menu,focus:['notice','tradeoff','repeat']},
     'Choose a comparison and a purpose. Use notice for a first impression, tradeoff for what could be lost or repeat for consistency. Studio names the one setting that changes and supplies the craft check.',
     ({side,focus})=>{

@@ -250,6 +250,10 @@ Open **Saved drafts**. Choose **Hold as A**, then **Compare with A** on another 
 
 **What changed** lists source or timing differences and changes in take or review links. It compares the edit records. Use your eyes to judge the performance. The preview is silent and shows the source picture. Use **Edit A** or **Edit B** to continue from either draft.
 
+Choose a change and **Ask the crew**. The Editor checks rhythm, the Continuity Editor looks for repeated action and the Film Director checks the reveal. A game project brings in the Gameplay Designer to check the return to play. They get a timing description. You watch the footage.
+
+Keep the suggested question, request separate replies and review the assignment. From Canvas, open **Compare drafts** to try each suggestion. **Try B** opens B at the proposed time. Switch to A to check the difference. Each discussion stays with the two saves in that order at that change. **Latest discussion** and **Earlier discussion** let you revisit answers and your own notes.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.

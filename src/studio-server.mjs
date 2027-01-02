@@ -7972,10 +7972,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const query=url.searchParams;
             if(query.has('draft')||query.has('drafts')||query.has('pair')){
               const held=query.get('against');
-              if(query.size!==1+Number(query.has('drafts')&&held!==null))
+              const targeted=query.has('pair')&&query.has('at');
+              if(query.size!==(targeted?2+Number(query.has('discussion')):1+Number(query.has('drafts')&&held!==null)))
                 throw new StudioError('Choose a draft or a comparison.');
               back+='/assembly?drafts';
-              const model=query.has('pair')?assembly.compare(projectId,query.get('pair')):
+              const model=query.has('pair')?assembly.compare(projectId,query.get('pair'),query.get('at'),query.get('discussion')):
                 query.has('draft')?assembly.resume(projectId,query.get('draft')):assembly.history(projectId,query.get('drafts'),held);
               return page(response,roughCutPage(store.project(projectId),model));
             }
