@@ -24,7 +24,8 @@ export function crewHistory(db,project){
     WHERE d.call=? AND l.project_id=? ORDER BY d.position`);
   return function browse(p,input){
     project(p);
-    if(input?.kind!=='crew-history'||Object.keys(input).sort().join(' ')!=='before kind query'||
+    const includeRoles=input?.kind==='crew-rosters';
+    if((!includeRoles&&input?.kind!=='crew-history')||Object.keys(input).sort().join(' ')!=='before kind query'||
       typeof input.query!=='string'||input.query.length>100||!input.query.isWellFormed()||
       input.before!==null&&(!Number.isSafeInteger(input.before)||input.before<1))
       throw new StudioError('Check your saved crew search.');
@@ -35,7 +36,8 @@ export function crewHistory(db,project){
       const roles=parts.flatMap(g=>JSON.parse(g.steps));
       if(needle&&!test([title,...teams,...roles.map(roleLabel)].join(' ')))continue;
       if(result.length===12)return {items:result,before:result.at(-1).version};
-      result.push({id,title,version,size:roles.length,teams,date:created_at.slice(0,10)});
+      const date=created_at.slice(0,10);
+      result.push(includeRoles?{title,version,date,people:roles.map(step=>step.slice(1))}:{id,title,version,size:roles.length,teams,date});
     }
     return {items:result,before:null};
   };

@@ -67,6 +67,11 @@ test('all saved crews stay searchable across pages by role, title and department
     assert.ok(!JSON.stringify(response).includes('Classified'));
   }
   assert.equal(search('Classified').items.length,0);
+  const roles=staff.browse(p,{kind:'crew-rosters',query:'Old light',before:null});
+  assert.equal(roles.items.length,1);
+  assert.deepEqual(Object.keys(roles.items[0]).sort(),['date','people','title','version']);
+  assert.deepEqual([...roles.items[0].people].sort(),['creative-director','editor','npc-writer']);
+  assert.throws(()=>staff.browse(p,{kind:'crew-rosters',query:'Old light',before:null,brief:true}),{status:400});
   for(const change of [{query:null},{before:'1'},{before:0},{query:'x'.repeat(101)},{path:'try'}])
     assert.throws(()=>staff.browse(p,{kind:'crew-history',before:null,query:'',...change}),{status:400});
 });
