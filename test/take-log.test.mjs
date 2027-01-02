@@ -333,6 +333,80 @@ test('a phone finds one keeper in hundreds of shots, clears filters and jumps to
     assert.deepEqual(wrote,[]);
 });
 
+test('screen keepers in order, preserve on-board trims and choose motion tests separately',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:40000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-keepers-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:dir});
+  const {origin,p,store,accessKey}=await studio(t,{libraryFiles});
+  const {log,pin,board,b,anchor,set,reverse}=slate(store,p);
+  const path=join(dir,'test.mp4');
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24',
+    '-frames:v','72','-threads','2','-c:v','libx264',path]);
+  const bytes=await readFile(path),file=pin('Under the bridge',bytes),test=pin('Practice',bytes);
+  for(const key of [file,test])await writeFile(join(dir,key),bytes);
+  const one=await log.log(p,anchor,input(file,{reference:set.id,stage:'finish'}),noop,noop);
+  log.review(p,one.id,decision({mark:'0.4'}));
+  b.update(p,board,'save',reverse,{expected:'3',title:'Reverse',picture:'One hand.',videoId:file,start:'1.5',end:'2'});
+  const third=id();
+  b.update(p,board,'add',third,{expected:'4',title:'Crossing',picture:'Over the water.'});
+  b.update(p,board,'add',id(),{expected:'5',title:'The far bank',picture:'Cut to shore.'});
+  const two=await log.log(p,{board,shot:third,version:5},input(test),noop,noop);
+  log.review(p,two.id,decision());
+  const base=origin+'/studio/projects/'+p+'/content/matches/'+board+'/6';
+  const browser=await (await import('playwright-core')).chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(7000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],seen=[],posts=[],at=q=>page.locator('[data-keepers] '+q);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    if(r.url().endsWith('/preview'))seen.push(r.url());
+    if(r.method()==='POST')posts.push(r.url());
+  });
+  await page.goto(base);
+  await page.getByRole('link',{name:'Screen keepers →'}).tap();
+  await page.waitForURL(base+'?keepers=1');
+  await at('[data-full]').tap();
+  assert.equal(await at('input:checked').count(),1);
+  assert.equal(await at('video').count(),0);
+  assert.match(await at('[data-count]').innerText(),/2 of 4 shots · 1.5 s/u);
+  assert.deepEqual(seen,[]);
+  await page.evaluate(()=>{
+    window.clips=[];
+    document.addEventListener('playing',e=>window.clips.push(e.target.currentTime),true);
+  });
+  await at('[data-play]').tap();
+  await page.waitForFunction(()=>document.querySelector('.kr-now').textContent.includes('Finished'));
+  const run=await page.evaluate(()=>window.clips);
+  assert.equal(run.length,2);
+  assert.ok(await at('video').evaluate(el=>el.paused&&el.currentTime<2));
+  assert.ok(await at('[data-pause]').evaluate(el=>el.offsetHeight<55));
+  assert.ok(run[0]>=0.24&&run[0]<1.25&&run[1]>=1.49&&run[1]<2,JSON.stringify(run));
+  assert.ok(seen.length&&seen.every(url=>url.endsWith('/'+file+'/preview')));
+  await at('li:first-child summary').tap();
+  assert.ok((await at('li:first-child details a').first().getAttribute('href')).endsWith('/'+set.id+'#review'));
+  await at('li:first-child [data-mark]').tap();
+  await page.waitForFunction(()=>window.clips.length===3);
+  assert.ok(await page.evaluate(()=>window.clips[2]>=0.64));
+  await at('[data-kind=test] input').check();
+  assert.match(await at('[data-count]').innerText(),/3 of 4 shots · 2.5 s · Motion tests included · 1/);
+  await at('[data-kind=test] [data-solo]').tap();
+  await page.waitForFunction(()=>window.clips.length===4);
+  assert.ok(seen.at(-1).endsWith('/'+test+'/preview'));
+  await at('[data-clear]').tap();
+  assert.equal(await at('video').count(),0);
+  assert.match(await at('[data-count]').innerText(),/1 of 4 shots · 0.5 s/);
+  for(const width of [320,1280]){
+    await page.setViewportSize({width,height:820});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(posts,[]);
+  assert.equal(b.get(p,board).version,6);
+});
+
 test('shoot progress distinguishes two trims, a missing pin and an actual gap before offering the cut',async t=>{
   const {store,p,send}=await studio(t);
   const {board,b,shot,reverse,pin}=slate(store,p);

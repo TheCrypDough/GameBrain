@@ -102,6 +102,7 @@ export function progress(view,e){
       </li>`;
     }).join('')}</ol>
     <div class="mc-links">
+      ${view.canPlace&&shots.some(s=>s.keeper)?`<a class="action" href="${view.path}?keepers=1">Screen keepers →</a>`:''}
       ${view.available&&clips.length>=2?'<button type="button" class="quiet" data-check-footage>Compare footage</button>':''}
       <a href="${board}/rehearse">${clips.length===shots.length?'Rehearse the sequence':'Rehearse missing shots'} →</a>
       ${clips.length===shots.length?`<a href="${board}#sequence-actions">Rough cut options →</a>`:''}
