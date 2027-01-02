@@ -14,7 +14,7 @@ export function contactSheet(root,get,list,small){
     task=null;
   }
   function offscreen(){
-    return document.hidden||small.matches&&root.hasAttribute('data-show');
+    return document.hidden||get('pair')?.open||small.matches&&root.hasAttribute('data-show');
   }
   async function load(){
     const run=task=new AbortController();
@@ -75,6 +75,7 @@ export function contactSheet(root,get,list,small){
     toggle.setAttribute('aria-pressed',String(on));
     paint(page);
   };
+  if(get('pair'))new MutationObserver(resume).observe(get('pair'),{attributes:true,attributeFilter:['open']});
   window.addEventListener('pagehide',stop);
   window.addEventListener('pageshow',resume);
   document.addEventListener('visibilitychange',resume);

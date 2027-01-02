@@ -1,3 +1,45 @@
+import {comparisonTools} from '../register/takes-page.mjs';
+
+function compareFootage(){
+  return `<link rel="stylesheet" href="/register/takes.css">
+  <div class="fp-anchor" data-fp-anchor hidden>
+    <span data-fp-held></span>
+    <button type="button" class="quiet" data-fp-release>Release A</button>
+  </div>
+  <dialog class="tk fp-pair" data-fp-pair aria-labelledby="fp-pair-title" data-guide-clear>
+    <div class="fp-pair-bar">
+      <h2 id="fp-pair-title">Compare footage</h2>
+      <button type="button" class="quiet" data-fp-dismiss autofocus>Close</button>
+    </div>
+    <section class="tk-monitors" aria-label="Compare clips">
+      ${comparisonTools()}
+      <div class="tk-grid" data-sides="2">
+        ${['A','B'].map((letter,i)=>`<section class="tk-screen" data-side="${i}">
+          <div class="fp-which"><b>${letter}</b> <span data-clip-name></span></div>
+          <div class="tk-picture"><video playsinline muted preload="metadata" aria-label="Clip ${letter}"></video></div>
+          <div class="tk-line">
+            <button type="button" class="quiet" aria-pressed="false" data-listen>Listen to ${letter}</button>
+            <button type="button" class="quiet" data-file-side>File ${letter}</button>
+          </div>
+        </section>`).join('')}
+        <div data-focus-area hidden role="group" aria-label="Zoomed view. Use the arrow keys to move."></div>
+      </div>
+      <div class="tk-transport">
+        <button type="button" class="action" data-play>Play both</button>
+        <input type="range" min="0" value="0" step="1" aria-label="Time into the overlap in milliseconds" data-scrub>
+        <output data-clock>0.000 s</output>
+        <button type="button" class="quiet" data-rewind>Restart</button>
+      </div>
+      <div class="tk-line fp-pair-mark">
+        <button type="button" class="quiet" data-shift="-100">−0.1 s</button>
+        <button type="button" class="quiet" data-shift="100">+0.1 s</button>
+        <button type="button" class="quiet" data-fp-match hidden>Match review frames</button>
+      </div>
+      <p class="tk-muted" role="status" data-monitor-status></p>
+    </section>
+  </dialog>`;
+}
+
 export function footagePage(path,files,access,e){
   const base=path+'/content';
   const header=`<header>
@@ -41,6 +83,7 @@ export function footagePage(path,files,access,e){
       </div>
       <small>Only in this tab. Open a draft to reorder and trim. Your cuts stay intact.</small>
     </form>`:''}
+    ${access.library&&files.length>1?compareFootage():''}
     <div class="fp-view">
       <section class="fp-list" aria-label="Pinned videos">
         <label>Find a clip<input type="search" maxlength="180" data-fp-search
@@ -81,6 +124,7 @@ export function footagePage(path,files,access,e){
         <p data-fp-label></p>
         <div class="fp-clip-bin">
           <button type="button" class="quiet" data-fp-file-one>File clip</button>
+          ${access.library&&files.length>1?'<button type="button" class="quiet" data-fp-compare>Hold as A</button>':''}
           <span data-fp-member></span>
         </div>
         <p data-fp-file-note role="status"></p>

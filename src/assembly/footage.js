@@ -1,4 +1,5 @@
 import {contactSheet} from './contact-sheet.mjs';
+import {compare} from './compare.js';
 import {filing} from './bins.js';
 import {selects} from './selects.mjs';
 
@@ -17,6 +18,7 @@ let matches=[],page=0,selected,video;
 const add=selects(root,get,base,files,limits);
 const bins=filing({root,get,base,files,current:()=>selected,results:()=>matches,
   filter:()=>update(),changed:()=>update(page,true)});
+const offer=compare(get,bins,()=>preview(selected),small);
 const source=f=>f.tool||'Unspecified';
 const normalize=value=>value.normalize('NFKC').toLowerCase().trim();
 const index=new Map(files.map(f=>[f,normalize([f.title,f.label,source(f),f.filename,f.pinned,
@@ -120,6 +122,7 @@ function preview(file){
   get('file-note').textContent='';
   selected=file;
   bins.show(file);
+  offer(file);
   get('screen').replaceChildren();
   get('recall').hidden=true;
   get('recall').onclick=null;
