@@ -40,6 +40,22 @@
 .world-actions form {display:grid;align-content:start;justify-items:start;max-width:56ch;gap:12px}
 .world-actions input[type=checkbox] {width:1.2em;height:1.2em;vertical-align:middle}
 .world-missing {align-self:center;color:var(--danger)}
+.world-picker {max-width:48rem;margin:28px auto;overflow-wrap:anywhere}
+.world-picker h2 {margin:20px 0 12px}
+.world-picker li a {display:block;padding:13px 8px;color:var(--ink);border-bottom:1px solid var(--rule)}
+.world-picker label,.world-picker [data-tools]:not([hidden]) {margin:16px 0 0}
+.world-picker [data-tools][hidden] {display:none}
+.world-picker textarea,.world-picker input {max-width:100%;min-width:0}
+.world-picker textarea {font:1.09rem/1.55 Georgia,serif;padding:14px}
+.world-picker .review {display:grid;gap:16px;margin-top:16px}
+.world-picker .review label {margin-top:0;min-width:0}
+.world-picker .review button {justify-self:start}
+.world-picker [data-count] {margin-top:-7px;font-size:.93rem}
+.world-reading {margin:0 0 28px;border-block:1px solid var(--rule)}
+.world-reading summary {cursor:pointer;color:var(--accent);font-size:1.12rem;padding:15px 0}
+.world-reading article {max-width:64ch;margin:0 auto;padding:8px 0 32px}
+.world-reading article p {font:clamp(1.13rem,1.6vw,1.32rem)/1.62 Georgia,serif;white-space:pre-wrap}
+.world-reading .world-credit {margin-bottom:14px;color:var(--muted);font-style:italic}
 @media(max-width:640px) {
   .world-portal ol {grid-template-columns:1fr}
   .world-piece {display:grid;grid-template-columns:26% 1fr;gap:6px 12px}

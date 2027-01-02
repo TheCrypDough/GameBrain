@@ -121,6 +121,7 @@ import { referenceRoute } from './references/route.mjs';
 import {registerRoute} from './register/route.mjs';
 import {takeTrials} from './register/take-trial.mjs';
 import {takeRoute} from './register/takes-route.mjs';
+import {readingPicker} from './worlds/reading-page.mjs';
 import {worldPage,worldStudio} from './worlds/page.mjs';
 import {matchRoute} from './register/matches-route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
@@ -649,7 +650,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
   'match-voice.mjs',
   'manuscript/reading-lines.mjs','manuscript/narration-client.mjs','manuscript/assemble-reading.mjs',
-  'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
+  'worlds/select.mjs','manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/occurrences.mjs','manuscript/rework-client.mjs',
   'manuscript/reel-client.mjs','manuscript/reel-listen.mjs','manuscript/reel-add.mjs','manuscript/reel-view.mjs','manuscript/reel-span.mjs','manuscript/compare-client.mjs','manuscript/compare-movie.mjs',
@@ -757,7 +758,7 @@ const communityReturn = new RegExp(`^(?:/(?:releases|projects)/${uuid}(?:\\?camp
 const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
 const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const worldRoute = new RegExp(`^/worlds/(${uuid})$`);
-const worldStudioRoute = new RegExp(`^/studio/creators/(${uuid})/worlds(?:/(${uuid}))?$`);
+const worldStudioRoute = new RegExp(`^/studio/creators/(${uuid})/worlds(?:/(${uuid})(/reading)?)?$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
@@ -4230,17 +4231,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const editWorld = path.match(worldStudioRoute);
         if (editWorld) {
-          const [,creator,id] = editWorld;
+          const [,creator,id,reading] = editWorld;
           back = path;
           if (method === 'GET') {
+            if (reading) {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response,readingPicker(store.worlds.reading(creator,id,
+                url.searchParams.get('edition'),url.searchParams.get('chapter'))));
+            }
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             return page(response,worldStudio(store.worlds.studio(creator,id)));
           }
           if (method === 'POST') {
-            const fields = await formFields(request, 16384);
+            const fields = await formFields(request, reading ? 65536 : 16384);
             const input = Object.fromEntries(fields);
             if (fields.size !== Object.keys(input).length ||
-                (input.intent === 'publish' && fields.size !== 3) || (input.intent === 'hide' && fields.size !== 2))
+                Boolean(reading) !== ['attach','remove'].includes(input.intent) ||
+                (input.intent === 'publish' && fields.size !== (fields.has('allowReading')?4:3)) ||
+                (input.intent === 'hide' && fields.size !== 2))
               throw new StudioError('Review the saved version again.');
             if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.',401);
             const saved = store.worlds.change(creator,id,input);
