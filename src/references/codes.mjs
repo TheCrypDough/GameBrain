@@ -9,9 +9,14 @@ const prefixes=new Set(Object.values(kinds).map(([tag])=>tag));
 // Match a complete code. A typo in a variant or version must not silently
 // select its base, its latest revision, or part of a longer identifier.
 const tag=/(?<![\p{L}\p{N}_-])([A-Z]{2}\d{2,12}(?:-\d{1,12})?)(?:[ \t]+v([1-9]\d{0,11}))?(?![\p{L}\p{N}_\p{Pd}]|[ \t]+v(?:[^\p{L}]|ersion\b|$)|\.\d)/giu;
-export function assetCodes(text){
+export function assetCodes(text,range){
   const out=[];
-  for(const hit of text.normalize('NFKC').matchAll(tag)){
+  const full=text.normalize('NFKC');
+  // A selection ending inside WD01-2 v3 must not suggest WD01 or the latest revision.
+  const start=range?text.slice(0,range.start).normalize('NFKC').length:0;
+  const end=range?text.slice(0,range.end).normalize('NFKC').length:full.length;
+  for(const hit of full.matchAll(tag)){
+    if(hit.index<start||hit.index+hit[0].length>end)continue;
     const code=hit[1].toUpperCase();
     if(prefixes.has(code.slice(0,2)))out.push({code,revision:Number(hit[2])||0});
   }
