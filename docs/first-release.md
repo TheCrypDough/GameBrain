@@ -4309,8 +4309,8 @@ Open **Landscape** in a project. Pick the landform, sky, surface and vegetation.
 To take a film with you, record shots in the landscape and return to **Export to Blender, Godot or another engine**. Turn on **Include camera shots** and choose how to group the plants. Leaving the box clear exports the overview without recorded shots. **Download 3D scene** is a standalone static GLB.
 
 - **Build in Blender** downloads the editable `.blend` file directly if the host has a configured `GAMEBRAIN_BLENDER` executable. A phone or laptop can delegate to that same signed-in host. Studio sends the scene settings and any included shots, regenerates the geometry locally and runs Blender in an isolated background process. No separate project save is required. Edit a copy of the result in Blender.
-- **Blender scene kit** includes the model and an [offline Blender builder](../src/landscape/blender/README.md). Extract into a new folder. Use the command in `README.md` to make `Landscape.blend`. Each cut has its own editable camera, position, rotation and lens keys. Blender frame 1 is Studio frame 0. The sky, sunlight and water shading are approximations. The kit omits live weather, crew history and private project text.
-- **Playable Godot project** opens in Godot 4.8. Import `project.godot` and press F5. Watch the opening or skip it, then walk or fly through the landscape. Both exports use the same 24 fps camera samples and the same ground clearance. The original Studio project stays unchanged.
+- **Blender scene kit** includes the model and an [offline Blender builder](../src/landscape/blender/README.md). Extract into a new folder. Use the command in `README.md` to make `Landscape.blend`. Each cut has its own editable camera, position, rotation and lens keys. Blender frame 1 is Studio frame 0. The sky, sunlight and water shading are approximations. For a snowy Landscape or Film stage location, select **Snowfall** in Blender. The modifier lets you change flake size, amount and wind. Scrub across a cut to check the result with each camera. The kit omits rain, moving foliage, crew history and private project text.
+- **Playable Godot project** opens in Godot 4.8. Import `project.godot` and press F5. Watch the opening or skip it, then walk or fly through the landscape. Snow follows the wind when you skip, replay or rotate a location on Film stage. Both exports use the same 24 fps camera samples and the same ground clearance. The original Studio project stays unchanged.
 
 ### Watch a landscape and take control
 
@@ -8250,7 +8250,7 @@ When a shoot is **Up next**, follow the suggested action to use a pinned asset, 
 
 ### Walk me through a project
 
-Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a shoot to organize, a playable movie, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.
+Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a shoot to organize, a playable movie, a landscape to walk into, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.
 
 For example, open Level Studio, play the first ten seconds and change one cue. Save the level. With the Library connected, advance to the opening from the saved level and the Guide carries its exact version into Title Studio. Try **Ask the Menu and HUD Specialist** to prepare a private question. Review or change the draft before deciding what to do with it.
 

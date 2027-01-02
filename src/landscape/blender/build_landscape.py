@@ -92,6 +92,168 @@ def water(scene, lead, surf):
     scene.objects["Water"].data.materials[0] = mat
 
 
+def snow_motion(profile, seconds):
+    """Integrate the same linear wind ramps as the Landscape sampler."""
+    keys = profile["conditions"]["keyframes"]
+    arc = profile["snow"]
+    east = north = 0.0
+    density = arc[0]
+    for i, (left, right) in enumerate(zip(keys, keys[1:])):
+        dt = min(seconds, right["at"]) - left["at"]
+        if dt <= 0:
+            break
+        fraction = dt / (right["at"] - left["at"])
+        for field in ("windEast", "windNorth"):
+            distance = dt * (left[field] + (right[field] - left[field]) * fraction * 0.5)
+            if field == "windEast":
+                east += distance
+            else:
+                north += distance
+        density = arc[i] + (arc[i + 1] - arc[i]) * fraction
+    tail = max(0, seconds - keys[-1]["at"])
+    return east + tail * keys[-1]["windEast"], north + tail * keys[-1]["windNorth"], density
+
+
+def snow_mesh(seed):
+    # The same fixed seeds as Landscape and Godot. Convert the field to
+    # Blender's east, north, up coordinates, including the flutter axis.
+    key = 9143
+
+    def sample():
+        nonlocal key
+        key = (key * 1664525 + 1013904223) & 0xffffffff
+        return key / 4294967296
+
+    mesh = bpy.data.meshes.new("Snow seeds")
+    points = []
+    fields = {name: [] for name in ("Travel", "Phase", "Frequency", "Radius", "Threshold")}
+    for _ in range(12288):
+        x, y, z = (44 * sample() for _ in range(3))
+        points.append((x + seed % 41, -z - seed % 31, y + seed % 37))
+        phase, size, speed = sample(), sample(), sample()
+        drift = 0.24 + 0.25 * size
+        fields["Travel"].append((drift, drift, 0.76 + 0.91 * speed))
+        fields["Phase"].append(tuple(phase * math.tau * f + offset for f, offset in
+                                     ((1, 0), (1.35, math.pi / 2), (1.63, math.pi / 2))))
+        fields["Frequency"].append(tuple((0.88 + 0.72 * size) * k for k in (1, 1.35, 1.63)))
+        fields["Radius"].append(0.012 + 0.025 * size)
+        fields["Threshold"].append(phase * 0.86)
+    mesh.from_pydata(points, [], [])
+    for name, values in fields.items():
+        if isinstance(values[0], tuple):
+            field = mesh.attributes.new(name, "FLOAT_VECTOR", "POINT")
+            field.data.foreach_set("vector", [n for v in values for n in v])
+        else:
+            mesh.attributes.new(name, "FLOAT", "POINT").data.foreach_set("value", values)
+    return mesh
+
+
+def snowfall(scene, weather):
+    """An editable point cloud, evaluated from the shot clock even after a cut."""
+    if not weather or not weather.get("snow"):
+        return
+    field = bpy.data.objects.new("Snowfall", snow_mesh(weather["conditions"]["seed"]))
+    scene.collection.objects.link(field)
+    field.rotation_euler.z = math.radians(weather.get("bearing", 0))
+    origin = Vector((weather.get("east", 0), weather.get("north", 0), weather.get("height", 0)))
+    field.location = -(field.rotation_euler.to_matrix() @ origin)
+    field.visible_shadow = False
+    tree = bpy.data.node_groups.new("Snow on camera", "GeometryNodeTree")
+    for side in ("INPUT", "OUTPUT"):
+        tree.interface.new_socket(name="Geometry", in_out=side, socket_type="NodeSocketGeometry")
+    for name in ("Flake size", "Amount", "Wind"):
+        socket = tree.interface.new_socket(name=name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket.min_value, socket.max_value, socket.default_value = 0, 4, 1
+
+    field.modifiers.new("Snowfall", "NODES").node_group = tree
+
+    def make(kind, column, row, label=""):
+        n = tree.nodes.new(kind)
+        n.location = (column * 200, row * 210)
+        n.label = label
+        return n
+
+    def wire(inputs, args):
+        for dst, src in zip(inputs, args):
+            if isinstance(src, bpy.types.NodeSocket):
+                tree.links.new(src, dst)
+            else:
+                dst.default_value = src
+
+    def calc(op, column, row, *args, vector=False):
+        n = make("ShaderNodeVectorMath" if vector else "ShaderNodeMath", column, row)
+        n.operation = op
+        wire([i for i in n.inputs if i.enabled], args)
+        return next(o for o in n.outputs if o.enabled)
+
+    def attribute(name, column, row, scalar=False):
+        n = make("GeometryNodeInputNamedAttribute", column, row, name)
+        n.data_type = "FLOAT" if scalar else "FLOAT_VECTOR"
+        n.inputs["Name"].default_value = name
+        return n.outputs["Attribute"]
+
+    controls = make("NodeGroupInput", -1, 0).outputs
+    # Regular keyframes on the weather controls, no handler or Python
+    # driver needed when the creator opens or moves the saved project.
+    tracks = [make("ShaderNodeValue", 0, 4 - i, name).outputs[0] for i, name in
+              enumerate(("Clock", "East", "North", "Snow intensity"))]
+    for frame in range(1, scene.frame_end + 1):
+        time = weather["clock"] + (frame - 1) / scene.render.fps
+        for out, value in zip(tracks, (time, *snow_motion(weather, time))):
+            out.default_value = value
+            out.keyframe_insert("default_value", frame=frame)
+    clock, east, north, strength = tracks
+    offset = make("ShaderNodeCombineXYZ", 2, 3, "Wind and descent")
+    wire(offset.inputs, (calc("MULTIPLY", 1, 3, east, controls["Wind"]),
+                         calc("MULTIPLY", 1, 2, north, controls["Wind"]),
+                         calc("MULTIPLY", 1, 4, clock, -1)))
+    travel = calc("MULTIPLY", 3, 3, attribute("Travel", 2, 2), offset.outputs[0], vector=True)
+    speed = calc("SCALE", 2, 5, attribute("Frequency", 1, 5), clock, vector=True)
+    phase = calc("ADD", 3, 5, speed, attribute("Phase", 2, 6), vector=True)
+    flutter = calc("SINE", 4, 5, phase, vector=True)
+    wobble = calc("MULTIPLY", 5, 5, flutter, (0.19, -0.19, 0.08), vector=True)
+    start = make("GeometryNodeInputPosition", 3, 2).outputs["Position"]
+    blown = calc("ADD", 4, 3, start, travel, vector=True)
+    position = calc("ADD", 6, 4, blown, wobble, vector=True)
+    active = make("GeometryNodeInputActiveCamera", 4, 2)
+    lens = make("GeometryNodeObjectInfo", 5, 2, "Current shot")
+    lens.transform_space = "RELATIVE"
+    tree.links.new(active.outputs[0], lens.inputs["Object"])
+    delta = calc("SUBTRACT", 7, 4, position, lens.outputs["Location"], vector=True)
+    ray = calc("WRAP", 8, 4, delta, (22,) * 3, (-22,) * 3, vector=True)
+    placed = calc("ADD", 9, 4, ray, lens.outputs["Location"], vector=True)
+    distance = calc("LENGTH", 9, 2, ray, vector=True)
+
+    def fade(value, low, high, column, row):
+        n = make("ShaderNodeMapRange", column, row)
+        n.interpolation_type = "SMOOTHSTEP"
+        wire(n.inputs, (value, low, high, 0, 1))
+        return n.outputs[0]
+
+    amount = calc("MULTIPLY", 2, 0, strength, controls["Amount"])
+    gate = calc("SUBTRACT", 4, 0, amount, attribute("Threshold", 3, -1, True))
+    active_size = fade(gate, 0, 0.14, 5, 0)
+    radius = calc("MULTIPLY", 7, -1, attribute("Radius", 6, -1, True), controls["Flake size"])
+    volume = calc("MULTIPLY", 8, 0, active_size, radius)
+    near = fade(distance, 0.6, 2.8, 10, 2)
+    far = fade(distance, 22, 13, 10, 0)
+    mask = calc("MULTIPLY", 11, 1, near, far)
+    size = calc("MULTIPLY", 12, 0, volume, mask)
+    points = make("GeometryNodeMeshToPoints", 13, 3, "Falling snow")
+    wire(points.inputs, (controls["Geometry"], calc("GREATER_THAN", 12, 2, size, 0.0001), placed, size))
+    flakes = make("GeometryNodeSetMaterial", 14, 3)
+    material = bpy.data.materials.new("Fresh snow")
+    material.diffuse_color = (0.86, 0.94, 1, 1)
+    if material.node_tree is None:
+        material.use_nodes = True
+    paint = material.node_tree.nodes.get("Principled BSDF")
+    paint.inputs["Base Color"].default_value = material.diffuse_color
+    paint.inputs["Emission Color"].default_value = material.diffuse_color
+    paint.inputs["Emission Strength"].default_value = 0.52
+    wire(flakes.inputs, (points.outputs[0], True, material))
+    tree.links.new(flakes.outputs[0], make("NodeGroupOutput", 15, 3).inputs[0])
+
+
 def move_camera(camera, frame, mark, previous):
     yaw = math.radians(mark["heading"])
     pitch = math.radians(mark["pitch"])
@@ -188,6 +350,7 @@ def build(folder, compress=True):
     cameras(scene, tracks)
     atmosphere(scene, tracks["lighting"])
     water(scene, tracks["clock"], tracks["surf"])
+    snowfall(scene, tracks.get("weather"))
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
     scene.camera.select_set(True)

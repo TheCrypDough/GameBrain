@@ -479,6 +479,7 @@ def build(folder, landscape):
     cameras(scene, data)
     camera_return(scene, sheet, data)
     illuminate(scene, folder, data, landscape)
+    landscape["snowfall"](scene, data.get("weather"))
     if "audio" in files:
         soundtrack(scene, folder, files["audio"])
     scene.frame_set(1)

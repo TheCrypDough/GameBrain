@@ -68,7 +68,8 @@ export function blenderSheet(source){
   const sheet={
     fps,frames:runtime.opening?.frames??[],clock:recipe.frame.clock,
     overviewLens:10.125/Math.tan(fov*Math.PI/360),
-    lighting:moods[recipe.land.light],surf:recipe.land.surf
+    lighting:moods[recipe.land.light],surf:recipe.land.surf,
+    ...(runtime.snow&&{weather:{snow:runtime.snow,conditions:runtime.conditions,clock:runtime.clock}})
   };
   return {recipe,sheet};
 }

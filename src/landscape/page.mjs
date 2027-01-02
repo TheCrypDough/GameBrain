@@ -271,6 +271,7 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
             <option value="bare">Leave plants out</option>
           </select>
         </label>
+        <p class="muted" data-ls-snow-export hidden>Snow follows the camera in Blender and Godot. In Blender, select Snowfall to change the amount, wind or flake size. Include shots to see it move.</p>
         <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record camera shots to include them in Blender or Godot.</span></label>
       </div>
       <div class="ls-destination">

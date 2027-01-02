@@ -26,6 +26,7 @@ Choose one route. [What you can try today](studio-direction.md#what-you-can-try-
 
 * **Game** · Open an idea, pick a [genre team](first-release.md#try-a-genre-team) and ask what a player should be able to do in the first minute. Play it and capture one point of friction.
 * **Film or ad** · [Start a film](first-release.md#start-a-film-or-video), choose a shot and test the opening without sound. Ask the Editor and Sound Effects Designer what changes when the cue returns.
+* **A film you can play** · In Studio try “A playable film. Snow flurries over the peaks at sunset. Track left.” Choose **Explore this idea → Playable landscape → Guide me**. [Try the opening](first-release.md#watch-a-landscape-and-take-control) and choose the frame where you would give control to a player. Keep both shots editable. You can preview locally without running a model.
 * **A place you can play** · Open **Content Studio → Splat camera** and use The Orrery. Pause a shot, [walk from here](first-release.md#walk-out-of-the-shot), mark the reverse angle and return it to the editor. Or approve a saved camera pass and [turn it into an offline game](first-release.md#find-the-shot). No personal media or model account needed.
 * **A book or story** · Start with your own prose or use the example below. Keep proposals and approvals separate.
 
