@@ -7,7 +7,22 @@ const format=(side,why,check)=>'Try · '+side+'\nWhy · '+why+'\nCheck · '+chec
 export function variantExercise(){
   return recommend(choices,variantGuide);
 }
-export function starterExercise(menu,exercises){
+export function starterExercise(menu,exercises,leadTests){
+  if(leadTests)return options({side:menu,focus:['notice','tradeoff','repeat']},
+    'Choose a comparison and a purpose. Use notice for a first impression, tradeoff for what could be lost or repeat for consistency. Studio names the one setting that changes and supplies the craft check.',
+    ({side,focus})=>{
+      const entry=leadTests[side];
+      const check=typeof entry==='string'?entry:entry?.check;
+      if(!plain(check))return;
+      const field=entry.setting?.split(' · ')[0];
+      const frame=field?'Change only “'+field+'”. ':'Change just one setting. ';
+      const why={
+        notice:frame+'What do you notice first when you switch?',
+        tradeoff:frame+'What gets easier to read, and what might you lose?',
+        repeat:frame+'Try the second version first next time. Does your preference hold?'
+      };
+      return format(side,why[focus],check);
+    });
   if(exercises)return options({side:menu,trial:['first','boundary']},
     'Recommend one listed setting and a test. Use first to teach a move or boundary to probe an edge case. Studio supplies the exact game rule.',
     ({side,trial})=>format(side,exercises[side].fact,exercises[side][trial]));

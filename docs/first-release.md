@@ -7477,6 +7477,12 @@ On a saved plan, open a film, animation or game and choose **Try with the team**
 3. After the mission, follow **First pass** from the Canvas post. Choose **Try this change** beneath a specialist’s idea. Compare the same pose or try the opening move. **Show original** switches back. Only a matching reply from that role and request can offer a control.
 4. Open the editor or download the active version. The original plan stays intact. Earlier plan versions keep their own notes. The preview uses the current version.
 
+#### Ask a lead to compare the suggestions
+
+After two or more specialists recommend settings and the whole request has finished, open **Which change matters?** Ask the department lead to choose a comparison. The prepared question identifies who suggested which setting. It leaves the original story, private notes and other replies out. Review it in Canvas and ask for a separate reply.
+
+Use **Lead comparison** on that post, then **Compare on the preview**. The lead can hold two suggestions fixed while testing a third. The lead selects a focus for the test. Look for a first impression, a tradeoff or a consistent preference. Studio pairs the focus with the setting that actually changes and gives you a check. Toggle **Show second version** and **Show first version**. In a game, play each setup from the beginning. In film, pause on the same expression. **End comparison** keeps the active version on screen. Your choice of what to save still belongs to you.
+
 #### Try together
 
 When two or three replies change different settings, **Try together** lists combinations for the same starter. A lighter scene and a tighter frame might reveal an expression that neither change made clear alone. In a stealth game, try the patrol count with the sight distance and footstep range. Each combination goes through the same rules as the individual controls. If two people disagree on a single setting, try their versions separately.

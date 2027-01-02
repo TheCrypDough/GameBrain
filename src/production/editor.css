@@ -160,6 +160,10 @@
 .pp .pp-first details [data-piece-team] { color:var(--sea) }
 .pp .pp-first details div small { grid-column:1 / -1 }
 .pp [data-starter] .is-actions a { display:inline-flex; align-items:center; min-height:44px; white-space:normal }
+.pp .pp-lead { margin:1rem 0; padding:1rem; background:#18251f; border-radius:8px; scroll-margin-top:1rem }
+.pp .pp-lead>h3 { margin:0; font-size:1.15rem }
+.pp .pp-lead>a { display:inline-flex; align-items:center; color:var(--sea); min-height:44px }
+.pp .pp-lead button { white-space:normal; text-align:left }
 .pp .pp-mixes { border-left:2px solid var(--sea); padding-left:1rem; margin:1.2rem 0 }
 .pp .pp-mixes h3 { font-size:1.1rem }
 .pp .pp-mixes button { white-space:normal; max-width:100%; text-align:left; min-height:44px }

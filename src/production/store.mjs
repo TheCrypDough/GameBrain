@@ -6,6 +6,7 @@ import {productionCasting} from './casting.mjs';
 import {pieceWork} from './work.mjs';
 import {audiences} from './audience-store.mjs';
 import {checkRetest,retestAdvice} from './retest.mjs';
+import {adviseFirstPass,leadReview} from './starter-lead.mjs';
 import {starterDiscussion} from './starter-crew.mjs';
 import {reviewChoice} from './choice-review.mjs';
 import {observationReference,improveTest,feedbackFor} from './improve.mjs';
@@ -253,7 +254,11 @@ export function productions(db,write,{project,studioIdea,insertProject,activeHol
   return {start,latest,open,history,output,startingPiece,save,separate,origin,record,sources,workingTitle,name,
     work,cast:productionCasting(db,write,{project,latest,actors,id,work,origin}),
     audience:audiences(db,write,{row,latestId,id,shape,field,start,insertPlan}),
-    starterDiscussion:(owner,subject,reply)=>starterDiscussion(db,owner,subject,reply),
+    starterDiscussion:(owner,subject,reply,judge)=>{
+      const source=starterDiscussion(db,owner,subject,reply);
+      return {...source,supervision:adviseFirstPass(db,owner,source,judge)};
+    },
+    leadDraft:(owner,subject)=>leadReview.reference(db,owner,subject),
     choiceReview:(owner,subject)=>reviewChoice(db,owner,subject),
     improvement(owner,test){
       const ref=db.prepare(observationReference).get(owner,id(test));
