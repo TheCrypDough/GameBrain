@@ -2,6 +2,7 @@ import {StudioError,choice,required} from '../studio-fields.mjs';
 import {continuityAnswers} from './continuity-review.mjs';
 import {readView} from './look.mjs';
 import {kinds} from './store.mjs';
+import {takeFor} from './placed-take.mjs';
 import {changesBetween} from './appearances.mjs';
 import {shootIndex,shootProgress} from './shoot-index.mjs';
 
@@ -47,7 +48,6 @@ export const intents={check:'Still checking',change:'Intentional change',fix:'Ne
 const valid=id=>typeof id==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u.test(id);
 const conflict=()=>new StudioError('This comparison changed. Reopen the matching shots before saving.',409);
 const check=(ok,message,status=400)=>{if(!ok)throw new StudioError(message,status)};
-const same=(row,video)=>video&&row.file===video.id&&row.start_ms===video.start&&row.end_ms===video.end;
 const family=entry=>kinds[entry.role][0]+String(entry.number).padStart(2,'0');
 const key=(a,b,code)=>a+'/'+b+'/'+code;
 function differences(shots,notes){
@@ -61,23 +61,6 @@ function differences(shots,notes){
 }
 
 export function matchStore(db,write,{storyboards,register,refs}){
-  function takeFor(project,board,shot){
-    if(!shot.video)return null;
-    // Matching file names, or even identical trims, do not prove which
-    // reference set was chosen. Require uninterrupted explicit placement.
-    const row=db.prepare(`SELECT t.id,t.code,t.ordinal,t.file,t.reference_id,t.start_ms,t.end_ms,u.placed,r.id AS decision,
-      r.revision,l.id AS recent,l.revision AS latest,l.decision AS status
-      FROM shot_take_use u JOIN shot_take_review r ON r.id=u.review_id JOIN shot_take t ON t.id=r.take_id
-      JOIN shot_take_review l ON l.take_id=t.id AND l.revision=(
-        SELECT max(revision) FROM shot_take_review WHERE take_id=t.id)
-      WHERE t.project_id=? AND u.board=? AND u.placed<=? AND t.shot=? ORDER BY u.placed DESC,u.rowid DESC LIMIT 1`)
-      .get(project,board.id,board.version,shot.id);
-    if(!row||!same(row,shot.video))return null;
-    const versions=db.prepare(`SELECT content FROM storyboard_version WHERE storyboard_id=? AND version>? AND version<?`);
-    for(const {content} of versions.iterate(board.id,row.placed,board.version))
-      if(!same(row,JSON.parse(content).shots.find(s=>s.id===shot.id)?.video))return null;
-    return {...row,slate:row.code+'-T'+String(row.ordinal).padStart(2,'0')};
-  }
   function open(p,id,version,picks,use,screening=false){
     const board=storyboards.get(p,id,version),latest=storyboards.get(p,id).version;
     if(picks!==undefined)
@@ -92,7 +75,7 @@ export function matchStore(db,write,{storyboards,register,refs}){
       ORDER BY r.board_version DESC,r.rowid DESC`);
     const progress=shootProgress(db,p,[board],latest===board.version).get(board.id).shots;
     const shots=board.shots.map((shot,i)=>{
-      const take=takeFor(p,board,shot),available=select.all(p,id,shot.id,version);
+      const take=takeFor(db,p,board,shot),available=select.all(p,id,shot.id,version);
       const direct=available.filter(r=>r.board_version===version&&r.current);
       // At a screening use only the plan that actually travelled with a
       // keeper or uninterrupted placement. Never infer it from a new draft.

@@ -8241,6 +8241,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (details.experiment?.path && renders.length) {
               details.experiment.assembled = store.outcomeRevision(projectId, renders[0].id);
             }
+            details.clipSources=content.clipSources(projectId,cutId);
             return page(response, cutPage(store.project(projectId), details, renders,
               { renderAccess: (!canRenderCut(scope) || runner.filmRenderConfigured === false) && {
                 configured: Boolean(runner.filmRenderConfigured && reviewMedia && libraryFiles),

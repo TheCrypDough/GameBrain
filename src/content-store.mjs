@@ -1,6 +1,7 @@
 import {pictureDuration,screenedMoment,samePicture} from './review-copy/moment.mjs';
 import {assemblyStore} from './assembly/store.mjs';
 import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
+import {clipSources,copyClipSource,linkStoryboardClip} from './assembly/clip-source.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
 import {stageTime} from './figure/stage.mjs';
@@ -331,7 +332,9 @@ export function createContentStore(db, write, project, storyboards, library, can
   }
 
   function insertClip(id, versionId, position, start, end) {
-    db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, versionId, position, start, end);
+    const clip = randomUUID();
+    db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(clip, id, versionId, position, start, end);
+    return clip;
   }
 
   function verifyEditVoice(projectId, voice) {
@@ -348,7 +351,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (db.prepare(footage).get(projectId, shot.version_id)?.sha256 !== shot.sha256) {
         throw new StudioError('Pin the original footage before copying this edit.', 409);
       }
-      insertClip(id, shot.version_id, index + 1, shot.start_ms, shot.end_ms);
+      const clip = insertClip(id, shot.version_id, index + 1, shot.start_ms, shot.end_ms);
+      copyClipSource(db,projectId,id,clip,shot);
     });
     if (recipe.narration) {
       verifyEditVoice(projectId, recipe.narration);
@@ -894,6 +898,10 @@ export function createContentStore(db, write, project, storyboards, library, can
           choice(format, cutFormats, 'cut format'));
       });
     },
+    clipSources(projectId, id) {
+      cut(projectId,id);
+      return clipSources(db,projectId,id);
+    },
     storyboardEdit(projectId, boardId, version) {
       try {
         const {cutId} = storyboardDraft(projectId, boardId, version);
@@ -908,7 +916,10 @@ export function createContentStore(db, write, project, storyboards, library, can
         const { storyboard, shots, cutId } = storyboardDraft(projectId, boardId, version);
         if (cutId) return cutId;
         const id = create(projectId, storyboard);
-        for (const [index, shot] of shots.entries()) insertClip(id, shot.id, index + 1, shot.start, shot.end);
+        for (const [index, shot] of shots.entries()) {
+          const clip = insertClip(id, shot.id, index + 1, shot.start, shot.end);
+          linkStoryboardClip(db,projectId,id,clip,storyboard,storyboard.shots[index]);
+        }
         db.prepare('INSERT INTO storyboard_cut VALUES (?, ?, ?)').run(id, boardId, version);
         return id;
       });

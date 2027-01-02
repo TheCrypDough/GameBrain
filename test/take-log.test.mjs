@@ -438,6 +438,13 @@ test('screen keepers in order, preserve on-board trims and choose motion tests s
   const cut=page.url().split('/').at(-1);
   const info=store.content.details(p,cut);
   assert.equal(info.storyboard.version,8);
+  const source=page.locator('#timeline [data-shot-source]');
+  assert.equal(await source.count(),4);
+  assert.match(await source.first().innerText(),/Shot 1 · Signal · Board v8/);
+  assert.match(await source.first().innerText(),/Mark at 0.4 s in cut/);
+  assert.match(await source.nth(2).innerText(),/Motion test/);
+  assert.ok((await source.first().getByText('Original references').getAttribute('href')).endsWith('/'+set.id+'#review'));
+  assert.ok((await source.first().getByText(/Decision 1/).getAttribute('href')).endsWith('#decision-'+log.get(p,one.id).review_id));
   assert.deepEqual(info.clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),[[file,250,1250],[file,1500,2000],[test,250,1250],[file,2000,2500]]);
   store.content.trimClip(p,cut,info.clips[0].id,{start:'0.5',end:'1'});
   await page.goto(complete);
@@ -446,6 +453,14 @@ test('screen keepers in order, preserve on-board trims and choose motion tests s
   assert.equal(b.get(p,board).shots[0].video.start,250);
   assert.equal(store.content.fromStoryboard(p,board,8),cut);
   assert.equal(store.content.details(p,cut).clips[0].start_ms,500);
+  await at('.kr-edit a').click();
+  assert.match(await source.first().innerText(),/Mark at 0.15 s in cut/);
+  assert.match(await source.first().innerText(),/Original trim 0.25–1.25 s/);
+  store.content.trimClip(p,cut,info.clips[0].id,{start:'0.25',end:'0.367'});
+  store.content.moveClip(p,cut,info.clips[2].id,'up');
+  await page.reload();
+  assert.match(await source.first().innerText(),/Mark outside this trim/);
+  assert.match(await source.nth(1).innerText(),/Mark at 0.133 s in cut · 30 fps/);
   assert.deepEqual(errors,[]);
 });
 
@@ -674,6 +689,76 @@ test('finishing retains one current test decision and reference, even if later r
   await assert.rejects(finish({request:id(),finish:next.review_id},()=>store.library.unpin(p,low)),/Pin that video/);
   assert.equal(log.open(p,anchor).rows[0].motion.pinned,0);
   assert.equal(log.open(p,anchor).rows.length,3);
+});
+
+test('two identical clips retain distinct shot sources across a trim, reorder, new review and relocated restore',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-shot-source-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const host=join(root,'host'),db=join(host,'studio.sqlite'),backup=join(root,'backup'),other=join(root,'other');
+  await mkdir(join(host,'library'),{recursive:true});
+  let app=openStudio(db);
+  const p=app.createProject({title:'One',creator:'Maker',media:'film',description:'Shot one.'});
+  const {anchor,pin,set,board,reverse,log}=slate(app,p);
+  const file=pin('Signal');
+  await writeFile(join(host,'library',file),'Signal');
+  const one=await log.log(p,anchor,input(file,{reference:set.id}),noop,noop);
+  const two=await log.log(p,{...anchor,shot:reverse},input(file),noop,noop);
+  const decisions=[one,two].map(r=>log.review(p,r.id,decision({mark:'0.4'})).review_id);
+  await log.placeKeepers(p,board,3,{request:id(),selected:decisions.join(',')},noop,noop);
+  const oldCut=app.content.fromStoryboard(p,board,4);
+  app.close();
+  const old=new DatabaseSync(db);
+  try{old.exec('DROP TABLE cut_clip_source; PRAGMA user_version=283;')}finally{old.close()}
+  app=openStudio(db);
+  let working,alternate;
+  try{
+    const c=app.content;
+    assert.equal(c.fromStoryboard(p,board,4),oldCut);
+    assert.equal(c.clipSources(p,oldCut).size,0);
+    app.storyboards.update(p,board,'down',anchor.shot,{expected:'4'});
+    working=c.fromStoryboard(p,board,5);
+    const [b,a]=c.details(p,working).clips;
+    assert.equal(c.clipSources(p,working).get(b.id).shot,reverse);
+    assert.equal(c.clipSources(p,working).get(a.id).set,set.id);
+    c.moveClip(p,working,a.id,'up');
+    c.trimClip(p,working,b.id,{start:'0.5',end:'0.9'});
+    const {stamp,rate}=c.joins.open(p,working);
+    alternate=c.joins.save(p,working,{request:id(),title:'Tight',trims:[[1,1]],rate,stamp,copyTracks:false});
+    // A new decision placed over exactly the same file and trim is a
+    // no-op on the board. It still must not relabel the earlier edit.
+    const recent=app.takes.review(p,one.id,decision({expected:'1',mark:'0.8'}));
+    await app.takes.place(p,one.id,{expected:'5',review:recent.review_id,request:id()},noop,noop);
+    assert.equal(app.storyboards.get(p,board).version,5);
+    assert.equal(app.matches.open(p,board,5).shots[1].take.decision,recent.review_id);
+    c.removeClip(p,working,a.id);
+    c.addClip(p,working,{versionId:file,start:'0.25',end:'1.25'});
+    assert.equal(c.clipSources(p,working).size,1);
+    assert.equal(c.clipSources(p,working).get(b.id).shot,reverse);
+    const recipe=JSON.stringify(c.recipe(p,working));
+    assert.ok(!recipe.includes(decisions[1])&&!recipe.includes(reverse));
+  }finally{app.close()}
+  assert.equal((await backupStudio(host,backup)).schema>=284,true);
+  await restoreStudioBackup(backup,other);
+  app=openStudio(join(other,'studio.sqlite'));
+  try{
+    const c=app.content;
+    const clips=c.details(p,alternate).clips;
+    const links=c.clipSources(p,alternate);
+    assert.deepEqual(clips.map(row=>links.get(row.id).review),decisions);
+    const first=links.get(clips[0].id);
+    assert.equal(first.take,one.id);
+    assert.equal(first.mark,650);
+    assert.equal(first.latest,2);
+    assert.equal(first.revision,1);
+    assert.equal(first.number,2);
+    assert.equal(first.version,5);
+    assert.equal(first.logged,3);
+    assert.equal(first.set,set.id);
+    assert.equal(links.get(clips[1].id).take,two.id);
+    assert.equal(c.clipSources(p,working).size,1);
+    assert.equal(c.clipSources(p,oldCut).size,0);
+    assert.equal(await readFile(join(other,'library',file),'utf8'),'Signal');
+  }finally{app.close()}
 });
 
 test('a schema 266 storyboard can log, review, place and reopen the same decision after a relocated restore',async t=>{

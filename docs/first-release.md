@@ -169,6 +169,12 @@ Look for **Reference changes** when choosing keepers. The studio compares each r
 
 After placement choose **Screen board** from Shoot progress. Play the sequence and check the motion test count before you cut. If you still need footage, return to rehearsal. Choose **Create rough cut** to take the board into the editor. If you already created a cut for that version, **Open rough cut** takes you to the working edit. Timing changes there leave the storyboard intact.
 
+### Trace a clip in the edit
+
+Create a rough cut from a storyboard, then open **Timeline**. Follow the shot name to the source board version. When the shot carries a logged placement, you can follow the slate to the original decision and check its references. A later review stays separate. After a trim or a move, check the mark’s new time in the cut. A removed moment reads **Mark outside this trim**.
+
+Studio records those links by clip when it creates the cut. Two shots with the same file and timing can point to different decisions. A trimmed copy keeps the links. Adding a file manually does not recover an old connection. Schema 284 adds this history for new cuts. Older cuts still open with their existing storyboard links. Back up a stopped Studio before upgrading and keep that backup for older versions.
+
 ### Plan a shot with the crew
 
 In **Shoot progress**, pick any shot and select **Draft a shot plan**. The studio suggests the first gap without a keeper. The Film Director proposes a rehearsal. The Continuity Editor checks a detail. The Asset Librarian looks for a way to reuse work. A Supervising Sound Editor proposes a listening test, or a Gameplay Designer checks how control returns after watching or skipping.
