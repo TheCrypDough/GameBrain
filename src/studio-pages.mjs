@@ -5245,7 +5245,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
     canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid, roundtableCuts = [], networkStartupWorkers,
-    hasFilmScreeningDraft, homeArt, activity, dispatch, play, watch } = {}) {
+    hasFilmScreeningDraft, homeArt, activity, pieceSaves, dispatch, play, watch } = {}) {
   const path = projectPath(project.id);
   const completed = missions.filter(mission => mission.tasks > 0 && mission.tasks === mission.completed);
   const availableRenders = filmRenders.filter(render => !render.revision_id);
@@ -5263,7 +5263,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
   const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
     ${projectEntrance({ project, media:mediaTypes[project.media], path, idea, productionOrigin, productionPlan, workingTitle, conversation,
-      workingRevision, pinned, homeArt, activity, dispatch, play, watch, listing, restore:lastRestoreId,
+      workingRevision, pinned, homeArt, activity, pieceSaves, dispatch, play, watch, listing, restore:lastRestoreId,
       creator:'/studio'+creatorPath(creatorProfileId), history:revisions.some(item=>item.published),
       release:listing&&releasePath(listing.release_id) },e)}
     ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, reviewModels, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,

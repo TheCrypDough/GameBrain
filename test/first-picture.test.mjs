@@ -4,6 +4,8 @@ import {randomUUID as uuid} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
 import {firstPictures} from '../src/production/first-pass.mjs';
+import {firstOutput} from '../src/production/plan.mjs';
+import {landKind} from '../src/landscape/plan.mjs';
 import {pieceChoices,fromPiece} from '../src/production/starters.mjs';
 
 const pitch='A playable film. On the autumn coast at sunset a storm clears. Track left. Private plot 9416.';
@@ -232,6 +234,72 @@ test('changing pieces keeps the private rule and the last editor and frame for e
   await el('[data-piece-go]:visible').tap();
   await page.waitForURL(origin+base(p)+'/cels?piece='+film.id);
   assert.deepEqual(errors,[]);
+});
+
+function makePlan(store){
+  const brief='A book. A playable film on a mountain at dawn. A stealth game.';
+  const project=make(store,brief);
+  const plans=store.production;
+  const plan=plans.save(project,{id:uuid(),parent:null,vision:brief,outputs:['book','interactive','game'].map(k=>firstOutput(k))});
+  const [book,film,game]=plan.outputs,child=plans.separate(project,film.id);
+  const levels={production:game.id,id:uuid(),previous:null,copied:null,workflow:null,sources:[],
+    data:{...fromPiece(store,project,game.id,'levels','stealth').data,title:'First patrol'}};
+  const keepLevel=payload=>plans.work.keep(project,'level',payload,(data,token)=>store.levels.save(project,data,token));
+  keepLevel(levels);
+  const best={...levels,id:uuid(),data:{...levels.data,title:'Second patrol'}};
+  keepLevel(best);
+  const {land,surface}=fromPiece(store,child,film.id,'landscape');
+  const opening={production:film.id,id:uuid(),previous:null,copied:null,workflow:null,title:'Dawn light',sources:[],
+    data:{kind:landKind,land,surface,frame:{turn:4,tilt:19,distance:185,clock:3}}};
+  plans.work.keep(child,'landscape',opening,(body,token)=>store.landscapes.save(child,body,token));
+  return {book,film,game,plan,child,project,best,opening};
+}
+
+test('project home resumes the newest save from each piece even after a rename or an unrelated editor save',async t=>{
+  const {store,send}=await studio(t);
+  const {book,film,game,plan,child,project,best,opening}=makePlan(store);
+  const home=base(project),world=base(child)+'/landscape/'+opening.id,level=home+'/levels/'+best.id;
+  const plans=store.production;
+  const row=(html,kind)=>html.match(/<li class="pj-piece"[^]*?<\/li>/gu).find(line=>line.includes('data-piece="'+kind+'"'));
+  const matches=async()=>{
+    const html=await (await send(home)).text();
+    assert.ok(row(html,'book').includes(home+'/manuscript'));
+    assert.ok(row(html,'interactive').includes('href="'+world+'"'));
+    assert.ok(row(html,'game').includes('href="'+level+'"'));
+    assert.match(row(html,'game'),/Second patrol/);
+    assert.doesNotMatch(row(html,'game'),/First patrol|Dawn light|Unrelated/);
+    assert.doesNotMatch(row(html,'interactive'),/Second patrol/);
+    assert.match(row(html,'interactive'),/Dawn light/);
+    assert.match(row(html,'interactive'),/Linked project/);
+    assert.doesNotMatch(html,/data-pj-preview/);
+    return html;
+  };
+  await matches();
+  const change=(piece,name)=>({...firstOutput(piece.kind),source:piece.id,name});
+  const next=plans.save(project,{id:uuid(),parent:plan.id,vision:plan.vision,
+    outputs:[change(book,'Book'),change(game,'Night watch'),change(film,'Journey')]});
+  const {production,...args}=best;
+  store.levels.save(project,{...args,id:uuid(),data:{...args.data,title:'Unrelated'}});
+  const revised=await matches();
+  assert.match(row(revised,'game'),/Night watch/);
+  for(const href of [world,level])assert.equal((await send(href)).status,200);
+  const third=plans.save(project,{id:uuid(),parent:next.id,vision:plan.vision,
+    outputs:[change(next.outputs[0],'Book'),firstOutput('game'),change(next.outputs[2],'Journey')]});
+  const fresh=row(await (await send(home)).text(),'game');
+  assert.doesNotMatch(fresh,/Second patrol|Resume in/);
+  assert.ok(fresh.includes('href="'+home+'/idea#make-'+third.outputs[1].id+'"'));
+});
+
+test('a creator can preview one pitch, a specific tab of a saved plan or a setup without an idea',async t=>{
+  const {store,send,p}=await studio(t);
+  const who=make(store);
+  const initial=await (await send(base(who))).text();
+  assert.ok(initial.includes('href="'+base(who)+'/idea" data-pj-preview'));
+  assert.ok(!store.production.latest(who));
+  const plan=store.production.save(p,{id:uuid(),parent:null,vision:'A game on a voxel island.',outputs:[firstOutput('game')]});
+  const path=base(p)+'/levels?piece='+plan.outputs[0].id+'&genre=voxel';
+  assert.ok((await (await send(base(p))).text()).includes('href="'+path.replace('&','&amp;')+'" data-pj-preview'));
+  assert.equal((await send(path)).status,200);
 });
 
 test('preview nine alternatives on a phone and open the film without dispatch or an earlier save',

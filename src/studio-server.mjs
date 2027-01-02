@@ -10028,6 +10028,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(homeArt.version&&libraryFiles)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; img-src 'self'");
             return page(response, projectPage(details, store.missions.list(projectId), conversation, {
               homeArt:libraryFiles||homeArt.version?{...homeArt,connected:!!libraryFiles}:null,
+              pieceSaves:details.productionPlan&&store.production.work.atStart(projectId,details.productionPlan.id),
               activity:store.projectActivity(projectId), dispatch:missionDispatch, play:Boolean(webBuilds), watch:Boolean(reviewMedia),
               voice: enableDictation(response),
               canImportPreview: reviewMedia?.canImport, canImportWeb: webBuilds?.canImport, canUploadWeb: Boolean(webBuilds),
