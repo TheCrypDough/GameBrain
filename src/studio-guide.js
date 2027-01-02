@@ -1596,6 +1596,15 @@
           ['Render a silent movie', 'Render video makes the selected frames in this browser. Download the finished movie for someone to watch. A movie leaves player choices out.', '[data-ip-movie-make]']
         ];
         if (available('movie-file')) clip.unshift(['Keep this cut', 'Download the finished video before you change the trim or switch starters. Your offline HTML copy includes the full action.', '[data-ip-movie-file]']);
+        if (available('library')) {
+          if (available('open-assembly')) {
+            clip.unshift(['Make a rough cut', 'Choose Start a cut to open the whole pinned clip. Use Add shot, give your cut a title and choose Create cut. Log a take keeps the review frame for shot planning.', '[data-ip-open-assembly]']);
+          } else if (available('open-link')) {
+            clip.unshift(['Find the pinned video', 'Open this exact version in the Library. You can check the file and credit before using it elsewhere.', '[data-ip-open-link]']);
+          } else {
+            clip.splice(1, 0, ['Continue in Studio', 'Give the shot a title. Pick a frame inside your trim and choose “Use current frame” to mark it for review. Pin to Library keeps the finished file on your Studio host.', '[data-ip-name]']);
+          }
+        }
         if (movie.open) steps.unshift(...clip);
         else steps.push(...clip);
       }
@@ -1610,7 +1619,7 @@
     }
     current.steps = steps;
     const screen = [kind, !!available('report'), !!available('movie')?.open, !!available('movie-file'),
-      !!available('movie'), !!firstPass.querySelector('[data-ip-pick]')].join('/');
+      !!available('movie'), !!available('open-link'), !!firstPass.querySelector('[data-ip-pick]')].join('/');
     if (screen !== lastFirst) {
       if (kind || lesson === current) {
         lesson = kind ? current : lessons[0];

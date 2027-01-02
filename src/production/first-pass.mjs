@@ -179,7 +179,7 @@ export function picturePlayers(pass,e){
   return game+inside+tripPanel(e,null,'idea')+'<script type="module" src="/production/first-picture.js"></script>';
 }
 
-export function picturePanel(base,pass,e){
+export function picturePanel(base,pass,e,canPin=false){
   if(!pass)return '';
   const {rows=[],id,revision,title='',shared}=pass;
   const picks=pass.proposal?`<label data-ip-trial${pass.pieces.length===1?' hidden':''}><span>Preview a piece</span>
@@ -209,6 +209,25 @@ export function picturePanel(base,pass,e){
         <progress aria-label="Frames rendered" data-ip-movie-progress hidden></progress>
         <small data-ip-movie-note role="status"></small>
         <a class="action" data-ip-movie-file hidden>Download video</a>
+        ${canPin?`<details data-ip-library hidden>
+          <summary>Continue in Studio</summary>
+          <div data-ip-pin-fields>
+            <p data-ip-destination></p>
+            <label>Shot title<input data-ip-name maxlength="80" autocomplete="off" placeholder="A turn in the light"></label>
+            <small data-ip-ref role="status"></small>
+            <button type="button" class="quiet" data-ip-mark>Use current frame</button>
+            <small>Pin the finished video, title, timing and checksum on your Studio host. Your pitch and notes stay here.</small>
+            <button type="button" class="action" data-ip-retain>Pin to Library</button>
+          </div>
+          <p data-ip-kept role="status"></p>
+          <div class="ip-after">
+            <a hidden target="_blank" rel="noopener" data-ip-open-assembly>Start a cut ↗</a>
+            <a hidden target="_blank" rel="noopener" data-ip-open-take>Log a take ↗</a>
+            <a hidden target="_blank" rel="noopener" data-ip-open-film>Reframe ↗</a>
+            <a hidden target="_blank" rel="noopener" data-ip-open-play>Follow a detail ↗</a>
+            <a hidden target="_blank" rel="noopener" data-ip-open-link>Library ↗</a>
+          </div>
+        </details>`:''}
       </details>
       <details data-ip-report hidden>
         <summary>Compare paths</summary>

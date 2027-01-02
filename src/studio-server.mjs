@@ -734,7 +734,7 @@ const assetRegisterRoute = new RegExp(`^/studio/projects/(${uuid})/content/regis
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still|screen))?)?$`);
-const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/(pin|titles|replay|godot|unity|unreal)$`);
+const printIntakeRoute=new RegExp(`^/studio/projects/(${uuid})/content/prints/(pin|titles|replay|first|godot|unity|unreal)$`);
 const playableDetailRoute=new RegExp(`^/studio/projects/(${uuid})/content/details(?:/(new|endings|print|titles|${uuid})(?:/(edit|crew|reframe))?)?$`);
 const reframeShotRoute=new RegExp(`^/studio/projects/(${uuid})/content/reframe(?:/(${uuid})(?:/(edit|crew|play))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|channels|package|bloodshot|cut|candidates|decide))?))?$`);
@@ -3414,6 +3414,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               production:store.production.latest(projectId),
               pieceSaves:plan=>store.production.work.atStart(projectId,plan),
               firstPictures:()=>firstPictures(store,idea),
+              canPinFirst:!!(environmentScratchRoot&&libraryFiles?.retainGeneratedFiles),
               allowPlayer:()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; frame-src 'self'"),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,

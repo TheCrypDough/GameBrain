@@ -4,13 +4,14 @@ export async function printedUpload(file,clock,kind='pin'){
   const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
   body.set('digest',Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''));
   body.set('clock',clock.join('/'));
-  const replay=file.type==='video/webm'?'replay.webm':'replay.mp4';
-  body.set('media',file,kind==='replay'?replay:kind==='titles'?'captioned.mp4':'printed.mp4');
+  const name=kind==='first'?'first-pass':'replay';
+  const clip=name+(file.type==='video/webm'?'.webm':'.mp4');
+  body.set('media',file,kind==='replay'||kind==='first'?clip:kind==='titles'?'captioned.mp4':'printed.mp4');
   return body;
 }
 
-export function printLibrary(get,kind='pin'){
-  const root=location.pathname.match(/^\/studio\/projects\/[a-f0-9-]{36}\//u)?.[0];
+export function printLibrary(get,kind='pin',projectPath=location.pathname){
+  const root=projectPath.match(/^\/studio\/projects\/[a-f0-9-]{36}\//u)?.[0];
   const panel=get('library'),button=get('retain'),title=get('name'),note=get('kept');
   const next=['assembly','link','take','film','play'];
   let job,movie,clock;

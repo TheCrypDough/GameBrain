@@ -628,6 +628,11 @@ body:has(.ip-game[open]) {overflow:hidden}
 .ip-start [data-ip-movie] :is(p,button,a) {margin:0 0 9px}
 .ip-start [data-ip-movie-cut] {font-variant-numeric:tabular-nums}
 .ip-start [data-ip-movie-note] {display:block;margin-bottom:10px}
+.ip-start [data-ip-library] {background:transparent;border:0;padding:0;margin:0;overflow-wrap:anywhere}
+.ip-start [data-ip-library] small {display:block;margin:.4rem 0 .7rem}
+.ip-start [data-ip-library] input {display:block;margin-top:.35rem;max-width:100%}
+.ip-start [data-ip-library] .ip-after {display:flex;gap:0 14px;flex-wrap:wrap}
+.ip-start [data-ip-library] .ip-after a {padding-block:11px}
 .ip-start .ip-trim {display:flex;flex-wrap:wrap;gap:0 7px}
 .ip-start [data-ip-portable] {width:100%;padding-top:.85rem;border-top:1px solid var(--rule)}
 .ip-start [data-ip-download] {max-width:100%;white-space:normal}

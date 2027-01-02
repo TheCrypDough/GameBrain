@@ -148,7 +148,7 @@ async function select(position=0){
     view={...next,drive:!!picture.drive};
     form.dataset.ipKind=picture.kind;
     if(view.frames>=3&&['scene','landscape','drawing'].includes(picture.kind)&&window.VideoEncoder&&window.VideoFrame)
-      offerMovie(get,view,picture,signal,()=>frame,pause);
+      offerMovie(get,view,picture,signal,()=>frame,pause,href);
     const steps=view.frames?view.frames-1:view.pan??0;
     scrub.max=String(steps);
     scrub.setAttribute('aria-label',view.frames?'Preview frame':'Explore map');

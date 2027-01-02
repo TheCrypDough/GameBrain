@@ -7446,6 +7446,18 @@ Open the floating **Guide** over a first pass and choose **Show me where**. It f
 
 The downloads leave out project names, the written pitch, team notes and saved work. The visuals can reflect your idea. Review the copy yourself before you share it.
 
+#### Edit the first pass
+
+With Library storage and FFmpeg on your Studio host, choose **Continue in Studio** under a finished video. Give it a short title. Move the slider to the picture you want to discuss and choose **Use current frame**. For example, if you kept frames 3–25, original frame 17 becomes frame 15 of 23. Check which project will receive the file.
+
+**Pin to Library** sends the video, title, timing and checksum to your Studio host. The host checks the copy, decodes it and confirms its length before pinning. You can pin a first pass before saving the production plan. Retrying the same file, mark and title while it remains pinned uses the same version.
+
+* **Start a cut** opens the whole clip for trimming. Choose **Add shot**, name the cut and choose **Create cut**.
+* **Log a take** carries the marked frame into the [take log](#take-log). Describe the shot you want and choose whether to log it.
+* When available, **Reframe** and **Follow a detail** let you work from the marked frame on a shot or a playable moment.
+
+The links open in new tabs. Changing the first pass leaves pinned clips and existing edits intact.
+
 ### Compare two saves
 
 Open one piece and choose a starter. An editor can open with a camera setup, landscape, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.
