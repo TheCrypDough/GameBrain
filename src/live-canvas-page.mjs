@@ -1015,7 +1015,7 @@ function reviewQuestions({parts}){
 
 function preview(base, { selected, screening, view, track, note, feed, trial, checkIn, cameraFrame, referenceFrame }) {
   if(referenceFrame) return `<div class="lc-motion">
-    <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
+    <h3>${e(referenceFrame.title)}${referenceFrame.fromNote?'':' v'+referenceFrame.version}</h3>
     <p>${referenceFrame.subject?e(referenceFrame.disclosure):referenceFrame.recording?'The draft includes timing and track choices. Recordings, edit notes and words stay here.':
       'The draft includes reference roles, order and timing. Files, titles and directions stay here.'}</p>
     ${referenceFrame.direction?`<details data-share-piece><summary>${referenceFrame.selectionLabel?e(referenceFrame.selectionLabel):referenceFrame.lead?'Include my written direction':'Use my test direction'}</summary>
@@ -1034,7 +1034,7 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
     ${feed.chat?reviewQuestions(referenceFrame):''}
     <p>${referenceFrame.subject?`<a href="${base}${e(referenceFrame.link)}">${e(referenceFrame.reopen)}</a>`:referenceFrame.recording?`<a href="${base}/content/recordings/${referenceFrame.id}#print">Reopen this edit</a>`:
       `<a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a>`}</p>
-    <ul>${referenceFrame.assembly.map(label=>'<li>'+e(label)+'</li>').join('')}</ul></div>`;
+    ${referenceFrame.fromNote?'':`<ul>${referenceFrame.assembly.map(label=>'<li>'+e(label)+'</li>').join('')}</ul>`}</div>`;
   if(cameraFrame) return `<div class="lc-motion">
     <canvas data-move-still="${e(JSON.stringify(cameraFrame.spec))}" data-frame="${cameraFrame.frame}" aria-label="Saved camera frame"></canvas>
     <p>${e(cameraFrame.readout)} · <a data-move-link href="${base}/content/moves/${cameraFrame.id}?at=${cameraFrame.frame}">Return to this frame</a></p>
@@ -1176,6 +1176,10 @@ export function liveCanvasPage(project, settings) {
             <a class="quiet" href="${note.experiment.path ? base + '/revisions/' + id + '/outcomes?note=' + e(note.brief_id)
               : base + '/comparisons?experiment=' + e(note.brief_id)}">Revise and compare</a></section>`
             : note ? `<blockquote data-viewer-note>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
+          ${note?.brief_id&&['preview','clip','web'].includes(note.source)?`<div class="row" data-retest-links>
+            <a class="quiet" href="${base}/canvas?studioWork=retest.${e(note.brief_id)}">Plan a retest with the crew</a>
+            <a href="${base}/finish?revision=${e(note.revision_id)}">Finish &amp; share</a>
+          </div>`:''}
           ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}
           ${discussion ? '</details>' : ''}
           <p data-player-status role="status"></p>
@@ -1195,7 +1199,7 @@ export function liveCanvasPage(project, settings) {
             <input type="hidden" name="id" value="${randomUUID()}">
             ${settings.referenceFrame || settings.cameraFrame ? '<small>The crew gets your question, the project type and any reply you select. Project details and Library guides stay out.</small>' : ''}
             ${settings.referenceFrame ? `<input type="hidden" name="${settings.referenceFrame.subject?'studioWork':settings.referenceFrame.recording?'recordingEdit':'referenceSet'}" value="${e(settings.referenceFrame.subject||settings.referenceFrame.id)}">
-              <small>Linked to ${settings.referenceFrame.subject?e(settings.referenceFrame.heading):settings.referenceFrame.recording?'edit':'set'} v${settings.referenceFrame.version} · <a href="${base}/canvas">Leave review</a></small>` : ''}
+              <small>Linked to ${settings.referenceFrame.subject?e(settings.referenceFrame.heading):settings.referenceFrame.recording?'edit':'set'}${settings.referenceFrame.fromNote?'':' v'+settings.referenceFrame.version} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${settings.cameraFrame ? `<input type="hidden" name="cameraMove" value="${settings.cameraFrame.id}">
               <input type="hidden" name="cameraFrame" value="${settings.cameraFrame.frame}">
               <small>Posts stay linked to frame ${settings.cameraFrame.frame} · <a href="${base}/canvas">Leave review</a></small>` : ''}

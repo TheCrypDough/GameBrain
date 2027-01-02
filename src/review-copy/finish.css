@@ -26,6 +26,11 @@
 .finish-next {background:var(--panel);border-left:3px solid var(--accent);padding:clamp(14px,3vw,26px);margin-block:15px 22px}
 .finish-next details {margin-top:12px;border-top:1px solid var(--rule)}
 .finish-next details:not([open]) {margin-bottom:-10px}
+.finish-note-open,.finish-desk #version-notes {display:block;border-block:1px solid var(--rule);padding-block:14px;margin-bottom:16px}
+.finish-note-open {text-decoration:none;color:var(--tone);font-weight:600}
+.finish-desk #version-notes {scroll-margin-top:16px}
+.finish-desk #version-notes article {padding:12px 0;border-block-start:1px solid var(--rule)}
+.finish-desk #version-notes article p {color:var(--ink);margin:0}
 .finish-review,.finish-launch {padding-block:4px 12px}
 .finish-launch {padding-top:20px}
 .finish-desk .panel {margin-top:24px}
