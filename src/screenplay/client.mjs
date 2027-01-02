@@ -1,3 +1,4 @@
+import {markAssets} from './asset-client.mjs';
 import {requestId} from '../studio-request.mjs';
 import {coachMoment} from '../workspace/guide-settings.mjs';
 import {paragraphs,sceneIssue,screenplayLimits,dialogueCues,asAction} from './format.mjs';
@@ -359,6 +360,12 @@ body.oninput=()=>{
   updateCount();
   edit();
 };
+markAssets({get,url,active,scenes,notes,changed:messageText=>{
+  notes.value=active().notes;
+  updateCount();
+  edit();
+  message(messageText);
+}});
 notes.oninput=()=>{
   active().notes=notes.value;
   updateCount();

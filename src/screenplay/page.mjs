@@ -182,6 +182,9 @@ export function screenplayPage({base,root,project,screenplay},e){
 (under her breath)
 It saw us.</pre>
           </details>
+          <div class="sc-tools sc-mark">${tag('Mark assets','mark-assets','aria-haspopup="dialog"')}
+            ${tag('Undo asset marks','unmark','hidden')}
+            <small data-sc-mark-status role="status">Keep the codes in private notes</small></div>
           <details><summary>Private direction notes <span data-sc-has-note></span></summary>
             <label>Keep off the page<textarea rows="4" maxlength="${limits.notes}" data-sc-notes dir="auto"></textarea></label>
           </details>
@@ -190,6 +193,18 @@ It saw us.</pre>
         <article class="sc-paper" data-sc-paper hidden aria-label="Formatted script"></article>
       </section>
     </div>
+    <dialog class="sc-codes" data-sc-assets aria-labelledby="sc-code-heading">
+      <div class="sc-tools"><h2 id="sc-code-heading">Mark assets</h2>${tag('Cancel','asset-close')}</div>
+      <p>Choose the people, wardrobe, locations or sounds this scene needs. Only their codes go in your private notes.</p>
+      <div class="sc-tools"><input type="search" maxlength="100" aria-label="Search assets" placeholder="Find an asset" autofocus>
+        <a href="${root}/content/register" target="_blank" rel="noopener">Register ↗</a></div>
+      <div data-sc-asset-list></div>
+      <div data-sc-asset-selection></div>
+      <label><input type="checkbox" data-sc-asset-follow> Follow the latest versions</label>
+      <details data-sc-asset-scenes><summary>Choose scenes</summary><div></div></details>
+      <p role="status"></p>
+      <div class="sc-tools">${tag('Refresh','asset-refresh')}<button class="action" data-sc-asset-apply type="button" disabled>Add to notes</button></div>
+    </dialog>
     <noscript>Enable JavaScript to write a screenplay.</noscript>
   </div>
   <script type="module" src="/screenplay/client.mjs"></script>`;

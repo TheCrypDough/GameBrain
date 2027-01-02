@@ -7371,6 +7371,8 @@ Use **Export** on a saved version to download [Fountain text](https://fountain.i
 
 #### Script breakdown
 
+While writing, choose **Mark assets**. Search for a prop, location, costume, voice or other register item. Pick the variants you want, then select any other scenes that need the same items. **Add to notes** appends the exact code and version in private direction notes. **Follow the latest versions** keeps only the code. Studio skips duplicates and stops the whole change if a note already calls for another revision or would run out of space. **Undo asset marks** removes the last insertion before saving if those notes still match. Save the script or an alternative to keep the marks.
+
 Choose **Script breakdown** on a saved screenplay. It checks register codes in the headings and text for this version. **Include codes from private notes** adds matches from notes without putting the notes in the script or sending them to the team. Follow a scene number back to the original scene. Changes in an unsaved draft stay in the editor.
 
 Try **Needs attention** to find a missing pin, version, code or planned file. Check **In several scenes** and **Different variants or revisions** to see what you can reuse. **Follows latest** identifies codes that could change after a correction. A bare code like WD01-2 follows the latest revision of its variant. WD01-2 v1 keeps the earlier revision. The count of pinned references covers marked codes only. Review the contents, permissions and actual footage separately.

@@ -51,6 +51,10 @@ export async function serveScreenplays(p,project,root,base,tools){
     invalid();
   }
   if(request.method!=='GET')throw new StudioError('Open a screenplay.',405);
+  if(query.has('assets')){
+    if(query.size!==1||query.get('assets')!=='1')invalid();
+    return reply(response,{assets:store.assetRegister.choices(p)});
+  }
   if(query.has('edition')){
     if(query.size!==1)invalid();
     const selection=editionSelection(manuscript,p,query.get('edition'));

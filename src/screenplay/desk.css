@@ -50,6 +50,36 @@
 .script-desk .sc-to-film { padding:.6rem 0; border-block:1px solid var(--rule); margin:.6rem 0 }
 .script-desk .sc-to-film small { flex:1 1 12rem }
 .script-desk :is([data-sc-boards],[data-sc-games]) { overflow-wrap:anywhere }
+.script-desk .sc-mark { margin:12px 0 }
+.script-desk .sc-mark small { color:var(--muted) }
+.script-desk .sc-codes {
+  color:var(--ink); background:var(--panel); padding:clamp(12px,2vw,20px);
+  border:1px solid var(--rule); border-radius:12px; width:min(540px,100% - 20px);
+  max-height:calc(100dvh - 24px); max-width:none; overflow-wrap:anywhere;
+}
+.sc-codes::backdrop { background:#080a0ac9 }
+.sc-codes .sc-tools { justify-content:space-between; align-items:center; gap:6px }
+.sc-codes :is(p,h2) { margin:5px 0 12px }
+.sc-codes :is(button,a,summary) { min-height:44px }
+.sc-codes input[type=search] { width:100%; flex:1 1 150px; min-width:0; margin:0; font-size:1rem }
+.sc-codes :is(a,summary) { color:var(--source); padding:11px 0; cursor:pointer }
+.sc-codes :is(p,small) { color:var(--muted); font-size:.9rem }
+.sc-codes small { display:block }
+.sc-codes label {
+  display:flex; align-items:center; gap:10px; min-height:44px; padding:9px 0; cursor:pointer;
+  line-height:1.35; font-size:.95rem; margin:0;
+}
+.sc-codes label input[type=checkbox] { margin:0; width:20px; min-height:20px; height:20px; accent-color:var(--source); flex:none }
+.sc-codes label:has(:checked) { color:var(--source) }
+.sc-codes [data-sc-asset-list],.sc-codes [data-sc-asset-scenes] div {
+  background:var(--canvas); margin:8px 0; padding:4px 10px; max-height:min(280px,29dvh); overflow:auto;
+  overscroll-behavior:contain;
+}
+.sc-codes [data-sc-asset-selection] { max-height:18dvh; overflow:auto; }
+.sc-codes [data-sc-asset-selection] button { display:block; max-width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere; margin-bottom:6px }
+.sc-codes label + label { border-top:1px solid var(--rule) }
+.sc-codes [role=status]:empty { display:none }
+.sc-codes [role=status] { color:var(--accent) }
 .script-desk .sc-title { display:block; margin:1rem 0 .75rem }
 .script-desk .sc-title input { margin-bottom:0; padding:.6rem .8rem; font:bold 1.4rem/1.2 Georgia,serif }
 .script-desk :is(.sc-title,.sc-shelf label) { font-weight:550; font-size:.95rem }
