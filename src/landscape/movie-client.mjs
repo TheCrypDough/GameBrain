@@ -1,4 +1,61 @@
-export function movieControls(root,ref,snapshot,hold){
+import {pictureFrame} from '../bloodshot/follow-window.mjs';
+import {fps,totalFrames} from './shots.mjs';
+
+// The slider and counter use picture numbers starting at one. The
+// renderer, the clock and the game use a zero-based index throughout.
+function matchControls(el,video,shots,enter){
+  const count=totalFrames(shots);
+  const clamp=value=>Math.max(0,Math.min(value,count-1));
+  const seek=el('seek'),position=el('position'),step=el('enter');
+  const visible=()=>!video.error&&!video.seeking&&video.readyState>=2;
+  const current=()=>clamp(pictureFrame(video.currentTime,fps));
+  let tick=0;
+  function read(){
+    const valid=visible(),index=current();
+    step.disabled=!valid;
+    seek.disabled=video.readyState<1||!!video.error;
+    el('prev').disabled=!valid||!index;
+    el('next').disabled=!valid||index===count-1;
+    if(!valid){
+      position.textContent=video.error?'Reopen this movie to try again.':video.seeking?'Seeking…':'Play or select a frame.';
+      return;
+    }
+    let shot=0,last=shots[0].frames;
+    while(index>=last&&shot+1<shots.length)last+=shots[++shot].frames;
+    seek.value=String(index+1);
+    position.textContent=`Shot ${shot+1} · Frame ${index+1} / ${count}`;
+    seek.setAttribute('aria-valuetext',position.textContent);
+  }
+  function jump(index){
+    if(seek.disabled)return;
+    video.pause();
+    video.currentTime=(clamp(index)+.25)/fps;
+    read();
+  }
+  function update(){
+    cancelAnimationFrame(tick);
+    read();
+    if(!video.paused&&!video.ended&&!document.hidden)tick=requestAnimationFrame(update);
+  }
+  for(const event of ['play','pause','ended','loadedmetadata','loadeddata','seeking','seeked','emptied','error','canplay'])
+    video.addEventListener(event,update);
+  document.addEventListener('visibilitychange',update);
+  seek.oninput=()=>jump(seek.valueAsNumber-1);
+  el('prev').onclick=()=>jump(current()-1);
+  el('next').onclick=()=>jump(current()+1);
+  step.onclick=()=>{
+    video.pause();
+    read();
+    if(!visible())return;
+    const index=current();
+    try{
+      enter(index);
+    }catch{el('state').textContent='Could not enter this frame. Close another 3D view and try again.'}
+  };
+  read();
+}
+
+export function movieControls(root,ref,snapshot,hold,enter){
   const panel=root.querySelector('[data-ls-movie]');
   if(!panel)return;
   const el=name=>panel.querySelector('[data-movie-'+name+']');
@@ -7,10 +64,12 @@ export function movieControls(root,ref,snapshot,hold){
   const video=el('player'),state=el('state');
   let film=JSON.parse(panel.dataset.lsMovie),busy=false;
 
+  matchControls(el,video,ref.data.shots,index=>{hold();enter(index);});
+
   function display(){
     if(el('print'))el('print').hidden=!!film;
     el('pin').hidden=!film||!!film.pinned;
-    video.hidden=el('download').hidden=!film?.pinned;
+    el('match').hidden=video.hidden=el('download').hidden=!film?.pinned;
     el('cut').hidden=!film?.pinned||!!film.cut;
     el('edit').hidden=!film?.pinned||!film.cut;
     if(film?.pinned){

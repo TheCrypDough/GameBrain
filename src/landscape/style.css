@@ -38,6 +38,12 @@
 .ls .ls-movie p {line-height:1.5;margin:.5rem 0}
 .ls .ls-movie video {width:100%;aspect-ratio:16/9;border-radius:6px;background:#0e1618;margin:.6rem 0}
 .ls .ls-movie [hidden] {display:none}
+.ls .ls-match {padding:.2rem 0 .55rem}
+.ls .ls-match .ls-actions {gap:.5rem;align-items:center;margin:0 0 .4rem}
+.ls .ls-match input {height:44px;min-width:3.5rem;flex:1;width:auto;margin:0;accent-color:var(--accent)}
+.ls .ls-match button {min-width:44px;min-height:44px}
+.ls .ls-match [data-movie-position] {font-variant-numeric:tabular-nums;font-size:.94rem;color:#f7d89f}
+.ls .ls-match p {font-size:.92rem;color:var(--muted)}
 .ls .ls-start {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin:0 0 16px;padding:6px 0 6px 14px;border-left:3px solid var(--accent)}
 .ls .ls-start b {color:var(--accent)}
 .ls .ls-start small {flex-basis:100%;color:var(--muted)}

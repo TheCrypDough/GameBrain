@@ -327,6 +327,7 @@ test('a filmmaker can direct the full shot on a phone, preview, change and pin a
   const get=k=>tab.locator('[data-rf-'+k+']'),ui=k=>tab.locator('[data-dt-'+k+']');
   await tab.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
   await tab.goto(origin+base.replace(/\/details$/u,''));
+  await tab.locator('[data-cs-group] summary').filter({hasText:'Edit and release'}).tap();
   await tab.getByRole('link',{name:'Reframe a shot',exact:true}).tap();
   await tab.waitForURL(origin+base.replace(/details$/u,'reframe'));
   await tab.locator('[data-qs-length]').selectOption('1');

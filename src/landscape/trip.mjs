@@ -10,7 +10,7 @@ import {advanceStride,followEye,strideState} from './stride.mjs';
 import {trailMap} from './compass.mjs';
 import {playEvents,move as reportMove} from '../levels/film.mjs';
 import {tripControls} from './trip-controls.mjs';
-import {lenses as angles} from './shots.mjs';
+import {cameraFrames,lenses as angles} from './shots.mjs';
 import {openingPlayer,arrivalView} from './opening-player.mjs';
 
 export function fieldTrip(root,recording){
@@ -19,7 +19,9 @@ export function fieldTrip(root,recording){
   const portable=!!root.dataset.tripData;
   let site,player,scene,grid,plan,data,mapView,manifest,step,angle=0;
   const views=['Follow','Portrait','First person'];
-  let opened=false,paused=true,last,request=0,time=0,lens=0,fast=false;
+  let opened=false,paused=true,last,request=0,time=0,lens=angles[0],fast=false;
+  let movie=null,previousControls;
+  const lensText=()=>Number(lens.toFixed(2))+' mm';
   const shown=new Set();
   const events=[];
   let companion,journey;
@@ -133,7 +135,8 @@ export function fieldTrip(root,recording){
     schedule();
   }
   const paint=({view,second})=>scene.render({data,plan,grid,style:manifest.style,state:sampleEnvironment(plan.profile,second),view});
-  const opening=openingPlayer(root,paint,last=>{
+  const opening=openingPlayer(root,paint,land);
+  function land(last){
     if(!opened)return;
     const result=arrivalView(site,last,manifest.guest);
     controls.reset();
@@ -142,20 +145,26 @@ export function fieldTrip(root,recording){
       Object.assign(player,result.pose);
       step=strideState(player);
       angle=2;
-      lens=result.lens;
-      el('lens').textContent=angles[lens]+' mm';
+      // During a zoom the exact film lens can fall between the presets.
+      lens=last.view.lens;
+      el('lens').textContent=lensText();
       setView();mode();
     }
     el('note').textContent=companion?'Meet the visitor. Choose a reply or move to explore.':
       player.flying?'You have control. Fly toward the gold stop or land on clear ground.':
       'You have control. Move toward the first gold stop.';
+    if(movie){
+      const moved=Math.abs(player.up-last.view.up)>.005;
+      el('note').textContent=`Picture ${movie.index+1} · Weather ${time.toFixed(2)} s. `+
+        (moved?'Height adjusted to stay clear of the ground, water or flight limit. ':'')+'Move to take control.';
+    }
     draw();
     screen.focus({preventScroll:true});
     cue();
-  });
+  }
   const shots=recording?.({
     freeze:()=>{pause();draw();},
-    pose:()=>({...player,lens:angles[lens]}),
+    pose:()=>({...player,lens}),
     paint,
     restore:()=>draw()
   });
@@ -216,7 +225,7 @@ export function fieldTrip(root,recording){
     const mapOn=!frame&&!map.hidden;
     if(el('map-toggle').getAttribute('aria-pressed')!==String(mapOn))
       el('map-toggle').setAttribute('aria-pressed',String(mapOn));
-    const view=frame??(subject?followEye(player,site,angles[lens],angle===1):{...player,lens:angles[lens]});
+    const view=frame??(subject?followEye(player,site,lens,angle===1):{...player,lens});
     scene.render({data,plan,grid,style:manifest.style,state:weather,view,subject,guest:companion?.subject});
     if(manifest.player){
       el('gesture').disabled=angle===2||player.swimming||player.flying;
@@ -247,9 +256,9 @@ export function fieldTrip(root,recording){
     screen.setAttribute('aria-label',views[angle]+' view. Drag to look around.');
   }
   function reset(){
-    if(withOpening){
+    if(withOpening||movie){
       fast=false;
-      lens=0;
+      lens=angles[0];
       el('speed').setAttribute('aria-pressed','false');
     }
     shown.clear();
@@ -268,7 +277,7 @@ export function fieldTrip(root,recording){
     mode();
     el('face').textContent='Face stop';
     el('note').textContent='Follow the gold stops or explore freely.';
-    el('lens').textContent=angles[lens]+' mm';
+    el('lens').textContent=lensText();
     schedule();
   }
   function close(){
@@ -280,6 +289,11 @@ export function fieldTrip(root,recording){
     request=0;
   }
   function begin(){
+    if(movie){
+      pause();
+      land(movie.frame);
+      return;
+    }
     if(withOpening){
       pause();
       const current=shots?{...manifest,shots:shots.list()}:manifest;
@@ -290,6 +304,10 @@ export function fieldTrip(root,recording){
   }
   function enter(recipe,design=false){
     close();
+    if(movie)({lens,fast}=previousControls);
+    movie=null;
+    const index=design?.picture;
+    const matching=index!==undefined;
     manifest=recipe;
     withOpening=!!opening&&design==='opening'&&!!recipe.shots?.length;
     data=readLand(recipe);
@@ -297,13 +315,28 @@ export function fieldTrip(root,recording){
     grid=createGrid(plan);
     const plants=landscapePlants(grid,plan);
     site=survey(grid,plan,plants);
-    shots?.reset(recipe,site);
+    if(matching){
+      const frame=Number.isInteger(index)&&cameraFrames(recipe,site)[index];
+      if(!frame||recipe.guest||recipe.player)throw new Error('Select a frame of the scenery movie.');
+      previousControls={lens,fast};
+      movie={index,frame};
+    }
+    if(!portable){
+      root.toggleAttribute('data-tr-film',matching);
+      const desk=root.querySelector('.tr-shot-list');
+      if(desk)desk.hidden=matching;
+      const exit=el('exit');
+      exit.dataset.defaultLabel??=exit.textContent;
+      exit.textContent=matching?'Back to movie':exit.dataset.defaultLabel;
+    }
+    if(!matching)shots?.reset(recipe,site);
     mapView=trailMap(map,site);
     scene??=landscapeScene(screen);
     scene.setPlayer(manifest.player||manifest.guest?world=>addCast(world,manifest):null);
     scene.setGrid(grid);
     scene.setPlants(plants,recipe.surface);
     opened=true;
+    el('speed').setAttribute('aria-pressed',String(fast));
     reset();
     try{draw();}
     catch(error){
@@ -340,7 +373,7 @@ export function fieldTrip(root,recording){
   el('time').onclick=toggle;
   el('reset').onclick=()=>{if(opened&&!screening&&!opening?.active()){
     reset();
-    if(withOpening)begin();else cue();
+    if(withOpening||movie)begin();else cue();
   }};
   el('flight').onclick=flight;
   el('face').onclick=()=>{if(opened){companion?.release();face(player,site);step.face=player.heading;journey=null;schedule();}};
@@ -357,12 +390,12 @@ export function fieldTrip(root,recording){
   };
   el('lens').onclick=()=>{
     companion?.release();
-    lens=(lens+1)%angles.length;
+    lens=angles.find(next=>next>lens)??angles[0];
     if(portable){
-      reportMove('Lens',angles[lens]+' mm');
+      reportMove('Lens',lensText());
       cue('lens');
     }
-    el('lens').textContent=angles[lens]+' mm';
+    el('lens').textContent=lensText();
     schedule();
   };
   el('photo').onclick=()=>{
@@ -372,7 +405,7 @@ export function fieldTrip(root,recording){
     screen.toBlob(blob=>{
       if(!blob){el('note').textContent='Could not save this view.';return;}
       const link=document.createElement('a');
-      link.download='field-trip-'+angles[lens]+'mm.png';
+      link.download='field-trip-'+Number(lens.toFixed(2))+'mm.png';
       link.href=URL.createObjectURL(blob);
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
