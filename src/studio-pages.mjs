@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {tryOption,compareOptions} from './option-rehearsal.mjs';
 import {pinRepair} from './library-restore.mjs';
 import {performanceTools} from './bloodshot/release.mjs';
+import {footagePage} from './assembly/footage-page.mjs';
 import {assemblyPage} from './assembly/page.mjs';
 import {studioShelf} from './content-shelf-page.mjs';
 import {poseDesk} from './bloodshot/pose-page.mjs';
@@ -5281,6 +5282,7 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
+      ${libraryAssets.some(item=>item.kind==='video')?`<a href="${path}/content/footage">Find a video and its cuts →</a>`:''}
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
         <p class="muted">${e(item.label)} · ${e(item.filename)}</p>
@@ -5410,6 +5412,10 @@ export function projectPage({ project, idea, productionOrigin, productionPlan, w
 const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${encodeURIComponent(cutId)}`;
 const storyboardPath = (projectId, id, version) => `${projectPath(projectId)}/content/storyboards${id ? `/${e(id)}` : ''}${version ? `/${e(version)}` : ''}`;
 const clipSeconds = milliseconds => milliseconds / 1000;
+
+export function projectFootagePage(project,files,access){
+  return layout('Project footage',footagePage(projectPath(project.id),files,access,e),'studio');
+}
 
 export function roughCutPage(project,model){
   return layout('Make a rough cut',assemblyPage(projectPath(project.id),model,e,options(cutFormats)),'studio');

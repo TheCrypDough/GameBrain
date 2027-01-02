@@ -113,7 +113,7 @@ import { supportsLimits } from './subscriptions/limits.mjs';
 import { checkLeadModels, leadModels, ReviewModelsChanged, leadAssignments, unavailableNominees } from './subscriptions/lead-models.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, projectFootagePage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
@@ -475,6 +475,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   playerStyle+printStyle+'\n'+await readFile(new URL('./bloodshot/detail.css',import.meta.url),'utf8')+'\n'+
   await readFile(new URL('./assembly/recut.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./assembly/desk.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./assembly/footage.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./content-shelf.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/lettering.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./bloodshot/desk.css',import.meta.url),'utf8') + '\n' +
@@ -640,7 +641,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
+  'assembly/footage.js','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
   'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
@@ -822,6 +823,7 @@ const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
+const footageRoute = new RegExp(`^/studio/projects/(${uuid})/content/footage$`);
 const assemblyRoute = new RegExp(`^/studio/projects/(${uuid})/content/assembly$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins|recut|bloodshot)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
@@ -7899,6 +7901,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const missionId = store.missions.draftPromo(projectId, cutId, renderId, fields, (task, input) => runner.validateTask(task, input));
             return redirect(response, `${base}/missions/${missionId}`);
           }
+        }
+        const footageTarget=path.match(footageRoute);
+        if(footageTarget){
+          const p=footageTarget[1];
+          back='/studio/projects/'+p+'/content';
+          if(method!=='GET'||url.search)throw new StudioError('Open footage from Content Studio.',method==='GET'?400:405);
+          response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+            "; media-src 'self'; script-src 'self'; connect-src 'self'");
+          return page(response,projectFootagePage(store.project(p),store.content.assembly.footage(p),{
+            limits:store.content.assembly.limits,library:!!libraryFiles,assembly:!!libraryFiles?.checkFootage,direct:!!playableClip}));
         }
         const assemblyTarget=path.match(assemblyRoute);
         if(assemblyTarget){

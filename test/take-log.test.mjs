@@ -38,6 +38,116 @@ function slate(store,p,picture='Look at the light.'){
   return {anchor,board,b,shot,reverse,pin,set,log:store.takes};
 }
 
+test('project footage distinguishes the exact version, cuts, latest take decision, variants and notebook',async t=>{
+  const {store,p,send,other}=await studio(t);
+  const {log,pin,anchor}=slate(store,p,'Private camera direction.');
+  const path='/studio/projects/'+p+'/content/footage';
+  const view=()=>store.content.assembly.footage(p);
+  assert.match(await (await send(path)).text(),/Bring in a first shot/);
+  assert.equal((await send(path,{},true)).status,405);
+  assert.equal((await send(path+'?clip=x')).status,400);
+  const visitor=await send(path,null,false);
+  assert.equal(visitor.status,303);
+  assert.equal(visitor.headers.get('location'),'/studio/sign-in');
+  const file=pin('Bird <img>'),sameBytes=pin('Another shot',Buffer.from('Bird <img>'));
+  const {asset_id,sha256}=store.library.videoSource(p,file);
+  store.library.pin(other,asset_id,file);
+  const room=store.content.create(other,{title:'Another project only',format:'portrait'});
+  store.content.addClip(other,room,{versionId:file,start:'0',end:'1'});
+  const shot=await log.log(p,anchor,input(file),noop,noop);
+  log.review(p,shot.id,decision({decision:'fix'}));
+  log.review(p,shot.id,decision({expected:'1'}));
+  const notes=store.frameNotes.save(p,file,{digest:sha256,parent:null,clock:{fps:24,frames:48,width:1280,height:720,duration:2},
+    notes:[{id:'note-1',frame:23,category:'audio',text:'Private words.',resolved:false,marks:[]}]});
+  const first=store.assetRegister.save(p,{request:id(),mode:'add',role:'plate',name:'Night sky',
+    file,prior:'',state:'Clouds',cue:'Preserve the blue.'});
+  store.assetRegister.save(p,{request:id(),mode:'update',role:'plate',name:'Night sky',
+    file:sameBytes,prior:first.id,state:'Storm',cue:'Keep the horizon.'});
+  const cut=store.content.create(p,{title:'Storm front',format:'landscape'});
+  for(const [versionId,start,end] of [[file,'0','0.5'],[sameBytes,'1','1.4'],[file,'1.5','2']])
+    store.content.addClip(p,cut,{versionId,start,end});
+  const rows=view(),a=rows.find(r=>r.id===file),b=rows.find(r=>r.id===sameBytes);
+  assert.equal(rows.length,2);
+  assert.deepEqual(a.cuts.map(c=>[c.position,c.start,c.end]),[[1,0,500],[3,1500,2000]]);
+  assert.deepEqual(a.takes.map(t=>[t.slate,t.shotTitle,t.status]),[['S01-C01-T01','Signal','Keeper']]);
+  assert.equal(a.review.id,notes.id);
+  assert.deepEqual(a.variants.map(v=>v.code),['PL01 v1']);
+  assert.deepEqual(b.variants.map(v=>v.code),['PL01 v2']);
+  assert.ok(!b.takes.length&&!b.review&&!b.mark);
+  assert.equal(b.cuts.length,1);
+  const html=await (await send(path)).text();
+  assert.doesNotMatch(html,/Another project only|Private words|Hand comes|Preserve the blue|Private camera direction|Bird <img>/);
+  assert.doesNotMatch(JSON.stringify(store.content.assembly.footage(other)),/PL01|Storm front|S01-C01/);
+  store.library.unpin(p,file);
+  assert.deepEqual(view().map(f=>f.id),[sameBytes]);
+});
+
+test('search project footage offline in the tab and load only the chosen marked video on mobile',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:45000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-footage-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:dir});
+  const {origin,p,store,accessKey}=await studio(t,{libraryFiles});
+  const {log,pin,anchor}=slate(store,p);
+  const file=id(),path=join(dir,file);
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24',
+    '-frames:v','24','-threads','2','-c:v','libx264','-f','mp4',path]);
+  const bytes=await readFile(path),sha256=createHash('sha256').update(bytes).digest('hex');
+  store.library.pinReviewedMovie(p,{label:'24 frames · 24 fps · silent',title:'Beacon',tool:'GameBrain · First pass upload',
+    credit:'First pass · Reference f14 · MP4 '+sha256,rights:'Private'},
+    {id:file,kind:'video',filename:'first-pass.mp4',preview:'video/mp4',size:bytes.length,sha256},noop);
+  const shot=await log.log(p,anchor,input(file,{start:'0',end:'1'}),noop,noop);
+  log.review(p,shot.id,decision());
+  const cut=store.content.create(p,{title:'Dawn',format:'landscape'});
+  for(const start of ['0','0.2'])store.content.addClip(p,cut,{versionId:file,start,end:'0.9'});
+  store.library.pinReviewedMovie(p,{label:'3 frames · 60 fps · silent',title:'Blink',tool:'GameBrain · Titles and captions',
+    credit:'Captioned preview · First hold f1 · MP4 '+sha256,rights:'Private'},
+    {id:id(),kind:'video',filename:'captioned.mp4',preview:'video/mp4',size:bytes.length,sha256},noop);
+  for(let i=0;i<240;i++)pin('Camera '+i);
+  const browser=await (await import('playwright-core')).chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],seen=[],get=k=>page.locator('[data-fp-'+k+']');
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/studio/projects/'+p+'/content/footage');
+  page.on('request',r=>seen.push(r.url()));
+  await get('count').filter({hasText:'242 clips'}).waitFor();
+  await get('next').tap();
+  assert.match(await get('count').innerText(),/11–20/);
+  await get('search').fill('Blink');
+  await get('list').getByText('Blink').tap();
+  assert.equal(await get('work').getByText('Start a cut').count(),0);
+  assert.match(await get('status').innerText(),/at least 0\.1 seconds/);
+  await get('back').tap();
+  await get('search').fill('Dawn S01-c01-t01');
+  await get('filter').selectOption('keep');
+  assert.equal(await get('count').innerText(),'1 clip');
+  await get('list').getByText('Beacon').tap();
+  assert.equal(await get('uses').locator('li').count(),3);
+  assert.ok(await get('uses').getByText('S01-C01-T01 · Signal').getAttribute('href').then(x=>x.endsWith('#take-'+shot.id)));
+  assert.deepEqual(seen,[]);
+  await get('screen').getByText('See frame 15').tap();
+  await get('status').filter({hasText:'Marked frame 15 of 24'}).waitFor();
+  const film=get('screen').locator('video');
+  assert.equal(await film.evaluate(v=>Math.floor(v.currentTime*24)),14);
+  assert.ok(seen.length&&seen.every(url=>url.endsWith('/'+file+'/preview')));
+  await get('back').tap();
+  assert.equal(await film.count(),0);
+  assert.ok(await get('list').locator('button').evaluate(el=>el===document.activeElement));
+  await get('filter').selectOption('new');
+  assert.ok(await get('empty').isVisible());
+  await get('reset').tap();
+  await page.setViewportSize({width:1280,height:812});
+  await get('filter').selectOption('many');
+  assert.equal(await get('title').innerText(),'Beacon');
+  assert.equal(await film.count(),0);
+  await page.setViewportSize({width:320,height:740});
+  await get('list').getByText('Beacon').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+});
+
 test('a selected pin can start a shot once and suggests a time only inside the chosen trim',async t=>{
   const {p,other,store,send}=await studio(t,{libraryFiles:{checkFootage:async()=>{}}});
   const {pin}=slate(store,p),video=pin('Camera take'),another=pin('Other');

@@ -155,6 +155,7 @@ export function studioShelf(path,project,shelf,access,create,e){
       <div><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1></div>
       <nav aria-label="Content Studio">
         <a href="#departments">Find a tool</a>
+        <a href="${path}/content/footage">Footage</a>
         <a href="${path}/canvas">Team chat</a>
         ${access.assembly?`<a class="action" href="${path}/content/assembly">Assemble clips</a>`:''}
         ${cuts.length?'<a class="quiet" href="#new-cut">New cut</a>':''}

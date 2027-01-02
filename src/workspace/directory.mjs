@@ -55,6 +55,7 @@ const tools={
   Film:[
     ['story-lab/short','Direct a short film','make movie two shots cut film crew video'],
     ['content/storyboards','Storyboards','shots animatic board imported director rough cut sequence'],
+    ['content/footage','Project footage','find video clip pinned library asset code take log keeper where used frame notes reference rough cuts'],
     ['content/assembly','Assemble clips','start rough cut pinned footage trims combine reorder sequence timeline montage bloodshot edit video','library'],
     ['content','Content Studio','edit film timeline movie footage clips render export captions bloodshot mix balance sound color light preview'],
     ['content/matches','Match shots','shoot progress unfinished shots footage missing pin keeper shot search continuity character costume clothing wardrobe props places compare references file check changes between shots'],
