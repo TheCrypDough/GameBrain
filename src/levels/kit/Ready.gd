@@ -4,6 +4,7 @@ extends Node
 # the export tool. Keep an invalid or missing configuration visible.
 const MARKER = "@@MARKER@@"
 const GAME = "@@GAME@@"
+const FILM = "@@FILM@@"
 
 func _ready():
     call_deferred("_check_boot")
@@ -18,8 +19,25 @@ func _check_boot():
         else:
             push_error("The main game scene did not open its saved rules.")
 
+static func has_scenes() -> bool:
+    if FILM.is_empty():
+        return true
+    var data = JSON.parse_string(FileAccess.get_file_as_string("res://" + FILM))
+    var rows = data.get("films") if data is Dictionary else data
+    if not rows is Array or rows.is_empty():
+        return false
+    for row in rows:
+        if not row is Dictionary or not row.get("file") is String:
+            return false
+        if not ResourceLoader.exists("res://" + row.file):
+            return false
+    return true
+
 static func is_playable(game) -> bool:
     if not is_instance_valid(game) or not game.is_node_ready():
+        return false
+    if not has_scenes():
+        push_error("A saved film is missing. Restore the clip and its scene list before building.")
         return false
     if GAME in ["puzzle","tactics","squad","survival","runmap","racing"]:
         return game.get("valid") == true and game.play.mode == GAME and not game.play.state.moves.is_empty()

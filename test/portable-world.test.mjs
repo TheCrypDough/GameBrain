@@ -1398,6 +1398,32 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
   assert.equal(await readFile(join(workspace, 'project.godot'), 'utf8'), 'unrelated workspace');
 });
 
+async function attachPlayerFilms({ id, root, store, playerGames }, pairs) {
+  const {assembleCinematics, cinematicSource} = await import('../src/game-cinematics.mjs');
+  const {parseCaptions} = await import('../src/captions.mjs');
+  const {webBuilds, libraryFiles} = playerGames;
+  const reel = 'private-shot.mp4';
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', ['-v', 'error', '-nostdin',
+    '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=330',
+    '-c:v', 'libx264', '-c:a', 'aac', '-t', '1.4', '-threads', '1', join(root, reel)], {windowsHide:true, timeout:12000});
+  const importer = createLibraryFiles({sourceDirectory:root, storageDirectory:join(root, 'library')});
+  const {assetId, versionId} = await importer.attach(reel, source => store.library.save(null,
+    { title: 'Take', label: 'For the opening', credit: 'Private production' }, source));
+  store.library.pin(id, assetId, versionId);
+  const captions = parseCaptions({label:'English', language:'en', cues:'00:00.000 --> 00:01.100\nWatch the light.'});
+  const scenes = new Map([[versionId, {durationSeconds:1.4, captions}]]);
+  const ids = [];
+  for (const [revisionId, when0] of pairs) {
+    const {build} = store.revisionWebBuild(id, revisionId);
+    const source = await cinematicSource(webBuilds, build);
+    const fields = { label: 'Cut', fingerprint: source.fingerprint, when0, clip0: versionId };
+    ids.push(await assembleCinematics({projectId:id, revisionId, build, source, fields, store, webBuilds, libraryFiles, scenes},
+      (_label,movie) => store.addRevision(id,{destination:'browser',label:'With movie ' + when0,notes:'First cut'}, null,null,movie)));
+  }
+  store.library.unpin(id, versionId);
+  return ids;
+}
+
 const desktopGodot = process.env.GAMEBRAIN_TEST_PLAYER_DESKTOP;
 test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes independent desktop startup' : 'stages only approved desktop sources'),
   { skip: !['linux', 'win32'].includes(process.platform), timeout: 300_000 }, async t => {
@@ -1433,6 +1459,9 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
   const puzzleId = store.workflows.ruleGames.built(id, rule);
   const stealth = project + '/revisions/' + stealthId + '/play';
   const puzzle = project + '/revisions/' + puzzleId + '/play';
+  const cuts = process.env.GAMEBRAIN_TEST_FFMPEG ? await attachPlayerFilms({id, root, store, playerGames},
+    [[stealthId, 'alert'], [puzzleId, 'first-switch']]) : [];
+  const films = cuts.map(cut => project + '/revisions/' + cut + '/play');
   const preview = async play => (await send(play)).text();
   assert.ok((await preview(rulePage)).includes(puzzle + '#desktop-game'));
   assert.ok((await preview(project + '/levels/' + take.id)).includes(stealth + '#desktop-game'));
@@ -1471,9 +1500,15 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
     // Exercise the approval boundary and actual source regeneration without an installed editor.
     runner.freezePlayerGame = source => withPlayerProject({ ...playerGames, scratchRoot: scratch }, source, async directory => {
       const settings = JSON.parse(await readFile(join(directory, 'gamebrain-godot.json')));
-      if ([stealthId, puzzleId].includes(source.revisionId)) {
+      if ([stealthId, puzzleId, ...cuts].includes(source.revisionId)) {
         const names = await readdir(directory);
-        assert.ok(names.includes(source.revisionId === puzzleId ? 'rules.json' : 'course.json'));
+        const rules = [puzzleId, cuts[1]].includes(source.revisionId);
+        assert.ok(names.includes(rules ? 'rules.json' : 'course.json'));
+        if (cuts.includes(source.revisionId)) {
+          const data = JSON.parse(await readFile(join(directory, rules ? 'films.json' : 'course.json')));
+          assert.deepEqual((rules ? data : data.films)[0].captions, [[0, 1100, 'Watch the light.']]);
+          assert.ok(names.includes('clip-1.ogv') && !names.some(name => /\.(mp4|webm)$/u.test(name)));
+        }
         assert.ok(!names.some(name => ['index.html', 'level.json', 'README.md'].includes(name)));
       } else {
         const receipt = JSON.parse(await readFile(join(directory, source.revisionId === storyId ? 'story-build.json'
@@ -1487,10 +1522,19 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
   assert.equal((await send(target(project + '/revisions/' + copy + '/play'), fields(puzzle))).status, 409);
   await assert.rejects(withPlayerProject({ ...playerGames, scratchRoot: scratch, android: true },
     { projectId: id, revisionId: puzzleId, manifest: fields(puzzle).manifest }, () => assert.fail()), /desktop build/);
-  for (const play of [boat, flight, stealth, puzzle, story]) {
-    const auto = play === story || play === puzzle;
+  if (films.length) {
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(withPlayerProject({ ...playerGames, scratchRoot: scratch },
+      { projectId: id, revisionId: cuts[0], manifest: fields(films[0]).manifest, signal: controller.signal },
+      () => assert.fail()), /build stopped/);
+    assert.deepEqual(await readdir(scratch), []);
+  }
+  for (const play of [boat, flight, stealth, ...films, puzzle, story]) {
+    const auto = play === story || play === puzzle || play === films[1];
     if (auto) store.missions.saveScope(id, { ...scope, mode: 'yolo' });
     const page = await preview(play);
+    assert.equal(page.includes('Includes saved film scenes'), films.includes(play));
     assert.ok(page.includes((auto ? 'Start ' : 'Draft ') + system + ' build and test'));
     const form = page.match(/<form method="post" action="[^"]+\?direct=desktop">([\s\S]*?)<\/form>/u)[1];
     const request = Object.fromEntries([...form.matchAll(/name="(\w+)" value="([^"]+)"/gu)].map(([, key, value]) => [key, value]));
