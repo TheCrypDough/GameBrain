@@ -5779,6 +5779,8 @@ The reader accepts up to 500 studies in a 2 MiB GameBrain field guide. It reads 
 
 ### Canvas specialist questions
 
+In **Ask the team**, a proposed or returning team opens with its recipients grouped by department. Choose **All roles** or type a name, craft or department to add someone. **Your team** returns to the checked names. Uncheck anyone you want to leave out. **Clear** removes everyone from the selection. **Cancel** discards your changes. **Use team** puts the recipients in your draft. You still decide when to send it.
+
 For a new project on a host with specialist text planning enabled, choose **Set up team chat** directly in **Live Canvas**. Start with **Mission approval** to review each mission. **Scoped YOLO** permits planning missions in this project to start when sent. The shortcut creates a private workspace and grants Plan to the specialist conversation worker and Main Studio Agent. No files to edit, rendering privileges or release permissions are added. It leaves your draft and any private guide in the tab. No question goes to a model during setup.
 
 Choose **Include studio lead reviews** to allow planning by the Producer and Creative Director as well. On a standard chat-only setup you can add these permissions later with **Enable studio lead reviews**. The current mode stays in force. An unfinished mission, changed permission record or custom setup requires a check in Missions. Review any unsent question and its recipients again after a change.
