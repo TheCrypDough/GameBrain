@@ -10,9 +10,12 @@ function designer(){
     <div class="tr-design">${fields}</div>
     <div class="tr-line">
       <button type="button" data-shot-add>Add move and preview</button>
-      <button type="button" data-shot-series>Try a 3-shot opening</button>
     </div>
-    <p data-shot-guide>For an empty timeline, try a 9-second opening. Push toward the start, track along the low stop and rise over the high stop. Undo removes all three.</p>
+    <div class="tr-line">
+      <button type="button" data-shot-landing>Glide into play · 4 s</button>
+      <button type="button" data-shot-series>Tour the land · 9 s (3 shots)</button>
+    </div>
+    <p data-shot-guide>Glide into play uses your Movement for the first shot, then descends to the starting view. Tour the land visits three stops. Both use preset lenses and timing. Undo removes the whole sequence.</p>
     <p data-shot-error role="status"></p>
   </details>`;
 }
