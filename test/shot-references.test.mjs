@@ -6,11 +6,11 @@ import {assetCodes,mentions} from '../src/references/codes.mjs';
 import { newMove } from '../src/moves/path.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-function setup(t){
+function setup(t,medium='film'){
   const store=openStudio(':memory:');
   t.after(()=>store.close());
   const project=media=>store.createProject({title:'Out of the fog',description:'Private',creator:'Author',media});
-  const film=project('film'), game=project('game');
+  const film=project(medium), game=project('game');
   const board=store.storyboards.create(film,{requestId:randomUUID(),title:'Porthole',format:'landscape',intent:'Signal the pilot.'});
   const shot=randomUUID();
   store.storyboards.update(film,board,'add',shot,{expected:'1',title:'Beacon',picture:'A red lamp above the pilot.',notes:'Unsent sound direction'});
@@ -766,6 +766,105 @@ test('the match desk defaults only to a recorded selection while its trim stays 
   assert.ok(read(6).checks.some(text=>text.includes('footage is no longer pinned')));
 });
 
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createOllamaBackend} from '../src/ollama-runner.mjs';
+import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
+import {realpath} from 'node:fs/promises';
+import {reviewPart} from '../src/review-questions.mjs';
+import {continuityExercise} from '../src/register/continuity-exercise.mjs';
+import {crafts} from '../src/screenplay/breakdown-exercise.mjs';
+
+test('the continuity crew follows the asset and the medium, even before footage is pinned',t=>{
+  const ctx=setup(t,'game'),{store,film:p,anchor,game:other}=ctx;
+  const {fields}=coatPair(ctx),{board}=anchor;
+  const id=store.matches.save(p,board,4,fields),subject='continuity.'+id;
+  const draft=studioWorkReview(store,p,subject);
+  assert.deepEqual(draft.crew,['continuity-editor','fashion-and-costume-designer','film-director','editor','playability-specialist']);
+  assert.deepEqual(Object.keys(draft.parts.continuity.cues),['Plans']);
+  assert.throws(()=>studioWorkReview(store,other,subject),e=>e.status===404);
+  assert.equal(reviewPart(draft,draft.question+' change','editor'),undefined);
+  assert.equal(reviewPart(draft,draft.question,'producer'),undefined);
+  for(const [code,[specialist]] of Object.entries(crafts)){
+    const plan={code,cues:{Plans:'Compare references.'}};
+    const exercise=continuityExercise(specialist,plan);
+    assert.equal(exercise.read('{"side":"Edges","test":"one"}'),undefined);
+    assert.ok(exercise.read('{"side":"Plans","test":"two"}').includes(crafts[code][2]));
+  }
+});
+
+async function askAboutCut(t,ctx,runner,board,record,page){
+  const {store,root,base,origin,send,film:p,game:other}=ctx;
+  const subject='continuity.'+record.id;
+  const packets=[],live=process.env.GAMEBRAIN_TEST_CONTINUITY_OPENBOT;
+  const model=live?createOllamaBackend({model:live}):{
+    provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
+    async complete({format}){
+      assert.deepEqual(format.required,['side','test']);
+      const answer={side:['Inside','Edges','Marked','Inside'][packets.length-1],test:format.properties.test.enum[0]};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(answer)}};
+    }
+  };
+  const watched={...model,async complete(args){
+    packets.push(args.messages[1].content);
+    return model.complete(args);
+  }};
+  const scratchRoot=await mkdtemp(join(tmpdir(),'gb-continuity-'));
+  const backend=live?createOpenBotTextBackend({backend:watched,scratchRoot,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):watched;
+  Object.assign(runner,createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();await rm(scratchRoot,{recursive:true,force:true,maxRetries:3})});
+  const scopeId=missions.saveScope(p,{workspace:await realpath(root),mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const review=studioWorkReview(store,p,subject);
+  const el=s=>page.locator(s);
+  assert.equal(review.version,1);
+  assert.equal(review.crew.length,4);
+  assert.match(review.question,/A \+0.749 s and B \+0.200 s/u);
+  assert.ok(review.link.endsWith('#decision-'+record.id));
+  await el('[data-crew="'+record.id+'"] a[href*="studioWork="]').tap();
+  await page.waitForURL(origin+base+'/canvas?studioWork='+subject);
+  await el('[data-reference-crew]').tap();
+  assert.equal(await el('#lc-text').inputValue(),review.question);
+  assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),review.crew.toSorted());
+  assert.equal(store.missions.list(p,5).length,0);
+  const fields={id:randomUUID(),scopeId,studioWork:subject,brief:review.question,askTeam:'yes',
+    ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
+  const result=await send(base+'/canvas',fields);
+  assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-350):'');
+  const mission=result.headers.get('location').split('/').at(-1);
+  const details=missions.details(p,mission);
+  assert.equal(details.state,'draft');
+  assert.equal(packets.length,0);
+  missions.authorize(p,mission,'mission',details.reviewKey);
+  for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
+  const {tasks}=missions.details(p,mission);
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  assert.ok(packets.length>=4&&packets.length<=8);
+  for(const msg of packets){
+    assert.match(msg,/Shot 1 to shot 3/u);
+    assert.doesNotMatch(msg,/Check the sleeve|Signal|Lightning|Reverse|Secret costume|Pilot jacket|WD01|private-original-|Out of the fog|The change is planned/iu);
+    assert.ok(![board,p,record.id,record.earlier].some(id=>msg.includes(id)));
+    assert.equal(Object.values(review.parts.asks).filter(q=>msg.includes(q)).length,1);
+  }
+  const route=base+'/content/matches/'+board+'/7?crew='+record.id;
+  for(const wrong of [route.replace('/7?','/6?'),route.replace(p,other),route.replace(board,randomUUID())])
+    assert.equal((await send(wrong)).status,404);
+  const response=await send(route);
+  assert.match(response.headers.get('cache-control'),/no-store/u);
+  const {rows}=await response.json();
+  assert.equal(rows.length,4);
+  assert.equal(new Set(rows.map(r=>r.check)).size,4);
+  for(const r of rows)assert.ok(['1/3/749/200/wipe/31/50/50','1/3/749/0/pair/50/-/-','1/3/499/250/pair/50/-/-'].includes(r.watch));
+  await page.keyboard.press('Escape');
+  await el('a[href$="#decision-'+record.id+'"]').first().tap();
+  await page.waitForURL(origin+base+review.link);
+  return rows;
+}
+
 test('a view belongs to one pair and trim, rejects changed retries and survives an unpin',t=>{
   const ctx=setup(t),{film,game,anchor,store,pin}=ctx;
   const {last,fields}=coatPair(ctx),{board}=anchor,file=pin('Timing','video');
@@ -795,8 +894,8 @@ test('a view belongs to one pair and trim, rejects changed retries and survives 
 });
 
 test('compare actual trims across an insert, return private timings and keep a separate decision',
-  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:45000},async t=>{
-  const ctx=await studio(t),{origin,cookie,base,store,root,pin,film,anchor,send}=ctx;
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:process.env.GAMEBRAIN_TEST_CONTINUITY_OPENBOT?240000:45000},async t=>{
+  const runner={},ctx=await studio(t,runner),{origin,cookie,base,store,root,pin,film,anchor,send}=ctx;
   const {last,first,second}=coatPair(ctx),{board}=anchor;
   const {execFile}=await import('node:child_process');
   const path=join(root,'gesture.mp4');
@@ -902,9 +1001,35 @@ test('compare actual trims across an insert, return private timings and keep a s
   await loaded();
   await el('[data-close]').tap();
   await page.waitForFunction(()=>!document.querySelector('[data-footage] video'));
+  const [now,old]=store.matches.open(film,board,7).history;
+  const rows=await askAboutCut(t,ctx,runner,board,old,page);
+  const section=el('[data-crew="'+old.id+'"]');
+  assert.equal(store.matches.replies(film,now.id,board,7,false).length,0);
+  await el('[data-mc-form] summary').tap();
+  await reason.fill('Unfinished.');
+  await section.locator('[data-responses]').tap();
+  await section.locator('[data-refresh]').tap();
+  await section.locator('article').first().waitFor();
+  assert.equal(await section.locator('article').count(),4);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await section.locator('[data-recall]').count(),new Set(rows.map(r=>r.watch)).size);
+  await section.locator('[data-recall]').first().tap();
+  await loaded();
+  assert.equal(await el('[data-crew-cue] span').textContent(),rows[0].check);
+  const other=rows.slice(1).find(r=>r.watch===rows[0].watch);
+  if(other){
+    await el('[data-next-cue]').tap();
+    assert.equal(await el('[data-crew-cue] span').textContent(),other.check);
+  }
+  const [,,t1,t2]=rows[0].watch.split('/');
+  assert.deepEqual(await times(),[125+Number(t1),2125+Number(t2)]);
+  await el('[data-close]').tap();
+  assert.equal(await reason.inputValue(),'Unfinished.');
+  assert.equal(store.storyboards.get(film,board).version,7);
   assert.ok(net.every(u=>u.startsWith(origin+'/')));
   assert.deepEqual(errors,[]);
   store.library.unpin(film,file);
+  assert.ok(store.matches.replies(film,old.id,board,7,false).every(r=>!r.watch));
   const stale=await (await send(url)).text();
   assert.doesNotMatch(stale,/data-check-footage|data-footage|data-recall|Secret costume/u);
 });

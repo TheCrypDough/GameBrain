@@ -62,6 +62,10 @@ function footage(view,e){
           <h2 id="footage-heading">Check footage · v${view.board.version}</h2>
           <button class="quiet" type="button" data-close>Close</button>
         </div>
+        <div data-crew-cue class="mc-cue" hidden>
+          <div aria-live="polite"><b></b><span></span></div>
+          <button class="quiet" type="button" data-next-cue>Next check</button>
+        </div>
         ${comparisonTools()}
         <div class="tk-grid" data-sides="2">
           ${['A','B'].map((letter,i)=>`<section class="tk-screen" data-side="${i}">
@@ -96,6 +100,14 @@ function comparison(view,c,e){
       ${playable?`<button class="quiet" type="button" data-recall="${e(row.watch)}">Reopen view</button>`:
         '<small>Check both project pins to reopen this view.</small>'}</div>`;
   };
+  const crew=row=>`<section class="mc-consult" data-crew="${row.id}" aria-label="Review decision ${row.revision}">
+    <div class="mc-links">
+      <a href="${root}/canvas?studioWork=continuity.${row.id}">Ask the crew →</a>
+      <button type="button" class="quiet" data-responses aria-expanded="false">Show replies</button>
+      <a href="${root}/decisions?shot=match.${row.id}">Directing rule →</a>
+    </div>
+    <div data-advice hidden aria-live="polite"></div>
+  </section>`;
   const repair=target(root,slot(view,to))+'&amp;copy='+to.set.id+'&amp;restore='+from.set.id+'&amp;family='+code+'#ref-work';
   const pair=(s,rows)=>`<section><a href="${setLink(root,s.set.id)}">${sequence(s,e)}</a>
     <small>${s.take?.reference_id===s.set.id?s.take.slate:'Plan'} · Set v${s.set.version}</small>
@@ -109,7 +121,7 @@ function comparison(view,c,e){
         '<span>Review the set to check missing or multiple files before replacing a reference.</span>'}
       <a href="${root}/content/takes/${view.board.id}/${view.board.version}/${to.shot.id}">Compare takes</a>
     </div>
-    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p>${replay(last)}<a href="${root}/decisions?shot=match.${last.id}">Directing rule →</a>`:''}
+    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p>${replay(last)}${crew(last)}`:''}
     <details data-mc-form ${last?'':'open'}><summary>${last?'Update decision':'Was this intentional?'}</summary>
       <form method="post" action="${view.path}">
         ${inputs({request:randomUUID(),prior:last?.id||'',earlier:from.set.id,later:to.set.id,asset:code,picks:view.picks.join(',')})}
@@ -127,7 +139,7 @@ function comparison(view,c,e){
         <button class="quiet" type="submit">Save decision</button><output role="status"></output>
       </form></details>
     ${history.length>1?`<details><summary>Earlier decisions · ${history.length-1}</summary><ol>
-      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p>${replay(row)}<a href="${root}/decisions?shot=match.${row.id}">Directing rule →</a></li>`).join('')}</ol></details>`:''}
+      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p>${replay(row)}${crew(row)}</li>`).join('')}</ol></details>`:''}
   </article>`;
 }
 function appearances(view,e){

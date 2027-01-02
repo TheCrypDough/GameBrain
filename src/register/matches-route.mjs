@@ -12,6 +12,11 @@ export async function matchRoute([,p,id,v],tools){
     return redirect(response,path+'?'+choices.join('&')+'#decision-'+note);
   }
   if(request.method!=='GET')throw new StudioError('Open a shot comparison to continue.',405);
+  if(id&&query.size===1&&query.has('crew')){
+    const note=query.get('crew');
+    const rows=store.matches.replies(p,note,id,version,project.media==='game');
+    return tools.reply(response,{id:note,rows});
+  }
   const picks=query.getAll('set');
   const use=query.get('use');
   if((query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');

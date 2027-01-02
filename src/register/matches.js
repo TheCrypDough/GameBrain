@@ -1,4 +1,4 @@
-import {readView} from './look.mjs';
+import {readView,viewLabel} from './look.mjs';
 
 const room=document.querySelector('[data-shot-matches]');
 const screen=room.querySelector('[data-footage]');
@@ -46,6 +46,81 @@ if(screen){
     }
   });
 }
+// Fetch advice for one decision on demand. Refreshing must never replace a
+// draft, jump to a newer note or open footage without the creator's click.
+function suggestions(rows){
+  const groups=new Map();
+  const line=(parent,tag,text)=>{
+    const el=document.createElement(tag);
+    el.textContent=text;
+    parent.append(el);
+    return el;
+  };
+  for(const {author,body,watch,side,why,check} of rows){
+    // Only combine identical comparisons. Free-form replies stay intact.
+    const key=side?JSON.stringify([side,why,watch]):Symbol();
+    let group=groups.get(key);
+    if(!group){
+      group=document.createElement('div');
+      group.className='mc-proposal';
+      groups.set(key,group);
+      if(side){
+        line(group,'strong',side);
+        line(group,'p',why);
+        const v=screen&&readView(watch);
+        if(v){
+          const open=line(group,'button','Try · '+viewLabel(v));
+          open.dataset.recall=watch;
+          open.type='button';
+          open.className='quiet';
+        }
+      }
+    }
+    const item=line(group,'article','');
+    line(item,'b',author);
+    line(item,'p',body??check);
+  }
+  return groups.values();
+}
+room.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-responses],[data-refresh]');
+  if(!button||button.disabled)return;
+  const group=button.closest('[data-crew]'),toggle=group.querySelector('[data-responses]');
+  const box=group.querySelector('[data-advice]'),id=group.dataset.crew;
+  if(button===toggle&&!box.hidden){
+    toggle.textContent='Show replies';
+    toggle.setAttribute('aria-expanded','false');
+    box.hidden=true;
+    return;
+  }
+  const focused=document.activeElement===button;
+  toggle.disabled=true;
+  toggle.setAttribute('aria-expanded','true');
+  toggle.textContent='Hide replies';
+  box.hidden=false;
+  box.textContent='Checking replies…';
+  try{
+    const response=await fetch(location.pathname+'?crew='+id,{mode:'same-origin',redirect:'error'});
+    if(!response.ok)throw new Error();
+    const data=await response.json();
+    if(data.id!==id)throw new Error();
+    box.textContent=data.rows.length?'':'No shared replies yet. Open Ask the crew to prepare a question.';
+    box.append(...suggestions(data.rows));
+  }catch{
+    box.textContent='Could not load the replies. Check your Studio connection.';
+  }finally{
+    const refresh=document.createElement('button');
+    refresh.type='button';
+    refresh.className='quiet';
+    refresh.textContent='Refresh replies';
+    refresh.dataset.refresh='';
+    box.append(document.createElement('br'),refresh);
+    toggle.disabled=false;
+    if(focused&&document.activeElement===document.body&&group.isConnected){
+      (button===toggle?toggle:refresh).focus({preventScroll:true});
+    }
+  }
+});
 const search=room.querySelector('.mc-search');
 if(search){
   const input=search.querySelector('input'),status=search.querySelector('select');
