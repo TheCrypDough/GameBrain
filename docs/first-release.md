@@ -5417,6 +5417,18 @@ Windows Chrome at 390 CSS pixels played a browser fixture, submitted a rating an
 
 Windows Chrome at 390 CSS pixels opened a shareable creator profile from a published game, signed in to Community, followed the creator and opened their mixed game and film feed. Studio manages the bio and links. Schema 39 gives each existing exact creator credit a persistent profile ID. The regression verified account isolation, persistence across restart, only current public releases in Following, and removal of a follow after all of that creator’s releases became unavailable. Public deployment and independent creator account ownership remain open. [Creator profile tests](../test/creator-profiles.test.mjs)
 
+### Share one story across releases
+
+Open a project’s **Creator profile → Story worlds**. Pick two or three current Discover releases credited to that creator. Try a trailer first and the playable game second. Give the world a title and one invitation. Use the introductions to tell a visitor why each part is worth opening. The order is a suggestion. A visitor can start anywhere.
+
+1. Choose **Save private preview**. Check the covers, text and destinations. An older public version stays in place while you edit.
+2. Confirm the saved version and choose **Publish world** only when everyone who can reach this Discover site may see it. The link appears on the creator page and the selected releases. **Share this world** gives the address on this host. Giving someone a local address does not put the site online.
+3. **Hide public world** takes down the shared page and its links. Each release keeps its own publication, destinations, ratings and feedback.
+
+A replacement, withdrawal or moderation hold on a selected release pauses the whole page. Restoring the exact selection can make it visible again. Hide the world to prevent that. To use a new release, select it, save the preview and confirm again. If another tab changed the world first, reopen it before saving.
+
+Schema 281 keeps versioned invitations and a separate public selection. Studio still has one owner. [Story world checks](../test/story-world.test.mjs) cover migration, stale decisions, restart, release changes, independent creator credits and a phone visitor.
+
 ### Release details and Discover filters
 
 Owners can save optional release details for a specific game, film or other revision. Genre and platform filters combine with format, search, and sort on Discover, profiles, and Following. The release page and hosted player show the saved instructions and disclosures, and the JSON export includes the same details. Schema 40 preserves existing listings with no details. Published details stay with their revision.

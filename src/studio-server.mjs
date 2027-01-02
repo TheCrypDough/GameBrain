@@ -121,6 +121,7 @@ import { referenceRoute } from './references/route.mjs';
 import {registerRoute} from './register/route.mjs';
 import {takeTrials} from './register/take-trial.mjs';
 import {takeRoute} from './register/takes-route.mjs';
+import {worldPage,worldStudio} from './worlds/page.mjs';
 import {matchRoute} from './register/matches-route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
@@ -374,6 +375,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./worlds/style.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./register/page.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./responsibilities/crew.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./workspace/entrance.css',import.meta.url),'utf8') + '\n' +
@@ -754,6 +756,8 @@ const feedbackResultRoute = new RegExp(`^/community/feedback/(${uuid})/releases/
 const communityReturn = new RegExp(`^(?:/(?:releases|projects)/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
 const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
 const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
+const worldRoute = new RegExp(`^/worlds/(${uuid})$`);
+const worldStudioRoute = new RegExp(`^/studio/creators/(${uuid})/worlds(?:/(${uuid}))?$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
@@ -2035,11 +2039,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           sort: ['trending', 'opened', 'votes'].includes(sort) ? sort : 'newest'
         };
         return page(response, catalogPage(store.catalog(filters), { ...filters, origin, profile, viewer,
+          worlds: profile && !filters.filter && !filters.search && !filters.genre && !filters.platform
+            ? store.worlds.links(profile.id) : [],
           followers: profile && store.creators.followers(profile.id, viewer?.id),
           followed: following ? store.creators.followed(viewer.id) : null,
           followedProjects: following ? store.announcements.followed(viewer.id) : [],
           upcoming: filters.sort === 'newest' && !filters.genre && !filters.platform ? store.announcements.upcoming(filters) : [],
           featured: path === '/' && store.spotlight.featured() }));
+      }
+
+      const world = path.match(worldRoute);
+      if (world && method === 'GET') {
+        response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; img-src 'self'");
+        return page(response, worldPage(store.worlds.public(world[1]), origin));
       }
 
       const spotlight = path.match(spotlightRoute);
@@ -2113,6 +2125,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             { viewer, vote, rating, reported, target, targets, parent: store.releaseParent(id),
               linkedReport: store.feedbackFollowups.linkedReportState(viewer?.id, id),
               projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id),
+              worlds: store.worlds.links(entry.creator_id,id),
               recommendations: store.releaseRecommendations(entry, target, targets) }));
         }
         if (method === 'GET' && operation === 'play') {
@@ -4214,6 +4227,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!voice) response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
             `; script-src '${guideHash}' '${specialistHash}' '${directoryHash}'`);
           return page(response,studioHome(overview,departments,missionDispatch,voice,firstVisit,specialistHash,directoryHash));
+        }
+        const editWorld = path.match(worldStudioRoute);
+        if (editWorld) {
+          const [,creator,id] = editWorld;
+          back = path;
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; img-src 'self'");
+            return page(response,worldStudio(store.worlds.studio(creator,id)));
+          }
+          if (method === 'POST') {
+            const fields = await formFields(request, 16384);
+            const input = Object.fromEntries(fields);
+            if (fields.size !== Object.keys(input).length ||
+                (input.intent === 'publish' && fields.size !== 3) || (input.intent === 'hide' && fields.size !== 2))
+              throw new StudioError('Review the saved version again.');
+            if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.',401);
+            const saved = store.worlds.change(creator,id,input);
+            return redirect(response,`/studio/creators/${creator}/worlds/${saved}`);
+          }
         }
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {
