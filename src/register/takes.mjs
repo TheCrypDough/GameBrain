@@ -1,4 +1,5 @@
-import {isDeepStrictEqual} from 'node:util';
+import {sameDirection} from './shoot-index.mjs';
+import {keeperPlacement} from './keeper-placement.mjs';
 import {choice,required,StudioError} from '../studio-fields.mjs';
 import {clipTimes} from '../content-store.mjs';
 import {reviewAnswers} from '../review-answers.mjs';
@@ -72,11 +73,7 @@ const plain=(value,label,limit)=>{
     throw new StudioError('Use plain text for '+label+'.');
   return text;
 };
-export function sameDirection(source,current){
-  const selected=current.shots.find(s=>s.id===source.shot.id);
-  const look=s=>[s.title,s.picture,s.notes,s.still?.id,s.standIn];
-  return Boolean(selected&&source.board.format===current.format&&isDeepStrictEqual(look(selected),look(source.shot)));
-}
+export {sameDirection};
 
 const columns=`SELECT t.*,v.asset_id,a.title AS filename,v.label, p.version_id IS NOT NULL AS pinned,
   EXISTS (SELECT 1 FROM story_preview d WHERE d.take=t.id) AS hasStory,
@@ -290,5 +287,6 @@ export function takeStore(db,write,{storyboards,library,refs}){
     });
     return {id,take:take.id,mark,rows,pinned:!!take.pinned};
   }
-  return {index,open,get,log,review,decision,place,replies};
+  const placeKeepers=keeperPlacement({db,write,storyboards,file,get,identity});
+  return {index,open,get,log,review,decision,place,placeKeepers,replies};
 }
