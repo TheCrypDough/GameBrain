@@ -232,6 +232,12 @@ Use **File clip** or **Edit bins** to put a single video in several bins. One sh
 
 Removing a clip from a bin leaves pins, other bins, edits and takes intact. Unpinning the clip hides it until the original version is pinned again. If another device changed the bin, **Refresh bins** and check the new count before you save. Open Project footage again to load any new pins.
 
+#### Compare footage across bins
+
+Choose **Hold as A**, then search for another clip, even in a different bin. Choose **Compare with A** to start with two muted pictures. Move one clock, play to the end of the shorter clip and listen to one side at a time. Try **Wipe** for a framing change, **Blend** for a pose or **Difference** for movement. Use **Zoom 2×** to follow a detail.
+
+If both versions have a supported review frame, **Match review frames** lines up those two moments. The clocks now show the separate source times. **Align starts** returns to the beginning. Use **File A** or **File B** to keep a candidate in a bin. This changes no cut or keeper decision. Close the comparison to try another B. **Release A** clears the held clip in this tab.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.

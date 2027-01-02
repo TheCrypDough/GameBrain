@@ -5,7 +5,7 @@ export function filing({root,get,base,files,current,results,filter,changed}){
   const save=get('save-bin'),remove=get('remove-bin'),tip=get('bin-tip'),refresh=get('refresh');
   const one=get('file-one'),bulk=get('file-results'),error=get('failure'),rename=get('rename');
   const available=new Set(files.map(f=>f.id));
-  let bins,filed,selected=[],renaming=false,individual=false,busy=false;
+  let bins,filed,notice,selected=[],renaming=false,individual=false,busy=false;
   const clips=n=>n+(n===1?' clip':' clips');
   function load(data){
     bins=new Map(data.map(b=>[b.id,{...b,members:new Set(b.files.filter(id=>available.has(id)))}]));
@@ -56,8 +56,8 @@ export function filing({root,get,base,files,current,results,filter,changed}){
       clips(n)+' already here. Removing from this bin keeps your files, pins and cuts.':
       'Keep the exact versions here. You can file one clip in several bins without copying it.';
   }
-  function open(kind){
-    const file=current();
+  function open(kind,file=current(),onSave){
+    notice=onSave;
     renaming=kind==='rename';
     individual=kind==='one';
     selected=renaming?[]:kind==='all'?results().map(f=>f.id):[file.id];
@@ -103,6 +103,7 @@ export function filing({root,get,base,files,current,results,filter,changed}){
       const title=bins.get(id).name;
       tip.textContent=renaming?'Renamed bin to '+title+'.':action==='remove'?
         'Removed '+clips(ids.length)+' from '+title+'.':'Filed '+clips(ids.length)+' in '+title+'.';
+      if(notice){notice(tip.textContent);return}
       if(individual&&current()?.id===selected[0])get('file-note').textContent=tip.textContent;
       if(!get('panel').hidden&&root.hasAttribute('data-show'))one.focus({preventScroll:true});
       else if(renaming)rename.focus({preventScroll:true});
@@ -129,5 +130,5 @@ export function filing({root,get,base,files,current,results,filter,changed}){
   rename.onclick=()=>open('rename');
   load(JSON.parse(root.dataset.bins));
   root.dataset.bins='';
-  return {show,count,matches};
+  return {show,count,matches,file:(clip,done)=>open('one',clip,done)};
 }

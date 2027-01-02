@@ -208,6 +208,80 @@ test('contact sheet reads one visible page, distinguishes the saved frame from t
   assert.deepEqual(errors,[]);
 });
 
+test('hold across bins, match two marked frames and file the intended side on a phone',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:35000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-hold-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:dir});
+  const {origin,p,store,accessKey}=await studio(t,{libraryFiles});
+  const {bins}=store.content.assembly;
+  const path=join(dir,'pair.mp4');
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=320x180:rate=24',
+    '-frames:v','48','-threads','2','-c:v','libx264',path]);
+  const bytes=await readFile(path),sha256=createHash('sha256').update(bytes).digest('hex');
+  const put=async(title,mark)=>{
+    const file=id(),bin=id();
+    await writeFile(join(dir,file),bytes);
+    store.library.pinReviewedMovie(p,{label:'48 frames · 24 fps · silent',title,tool:'GameBrain · First pass upload',
+      credit:'First pass · Reference f'+mark+' · MP4 '+sha256,rights:'Original'},
+      {id:file,kind:'video',filename:'first-pass.mp4',preview:'video/mp4',size:bytes.length,sha256},noop);
+    bins.change(p,{id:bin,name:title,files:JSON.stringify([file]),action:'create',expected:'0'});
+    return {file,bin};
+  };
+  const first=await put('Alpha',3),second=await put('Beta',25);
+  const browser=await (await import('playwright-core')).chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  page.setDefaultTimeout(5500);
+  const errors=[],views=[],get=k=>page.locator('[data-fp-'+k+']');
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.url().endsWith('/preview'))views.push(r.url())});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+'/studio/projects/'+p+'/content/footage');
+  for(const {bin} of [first,second]){
+    await get('bin').selectOption(bin);
+    await get('list').locator('button').tap();
+    if(bin===second.bin)assert.deepEqual(views,[]);
+    await get('compare').tap();
+  }
+  const pair=get('pair'),side=k=>pair.locator('[data-'+k+']'),movies=pair.locator('video');
+  await get('match').tap();
+  assert.match(await side('clock').innerText(),/A 0.135 s · B 1.052 s/);
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-fp-pair] video'))
+    .every((v,i)=>!v.seeking&&Math.floor(v.currentTime*24)===(i?25:3)));
+  assert.equal(await side('scrub').getAttribute('max'),'1082');
+  for(const mode of ['wipe','blend','difference','pair']){
+    await pair.locator('[data-look="'+mode+'"]').tap();
+    assert.ok(await pair.evaluate(el=>el.scrollWidth<=el.clientWidth),mode);
+  }
+  const listen=side('listen');
+  await listen.nth(0).tap();await listen.nth(1).tap();
+  assert.deepEqual(await movies.evaluateAll(vs=>vs.map(v=>v.muted)),[true,false]);
+  await side('play').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-fp-pair] video').currentTime>.28);
+  await side('file-side').first().tap();
+  assert.ok(await movies.evaluateAll(vs=>vs.every(v=>v.paused)));
+  assert.match(await get('summary').innerText(),/Alpha/);
+  await get('to').selectOption('');
+  await get('name').fill('Favorites');
+  await get('save-bin').tap();
+  await side('monitor-status').filter({hasText:'Favorites'}).waitFor();
+  assert.deepEqual(bins.list(p).find(b=>b.name==='Favorites').files,[first.file]);
+  assert.equal(await get('title').innerText(),'Beta');
+  await get('match').tap();
+  assert.equal(await side('clock').textContent(),'0.000 s');
+  await get('dismiss').tap();
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-fp-pair] video')).every(v=>v.paused&&!v.getAttribute('src')));
+  await get('compare').tap();
+  await get('match').waitFor();
+  await page.keyboard.press('Escape');
+  await pair.waitFor({state:'hidden'});
+  await get('back').tap();
+  await get('release').tap();
+  assert.ok(await get('anchor').isHidden());
+  assert.deepEqual(errors,[]);
+});
+
 test('a selected pin can start a shot once and suggests a time only inside the chosen trim',async t=>{
   const {p,other,store,send}=await studio(t,{libraryFiles:{checkFootage:async()=>{}}});
   const {pin}=slate(store,p),video=pin('Camera take'),another=pin('Other');

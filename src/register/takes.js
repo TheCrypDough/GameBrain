@@ -1,4 +1,5 @@
 import {inspect,alignControls,pairLinks} from './inspect.js';
+import {playback} from './transport.mjs';
 import {playTake} from './play-take.js';
 import {takeReplies} from './take-replies.js';
 import {motionStrip} from './strip.mjs';
@@ -105,18 +106,13 @@ else if(pick('[data-pair-status]')&&/^#(?:watch-|pair\/)/u.test(location.hash)){
 }
 
 function startPlayer(){
-  const scrub=pick('[data-scrub]'),clock=pick('[data-clock]'),status=pick('[data-monitor-status]');
+  const scrub=pick('[data-scrub]'),status=pick('[data-monitor-status]');
   const cards=new Map(Array.from(page.querySelectorAll('[data-take]'),el=>[el.dataset.take,el]));
   const sides=Array.from(page.querySelectorAll('[data-side]'),section=>({
     section,select:section.querySelector('select'),movie:section.querySelector('video'),
     listen:section.querySelector('[data-listen]'),jump:section.querySelector('[data-review-link]')
   }));
-  const active=()=>sides.filter(s=>s.enabled);
-  let running=false,tick=0,session=0;
-  // The scrubber spans the overlap. Each mark is relative to its own
-  // trim, independent of the temporary playback alignment.
-  const position=s=>s.offset+Number(scrub.value);
-  const origin=s=>s.start+s.offset;
+  const {active,stop,seek,position,origin,setAudio}=playback(page,sides);
   const look=inspect(page);
   function prepare(id,time,note){
     const review=cards.get(id).querySelector('[data-note]'),form=review.querySelector('form');
@@ -159,53 +155,12 @@ function startPlayer(){
       active().length===2?'Aligned at each in point. Stops at the shorter trim. Set B to Solo A to see all of A.':
       'Time starts at the in point. The out point is excluded.';
   }
-  function read(ms){
-    const value=Math.min(+scrub.max,Math.max(0,Math.round(ms)));
-    scrub.value=value;
-    const two=active().some(s=>s.offset);
-    clock.toggleAttribute('data-both',two);
-    clock.textContent=two?
-      active().map((s,i)=>(i?'B ':'A ')+(position(s)/1000).toFixed(3)+' s').join(' · '):
-      (value/1000).toFixed(3)+' s';
-  }
-  function seek(ms){
-    read(ms);
-    for(const side of active()){
-      if(side.movie.readyState)side.movie.currentTime=(side.start+position(side))/1000;
-    }
-  }
-  function stop(){
-    session++;running=false;cancelAnimationFrame(tick);
-    for(const {movie} of sides)movie.pause();
-    player.textContent=active().length===2?'Play both':'Play take';
-  }
-  function loop(){
-    if(!running)return;
-    const [main,other]=active();
-    const ms=main.movie.currentTime*1000-origin(main);
-    if(ms>+scrub.max||active().some(s=>s.movie.ended)){
-      stop();seek(+scrub.max);return;
-    }
-    read(ms);
-    if(other&&!other.movie.seeking&&Math.abs(other.movie.currentTime*1000-origin(other)-ms)>95)
-      other.movie.currentTime=(origin(other)+Math.max(0,ms))/1000;
-    tick=requestAnimationFrame(loop);
-  }
-  function setAudio(selection){
-    for(const s of sides){
-      const audible=s===selection&&s.enabled;
-      s.movie.muted=!audible;
-      s.listen.setAttribute('aria-pressed',String(audible));
-    }
-  }
   for(const side of sides){
-    const {movie,select,listen}=side;
+    const {movie,select}=side;
     movie.onloadedmetadata=()=>{if(side.enabled)movie.currentTime=(side.start+position(side))/1000};
     movie.onerror=()=>{
       if(side.enabled){stop();status.textContent='This browser could not preview this file. Check the original in Library.'}
     };
-    movie.onended=()=>{if(running){stop();seek(+scrub.max)}};
-    listen.onclick=()=>setAudio(movie.muted?side:null);
     select.onchange=()=>{
       const other=sides.find(s=>s!==side);
       if(other&&other.select.value===select.value){
@@ -264,28 +219,6 @@ function startPlayer(){
       note.querySelector('output').textContent='Marked at '+note.elements.mark.value+' s. Save the decision to keep this note.';
     };
   }
-  player.onclick=async()=>{
-    if(running){stop();return}
-    if(+scrub.value>=+scrub.max)seek(0);
-    if(active().some(s=>s.movie.error)){status.textContent='Check the source video in Library.';return}
-    const key=++session;
-    running=true;player.textContent='Pause';
-    try{
-      for(const s of active()){
-        if(s.movie.readyState)s.movie.currentTime=(s.start+position(s))/1000;
-      }
-      await Promise.all(active().map(s=>s.movie.play()));
-      if(key===session)loop();
-    }catch{
-      if(key===session){stop();status.textContent='Playback stopped. Check the clips and try again.'}
-    }
-  };
-  pick('[data-rewind]').onclick=()=>{stop();seek(0)};
-  for(const button of page.querySelectorAll('[data-shift]'))
-    button.onclick=()=>{stop();seek(+scrub.value+Number(button.dataset.shift))};
-  scrub.oninput=()=>{stop();seek(+scrub.value)};
-  window.addEventListener('pagehide',stop);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   refresh();
   pairLinks(page,cards,sides,{stop,position,refresh,align,look});
   function showDecision(){
