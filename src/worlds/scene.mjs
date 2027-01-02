@@ -1,5 +1,40 @@
 import {decisionKeys} from './decision-keys.mjs';
 
+function openings(form,text){
+  const crew=form.querySelector('.story-crew');
+  const buttons=crew?.querySelectorAll('[data-try-line]');
+  if(!buttons?.length)return;
+  const {first}=crew.dataset;
+  const restore=crew.querySelector('[data-original-line]');
+  const label=crew.querySelector('[data-trial-note]');
+  const original=text.defaultValue;
+  let last=original;
+  function refresh(){
+    const clean=text.value===original;
+    if(clean)last=original;
+    const changed=text.value!==last||!original.startsWith(first);
+    for(const button of buttons)button.disabled=changed;
+    restore.hidden=clean||changed;
+    label.textContent=changed?'Your opening has edits. Save a new version to ask about them.':
+      clean?'Try a suggestion here before deciding what to keep.':'Trying a suggestion. Save a new version to keep it.';
+  }
+  function show(line){
+    if(text.disabled||text.value!==last||!original.startsWith(first))return;
+    last=line+original.slice(first.length);
+    text.value=last;
+    text.dispatchEvent(new Event('input',{bubbles:true}));
+    text.focus();
+    text.setSelectionRange(0,line.length);
+    text.scrollTop=0;
+    text.scrollIntoView({block:'center'});
+  }
+  for(const button of buttons)button.onclick=()=>show(button.dataset.tryLine);
+  restore.onclick=()=>show(first);
+  text.addEventListener('input',refresh);
+  window.addEventListener('pageshow',refresh);
+  refresh();
+}
+
 const select=document.querySelector('[data-choice]');
 if(select){
   const form=select.form;
@@ -20,7 +55,8 @@ if(select){
   undo.onclick=()=>{
     if(!undo.hidden&&before!==undefined)insert(before);
   };
-  text.oninput=()=>{undo.hidden=true};
+  text.addEventListener('input',()=>{undo.hidden=true;form.elements.consent.checked=false});
+  openings(form,text);
   bring.onclick=async()=>{
     const current=request;
     const original=text.value;

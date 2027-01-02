@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {storyWords} from './sampler.mjs';
+import {reviewAnswers} from '../review-answers.mjs';
 import {choiceCheck} from './choice.mjs';
 
 export const previewSchema=`
@@ -36,7 +37,8 @@ export function storyPreviews(db,write,takes,lab,library){
       const source=lab.open(p,saved.choice);
       expired=!lab.currentApproval(source,saved.decision);
     }
-    return {versions,saved,expired};
+    const replies=saved?reviewAnswers(db,p,'sampler.'+saved.id,saved.number):[];
+    return {versions,saved,expired,replies};
   }
   function keep(p,take,input){
     return write(()=>{
