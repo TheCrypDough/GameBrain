@@ -71,6 +71,13 @@
 [data-route-editor] .lw-pick{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 [data-route-editor] [data-versions]{width:auto}
 [data-route-editor] .lw-preview input{flex:1 1 120px;accent-color:var(--fl-gold);padding:0}
+[data-route-editor] #look-before-image{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lw-match{border-block:1px solid var(--rule);padding:12px 0;margin:8px 0}
+.lw-match .fl-row{justify-content:space-between;gap:5px;font-size:.85rem;line-height:1.3}
+.lw-match #look-left{color:var(--fl-gold)}
+.lw-match #look-right{color:var(--fl-ice)}
+[data-route-editor] .lw-match input{width:100%;margin:2px 0;accent-color:var(--fl-gold);padding:0}
+[data-route-editor] .lw-match button:not(.action){font-size:.9rem;padding-inline:9px}
 [data-route-editor] #clock{font:500 .88rem/1.4 var(--mono);color:var(--fl-ice)}
 [data-route-editor] .fl-fields{display:flex;flex-wrap:wrap}
 [data-route-editor] .fl-fields label{flex:1 1 130px}

@@ -120,7 +120,9 @@ function roomBounds(plan){
 }
 function lighting(scene,plan,bounds,profile,quality){
   const b=bounds,distance=Math.max(12,Math.hypot(b.maxE-b.minE,b.maxN-b.minN)*.72);
-  scene.add(new T.HemisphereLight(profile.air,profile.bounce,profile.ambient??(profile===profiles.blue?.73:1.67)));
+  const ambient=p=>p.ambient??(p===profiles.blue?.73:1.67);
+  const fill=new T.HemisphereLight(profile.air,profile.bounce,ambient(profile));
+  scene.add(fill);
   const sun=new T.DirectionalLight(profile.sky,profile.intensity);
   const target=sun.target;
   target.position.set(b.east,1.3,-b.north);
@@ -141,6 +143,25 @@ function lighting(scene,plan,bounds,profile,quality){
       glow.position.set(v.at[0],(v.levelBase??0)+v.height*(orb?.64:.876),-v.at[1]);scene.add(glow);
     }
   }
+  return p=>{
+    fill.color.set(p.air);fill.groundColor.set(p.bounce);fill.intensity=ambient(p);
+    sun.color.set(p.sky);sun.intensity=p.intensity;sun.castShadow=p.intensity>0;
+    sun.position.set(...p.sun).normalize().multiplyScalar(distance*2).add(target.position);
+  };
+}
+
+// Only the optional stair lights are additional. Reuse the set materials,
+// maps and geometry for every preview, including the side-by-side wipe.
+function lightStairs(scene,lamps){
+  const group=new T.Group();
+  for(const item of lamps){
+    const source=new T.SpotLight(item.color,item.watts*.19,6.5,1.1,.82,1.8);
+    source.position.fromArray(item.eye);
+    source.target.position.fromArray(item.forward).add(source.position);
+    group.add(source.target,source);
+  }
+  scene.add(group);
+  return group;
 }
 
 function ground(scene,bounds,coast,quality,maps){
@@ -204,7 +225,8 @@ function surveyCards(scene,cards){
 export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null,action=null,geometry}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
-  const profile=roomLight(plan,time,profiles);
+  const roomTime=value=>plan.stairLights&&value==='lantern'?'blue':value;
+  let profile=roomLight(plan,roomTime(time),profiles);
   const bounds=roomBounds(plan);
   bounds.maxN=Math.max(bounds.maxN,...plan.stops.map(v=>v.north));
   const maps=new Map();
@@ -217,7 +239,24 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
   if(cards.length)surveyCards(scene,cards);
   const sky=horizon(scene,profile,bounds,coast);
   const animate=action?.(scene);
-  lighting(scene,plan,bounds,profile,quality);
+  const resetLights=lighting(scene,plan,bounds,profile,quality);
+  const stairs=plan.stairLights&&quality!=='blockout'?lightStairs(scene,plan.stairLights):null;
+  if(stairs)stairs.visible=time==='lantern';
+  function relight(value){
+    if(!plan.stairLights||coast||time===value)return;
+    const p=roomLight(plan,roomTime(value),profiles);
+    time=value;
+    if(stairs)stairs.visible=value==='lantern';
+    if(p===profile)return;
+    profile=p;
+    resetLights(p);
+    renderer.toneMappingExposure=p.exposure;
+    renderer.shadowMap.needsUpdate=true;
+    scene.fog.color.set(p.air);
+    const u=sky.material.uniforms;
+    u.sun.value.fromArray(p.sun).normalize();u.shade.value.set(p.air);
+    u.light.value.set(p.sky);u.moon.value=p===profiles.blue?1:0;
+  }
   ground(scene,bounds,coast,quality,maps);
   if(quality!=='blockout')contact(scene,plan);
   const triangles=[...lookup.keys()].reduce((sum,m)=>sum+m.geometry.index.count/3,2*cards.length);
@@ -287,6 +326,6 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
     });
     return [...arrays].reduce((n,v)=>n+v.byteLength,0);
   }
-  return {draw,still,pick,dispose,payloadBytes,edge:coast?bounds.maxN+1.7:Infinity,
+  return {draw,still,pick,relight,dispose,payloadBytes,edge:coast?bounds.maxN+1.7:Infinity,
     triangles:()=>triangles};
 }

@@ -70,7 +70,7 @@ export function walkView($,fail){
       if(job===request){clear();fail('The 3D view needs WebGL 2. The plans and save controls still work.');}
     }
   }
-  $('time').onchange=()=>open(set,i,true);
+  $('time').onchange=()=>{if(engine){engine.relight($('time').value);paint();}};
   $('reverse').onclick=()=>{
     down=!down;
     $('reverse').textContent=down?'Start downstairs':'Start upstairs';

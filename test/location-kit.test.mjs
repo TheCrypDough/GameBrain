@@ -31,7 +31,7 @@ function floor(x,n){
   return v;
 }
 
-async function session(t,{heading=34,down=false}={}){
+async function session(t,{heading=34,down=false,light=input.light}={}){
   const scratchRoot=await mkdtemp(join(tmpdir(),'gb-connected-kit-'));
   t.after(()=>rm(scratchRoot,{recursive:true,force:true,maxRetries:4}));
   const exporter=createLayoutExporter({executable:blender,scratchRoot});
@@ -42,7 +42,7 @@ async function session(t,{heading=34,down=false}={}){
   const spec={name:'Confidential stage',levels:[lower.id,upper.id],
     stairs:[{from:[0,0],to:[25,-18],rise:3.7,run:5,heading}]};
   const place=store.connectedPlaces.save(p,{id:randomUUID(),parent:'',record:JSON.stringify(spec)});
-  const key=store.locationWalks.save(p,place.id,JSON.stringify({...input,down}));
+  const key=store.locationWalks.save(p,place.id,JSON.stringify({...input,down,light}));
   const walk=store.locationWalks.open(p,place.id,key);
   const path='/studio/projects/'+p+'/places/floors/'+place.id+'/direct/'+key;
   const fields={confirm:'yes',editor:'glb',quality:'fast'};
@@ -108,6 +108,18 @@ test('the location kit splits ceilings, places each pivot and makes a flush coll
     const slabs=items.filter(s=>pivots.get(s.id).extras.owner===owner);
     near(slabs.reduce((n,s)=>n+area(s.points),0),196-5*1.5);
     for(const s of slabs)assert.ok(!contains(s.points,0,0));
+  }
+});
+
+test('the extra practical lights arrive in the editor kit with the exact saved camera',async t=>{
+  const {download,walk}=await session(t,{light:'lantern'});
+  const {kit,files}=await download('usd');
+  assert.equal(kit.light.time,'lantern');
+  assert.equal(kit.fill.length,3);
+  assert.equal(kit.film.frames.length,walk.frames.length);
+  for(const lamp of kit.fill){
+    near(Math.hypot(...lamp.forward),1);
+    assert.ok(files['Unreal/Stage/Shot.usda'].toString().includes(lamp.name));
   }
 });
 

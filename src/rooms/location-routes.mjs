@@ -40,9 +40,11 @@ export function routeBook(db,write,places,rooms,insertRevision){
     if(result.digest!==row.digest)throw changed();
     return {id:key,source:id,version:row.version,created:row.created,...result};
   }
-  function save(p,id,text){
+  function save(p,id,text,picture=0){
     if(typeof text!=='string'||text.length>48000)throw new StudioError('Keep one route to 20 seconds.');
-    const {digest,fields}=reconstruct(p,id,text);
+    const {digest,fields,frames}=reconstruct(p,id,text);
+    if(!Number.isSafeInteger(picture)||picture<0||picture>frames.length)
+      throw new StudioError('Choose a picture from this new take.');
     return write(()=>{
       const prior=db.prepare('SELECT id FROM location_walk WHERE source=? AND digest=?').get(id,digest);
       if(prior)return prior.id;

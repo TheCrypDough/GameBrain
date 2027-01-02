@@ -81,7 +81,7 @@ async function setup(t,ctx){
 }
 
 test('four location replies return to the original route and stay off other takes',{timeout:155000},async t=>{
-  const ctx=await make(t),{store,p,runner,subject,draft,place,key,save,send,path}=ctx;
+  const ctx=await make(t),{store,p,runner,subject,draft,place,key,save,send,path,origin,accessKey}=ctx;
   const {dir,scopeId}=await setup(t,ctx);
   const model=process.env.GAMEBRAIN_TEST_ROUTE_OPENBOT,packets=[];
   const local=model?createOllamaBackend({model}):{provider:'ollama',model:'fixture',
@@ -123,6 +123,24 @@ test('four location replies return to the original route and stay off other take
   const page=await (await send(path)).text();
   assert.match(page,/Team replies · 4/);
   assert.ok(page.includes('Then · '));
+  assert.equal(page.match(/data-at-picture="54"/gu)?.length,2);
+  if(chrome){
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const view=await browser.newPage({viewport:{width:375,height:740},hasTouch:true});
+    view.setDefaultTimeout(8800);
+    await view.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await view.goto(origin+path);
+    await view.locator('#location-team summary').tap();
+    const suggestion=view.locator('[data-trial]').first();
+    const expected=await suggestion.getAttribute('data-trial');
+    await suggestion.tap();
+    await view.locator('#look-before-image').waitFor();
+    assert.equal(await view.locator('#scrub').inputValue(),'53');
+    assert.equal(await view.locator(Number(expected)?'#lens':'#light').inputValue(),expected);
+    await view.locator('#look-reset').tap();
+    assert.equal(walks.list(p,place.id).length,1);
+  }
   assert.equal(walks.replies(p,walks.open(p,place.id,save({light:'sunset'}))).length,0);
   assert.deepEqual(walks.open(p,place.id,key),first);
 });
@@ -161,4 +179,62 @@ test('on a phone a held route opens an unsent crew question and returns to the e
   assert.equal(store.missions.list(p,4).length,0);
   assert.deepEqual(errors,[]);
   assert.deepEqual(sent,[]);
+});
+
+test('compare the lens and stair lights on a held frame, then save just the new route',{skip:!chrome},async t=>{
+  const ctx=await make(t),{accessKey,origin,store,p,path,key,place,send}=ctx;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(9500);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=id=>page.locator('#'+id);
+  const start=store.locationWalks.open(p,place.id,key);
+  const post=path.slice(0,-key.length-1);
+  for(const picture of ['-1','0','108','03','2.2']){
+    const body={record:JSON.stringify({...start.fields,light:'lantern'}),picture};
+    assert.equal((await send(post,body)).status,400);
+  }
+  await page.goto(origin+path+'#picture-54');
+  await el('clock').filter({hasText:'Frame 54'}).waitFor();
+  const still=()=>el('stage').evaluate(n=>n.toDataURL());
+  const before=await still();
+  await el('lens').selectOption('65');
+  await el('light').selectOption('lantern');
+  await el('look-before-image').waitFor();
+  assert.equal(await el('scrub').inputValue(),'53');
+  assert.ok(!await el('deliver').isVisible());
+  assert.match(await el('look-left').innerText(),/81° · Dusk/);
+  assert.match(await el('look-right').innerText(),/65° · Stair lights/);
+  await el('look-before').tap();
+  assert.equal(await el('look-wipe').inputValue(),'100');
+  const image=()=>el('look-before-image').evaluate(n=>n.toDataURL());
+  assert.equal(await image()===before,true,'Full reveal matches the saved camera and light');
+  await el('look-after').tap();
+  assert.ok(!await el('look-before-image').isVisible());
+  assert.ok(await still()!==before);
+  await el('look-split').tap();
+  assert.equal(await el('look-wipe').inputValue(),'50');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('look-reset').tap();
+  assert.equal(await el('scrub').inputValue(),'53');
+  assert.equal(await el('light').inputValue(),'blue');
+  assert.ok(!await el('look-match').isVisible());
+  await page.waitForFunction(first=>document.querySelector('#stage').toDataURL()===first,before);
+  assert.equal(store.locationWalks.list(p,place.id).length,1);
+  await el('light').selectOption('lantern');
+  await el('look-before-image').waitFor();
+  assert.ok(await still()!==before);
+  await el('keep').locator('button').tap();
+  await page.waitForURL(url=>url.hash==='#picture-54'&&!url.pathname.endsWith(key));
+  await el('clock').filter({hasText:'Frame 54'}).waitFor();
+  assert.equal(await el('light').inputValue(),'lantern');
+  assert.ok(!await el('look-match').isVisible());
+  const rows=store.locationWalks.list(p,place.id);
+  assert.equal(rows.length,2);
+  assert.deepEqual(store.locationWalks.open(p,place.id,rows[0].id).frames,start.frames);
+  assert.deepEqual(store.locationWalks.open(p,place.id,key),start);
+  assert.deepEqual(errors,[]);
 });

@@ -21,7 +21,7 @@ export function kitFiles({plan:input,quality,time,scan,stage=false,directedFilm}
 }
 
 export function writeKit(record,visual,collision,time,stage,scan){
-  const {sky,sun,air,bounce,intensity,exposure,ambient,diameter}=roomLight(record.plan,time,profiles);
+  const {sky,sun,air,bounce,intensity,exposure,ambient,diameter}=roomLight(record.plan,record.location&&time==='lantern'?'blue':time,profiles);
   const files={'layout.glb':visual.glb,'collision.glb':collision.glb};
   const manifest={...record,
     light:{time,sun,intensity,exposure,air:hex(air),sky:hex(sky),bounce:hex(bounce),...(time==='measured'&&{ambient,diameter})},

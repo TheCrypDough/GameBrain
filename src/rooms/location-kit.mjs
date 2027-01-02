@@ -1,5 +1,5 @@
 import {fromDrawings,rail,edge,through,steps} from './flights.mjs';
-import {architecture,aperture} from './stair-mesh.mjs';
+import {architecture,aperture,stairFill} from './stair-mesh.mjs';
 import {sample} from './transfer.mjs';
 import {body,radius} from './navigation.mjs';
 import {degree} from './geometry.mjs';
@@ -60,22 +60,6 @@ export function locationCollision(stage){
     box('guard',0,-f.run/2,f.rise+.48,rail*2,.96,.065);
   }
   return {pivots,items};
-}
-
-// A renderer with indirect light sees considerably less sky through the
-// floor opening than the realtime view. Two editable, diffused bounces
-// light the risers from the lower room and the top landing.
-function stairFill(set,time){
-  const [color,gain]={afternoon:['#fff1de',1],sunset:['#ffdaac',.83],blue:['#c6dcff',.45]}[time];
-  return set.flights.flatMap((f,i)=>[false,true].map(upper=>{
-    const [east,north]=through(f,upper?-.18:.16,(upper?-.04:-.37)*f.run);
-    const fraction=upper?.81:.36;
-    const [x,n]=through(f,0,(fraction-.5)*f.run);
-    const h=f.base+(upper?f.rise+1:Math.min(f.rise-.27,.15*f.rise+2.23));
-    const direction=[x-east,f.base+f.rise*fraction-h,north-n];
-    return {name:'Bounce_'+(i+1)+(upper?'_high':'_low'),color,watts:Math.round(gain*(upper?105:82)),
-      width:.94,height:.55,eye:[east,h,-north],forward:direction.map(n=>n/Math.hypot(...direction))};
-  }));
 }
 
 export function locationFiles({location,fields,quality,stage=false}){
