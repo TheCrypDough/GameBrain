@@ -40,6 +40,12 @@
 .as-pair .as-pair-tools h2{margin:0 0 1rem;font-size:1.18rem}
 .as-pair [data-as-where]{color:var(--cs-note);line-height:1.35}
 .as-pair .as-pair-tools small{line-height:1.45;color:var(--muted)}
+.as-repeats:not([hidden]){border-left:3px solid var(--accent);padding:0 .8rem;margin:.5rem 0;background:var(--cs-wash)}
+.as-repeats summary{min-height:44px;padding-block:.72rem;font-weight:700;cursor:pointer}
+.as-repeats p{margin:.4rem 0;line-height:1.4}
+.as-repeats ul{padding:0;margin:0;list-style:none}
+.as-edit .as-repeats li{display:block;padding:.6rem 0;border-top:1px solid var(--rule)}
+.as-edit .as-repeats li button{margin:.2rem .3rem .2rem 0;max-width:100%;white-space:normal}
 .as-combine summary{font-weight:700;color:var(--accent);min-height:44px;padding-block:.7rem}
 .as-combine p{line-height:1.5}
 .as-combine label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem;overflow-wrap:anywhere;

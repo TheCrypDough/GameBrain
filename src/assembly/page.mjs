@@ -191,6 +191,11 @@ export function assemblyPage(path,model,e,formats){
             model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a> · <a href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.id}" target="_blank" rel="noopener">Compare drafts ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
           <div class="as-heading"><h2>Sequence</h2><output data-as-count></output></div>
           <p data-as-empty>${model.first&&!model.draft?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
+          <details hidden data-as-repeats class="as-repeats">
+            <summary data-as-repeat-count></summary>
+            <p>Watch both appearances. Keep an intentional repeat or try a change. Undo brings back the exact trim and take link.</p>
+            <ul data-as-matches></ul>
+          </details>
           <ol data-as-order aria-label="Ordered shots"></ol>
           <div class="cs-actions">
             <button type="button" class="quiet" data-as-review disabled>Watch sequence</button>
