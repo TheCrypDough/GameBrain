@@ -1,3 +1,4 @@
+import {placeActions} from './choice-layout.mjs';
 import {footprint,walkMap,withChoices} from './stage-floor.mjs';
 import {props,prop,layouts,maxDressing,stageLayout,distances,gameRoles,responses} from './stage-dressing.mjs';
 import {setCues,stageDirection} from './set-direction.mjs';
@@ -128,7 +129,27 @@ export function dressingDesk(panel,change,finish,timeline){
   const status=find('status'),add=find('add'),copy=find('copy');
   const axes=Array.from(panel.querySelectorAll('[data-dress-value]'));
   let items=[],index=0,drag,gap=0,listKey,marks=[];
+  const left=find('target-left'),right=find('target-right'),placed=find('placed'),trial=find('try');
   const suggest=find('suggest');
+  let placement;
+  function resetPlacement(){
+    placed.textContent='';
+    trial.hidden=true;
+  }
+  left.onchange=right.onchange=resetPlacement;
+  find('pair').onclick=()=>{
+    resetPlacement();
+    try{
+      const result=placeActions(items,!!gap,gap,{left:left.value,right:right.value});
+      if(result.notes.length)replace(result.items,result.items.findIndex(o=>o.role==='left'));
+      const matches=(role,kind)=>items.some(piece=>piece.role===role&&piece.kind===kind);
+      if(!matches('left',left.value)||!matches('right',right.value))throw Error('Finish the current edit and try again.');
+      placed.textContent=result.notes.length?result.notes.join(' ')+(gap?' Both performers can reach both choices.':' Both paths are open.')+
+        ' Undo restores the previous set.':'Already in place. Both paths are open.';
+      trial.hidden=false;
+    }catch(err){placed.textContent=err.message;}
+  };
+  trial.onclick=()=>panel.querySelector('[data-fs-play-floor]').click();
   suggest.onclick=()=>{
     const next=withChoices(items,!!gap,gap);
     if(!next){
@@ -217,6 +238,13 @@ export function dressingDesk(panel,change,finish,timeline){
       marks=[plan.a.glance,plan.b.glance].flatMap((cue,i)=>cue?[{x:i?gap/2:-gap/2,point:cue.point}]:[]);
       find('transform').hidden=!items.length;
       floor=walkMap(items,pair,gap);
+      const stamp=JSON.stringify([gap,items]);
+      if(stamp!==placement){
+        resetPlacement();
+        placement=stamp;
+        left.value=items.find(o=>o.role==='left')?.kind??'';
+        right.value=items.find(o=>o.role==='right')?.kind??'';
+      }
       panel.querySelector('[data-fs-play-floor]').hidden=!floor&&!items.some(o=>o.response&&o.response!=='film');
       warning.hidden=true;
     }

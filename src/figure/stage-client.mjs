@@ -1148,6 +1148,15 @@ function sceneRequest(){
 
 let choiceRequest;
 el('play-floor').onclick=()=>el('choice').click();
+const placeActions=el('place-actions');
+if(placeActions)placeActions.onclick=()=>{
+  tab('set');
+  const desk=el('dressing');
+  desk.open=desk.querySelector('[data-dress-actions]').open=true;
+  const first=desk.querySelector('[data-dress-target-left]');
+  first.focus();
+  first.scrollIntoView({block:'center'});
+};
 const trial=trialRoom({
   button:el('choice'),template:el('trial'),canvas,fail,story:setup.story,
   prepare(){

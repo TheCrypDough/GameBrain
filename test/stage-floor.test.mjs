@@ -13,6 +13,29 @@ import {firstPlay,startWalk,walkStep,confirmMark,readPlay} from '../src/figure/i
 const mark=(kind,x,z,role,yaw=0)=>({...prop(kind,x,z,'oak',yaw),role});
 const play=(items,pair=false)=>readStage({...coverage(pair),dressing:items},pair);
 
+test('a named action stays on its side and every destination can be reached by either actor',async()=>{
+  const {placeActions}=await import('../src/figure/choice-layout.mjs');
+  const original=[prop('window',180,-110,'ash',-14)];
+  const assign=(items,left='door',right='window')=>placeActions(items,true,165,{left,right});
+  const {items,notes}=assign(original);
+  assert.deepEqual(items.map(o=>[o.kind,o.role]),[['window','right'],['door','left']]);
+  assert.equal(original[0].role,undefined);
+  assert.equal(items[0].paint,'ash');
+  assert.equal(items[1].response,'detail');
+  assert.equal(notes.length,2);
+  assert.deepEqual(assign(items),{items,notes:[]});
+  const changed=assign(items,'clock','window');
+  assert.equal(changed.items[1].role,'block');
+  assert.equal(changed.items[1].response,undefined);
+  assert.deepEqual(changed.items.map(o=>o.role),['right','block','left']);
+  assert.throws(()=>assign(items,'roof'),/Choose/u);
+  assert.throws(()=>assign([mark('chair',83,0,'block')]),/actor B/u);
+  assert.throws(()=>assign(Array.from({length:20},()=>prop('plant'))),/full/u);
+  const pair=assign([],'door','door').items;
+  assert.deepEqual(pair.map(o=>o.role),['left','right']);
+  assert.ok(pair[0].x<0&&pair[1].x>0);
+});
+
 test('a reaction keeps the manual position and moves a following camera without shifting a fixed cut',()=>{
   const plan=play([mark('clock',160,-110,'right')]);
   const landing={slot:'a',x:1.54,z:-.36,yaw:2.98};
