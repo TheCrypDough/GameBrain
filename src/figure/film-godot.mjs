@@ -68,7 +68,7 @@ export async function godotFilm({film,files}){
   const documents={};
   if(film.scenes.some(scene=>scene.weather)){
     const weather=await landscapeRuntime();
-    for(const name of ['Conditions.gd','sampler.gd','water.gdshader','water-surface.gdshaderinc'])
+    for(const name of ['Conditions.gd','Snow.gd','Snow.gdshader','sampler.gd','water.gdshader','water-surface.gdshaderinc'])
       documents['godot/'+name]=weather[name];
     for(const name of ['FilmWeather.gd','Foliage.gdshader'])documents['godot/'+name]=await source(name);
   }

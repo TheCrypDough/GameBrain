@@ -60,7 +60,7 @@ async function unpack(response,hidden,dir){
   return {film:JSON.parse(files.get('godot/film.json')),files};
 }
 
-async function engine(dir,script='playable-film.gd'){
+async function engine(dir,script='playable-film.gd',success=/Both paths played/u){
   const home=join(dir,'godot');
   async function invoke(...args){
     const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',home,...args],
@@ -70,7 +70,7 @@ async function engine(dir,script='playable-film.gd'){
   }
   await invoke('--import');
   await writeFile(join(home,'Check.gd'),await readFile(new URL('fixtures/'+script,import.meta.url)));
-  assert.match(await invoke('--script','Check.gd','--quit-after','950'),/Both paths played/u);
+  assert.match(await invoke('--script','Check.gd','--quit-after','950'),success);
 }
 
 test('a captured player keeps movement through the cut in signed-in, offline and Godot editions',
@@ -146,6 +146,29 @@ test('a captured player keeps movement through the cut in signed-in, offline and
   assert.equal(actor.clips.guard.action,6);
   await t.test('Godot walks after watching and after skipping, then plays each reaction',
     {skip:!godot},()=>engine(tmp,'gesture-film.gd'));
+});
+
+test('a rotated film location places snowfall around the actors in the same wind field',async t=>{
+  const {s,p,tmp,base,send}=await stageHost(t);
+  const place=s.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,title:'Private ridge',
+    sources:[],data:{kind:landKind,land:{...originalLand,weather:'flurry',bearing:'west'},surface:'alpine',
+      frame:{clock:4,tilt:14,turn:-18,distance:225}}});
+  const site={...siteFor(s.landscapes.open(p,place.id)),point:'shore',bearing:150};
+  const plan={...coverage(true),set:'location',site,
+    shots:[{...shot('a',9),section:1},{...shot('stage',8),section:1},shot('b',10)]};
+  const film=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+  const url=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
+  const result=await send(url,{request:randomUUID(),settings:firstPlay(plan),label:'Private snow',include:true});
+  assert.equal(result.status,201);
+  const {id}=await result.json();
+  const pack=await unpack(await send(url+'?godot='+id),[p,film.id,place.id,'Private snow','Private ridge'],tmp);
+  const {weather}=pack.film.scenes[0];
+  assert.deepEqual(weather.snow,[.16,.48,.19]);
+  assert.equal(weather.bearing,150);
+  assert.ok(Number.isFinite(weather.height));
+  assert.ok(pack.files.has('godot/Snow.gdshader'));
+  await t.test('snow pauses with the picture and resumes over a shot change',{skip:!godot},
+    ()=>engine(tmp,'snow-film.gd',/Snow followed the cut/u));
 });
 
 test('a saved scene and film produce editable, private Godot projects with voiced visits and reversible branches',

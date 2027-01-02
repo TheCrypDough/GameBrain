@@ -17,7 +17,7 @@ function kitData({plan,land,view,clock,surface,grid,plants,mode,opening}){
     start:point(site.start),heading:player.heading,pitch:player.pitch,
     stops:site.route.map(p=>({name:p.name,point:point(p)})),
     trunks:site.trees.map(([,east,north,up,height])=>[east,up,-north,height]),
-    conditions:{...plan.profile,waterLevel:level},light:land.light,clock
+    conditions:{...plan.profile,waterLevel:level},light:land.light,clock,...(plan.snow&&{snow:plan.snow})
   };
   const recipe={kind:landKind,land:readLand({kind:landKind,land}),surface:readSurface({surface})};
   if(mode==='bare')recipe.land.trees='open';
@@ -54,7 +54,7 @@ export async function godotKit(source,model,project){
     files['Player.glb']=await downloadPlayer(project,source.player);
   }
   files['world.json']=strToU8(JSON.stringify(runtime)+'\n');
-  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Traveller.gd','RouteHud.gd','Conditions.gd','Opening.gd','README.md',
+  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Traveller.gd','RouteHud.gd','Conditions.gd','Snow.gd','Snow.gdshader','Opening.gd','README.md',
       'export_presets.cfg','sampler.gd','water.gdshader','water-surface.gdshaderinc']){
     if(typeof scripts[name]!=='string'||!scripts[name].trim())throw new Error('Incomplete player source.');
     files[name]=strToU8(scripts[name]);

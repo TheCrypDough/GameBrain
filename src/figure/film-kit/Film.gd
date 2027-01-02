@@ -46,7 +46,7 @@ func refresh() -> void:
         stage.setup(story)
         track = ""
     version = story.change
-    if stage.weather:
+    if stage.weather and stage.weather.drops:
         stage.weather.drops.speed_scale = 0.0 if paused or story.mode == "done" else 1.0
     controls.show_state(story, paused, muted)
     stage.draw_frame(story)
