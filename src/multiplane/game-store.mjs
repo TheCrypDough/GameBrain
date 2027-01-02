@@ -88,5 +88,9 @@ export function shotGames(db,write,desk,insertRevision){
       return revision;
     });
   }
-  return {open,save,view,history,built:(p,id)=>open(p,id).revision,build};
+  function original(p,revision){
+    return !!db.prepare(`SELECT 1 FROM plane_game g JOIN revision r ON r.id=g.revision
+      WHERE g.project_id=? AND r.project_id=g.project_id AND g.revision=?`).get(p,revision);
+  }
+  return {open,save,view,history,original,built:(p,id)=>open(p,id).revision,build};
 }

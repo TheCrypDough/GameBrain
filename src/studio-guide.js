@@ -1311,6 +1311,10 @@
   if (find('[data-shot-rule]')) add('Directing rule', [
     ['One fix or a pattern?', 'Compare notes about this shot or asset. If the problem only appears once, you can leave it in the shot log.', '[data-shot-rule] section'],
     ['Decide what carries forward', 'State when the rule applies, what to do and why. Only your decision goes into future crew guidance. You can revise it later.', '[data-shot-rule] section:last-child']]);
+  if (find('[data-play-copy]')) add('Offline playtest', [
+    ['Give someone a turn', 'Share the ZIP only if you can distribute the whole game, including the art, clips and hidden paths. It works without Studio and will not expire.', '#send-copy button'],
+    ['Try it without coaching', 'Ask the player to open Feedback.html after extracting the ZIP. Let them try a move and tell you what happened in their own words.', '#return input'],
+    ['Check the build', 'Try the action on the same build before saving a private note. The player chooses the moment. The feedback file has no recording or identity check.', '#check blockquote']]);
   if (find('[data-review-copy]')) add('Offline screening', [
     ['Prepare a copy', 'Only share a movie and captions you can distribute. The ZIP stays playable without Studio. There is no expiry or recall.', '#send-copy button'],
     ['Return a response', 'Open Watch.html inside the extracted folder. Mark a point, save the feedback file and bring it back to this revision.', '#return input'],

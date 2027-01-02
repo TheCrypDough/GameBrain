@@ -49,17 +49,21 @@ export async function unpack(response,engine='godot',linked=false){
   const name=response.headers.get('content-disposition');
   const result=/^attachment; filename="(story|paths)-(godot|three|unity|unreal|blender)-v\d+\.zip"$/u.exec(name);
   assert.deepEqual(result?.slice(1),[linked?'paths':'story',engine]);
-  const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
+  const nested={
+    unreal:/^(?:project\/(?:(?:Config|Build\/GameBrain\/Input|Content\/(?:Python|GameBrainData)|Source(?:\/GameBrainStory)?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u,
+    three:/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u,
+    unity:/^(?:project\/(?:(?:Packages|ProjectSettings|Assets\/GameBrain(?:\/(?:Runtime|Editor|SceneData|Tests))?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u
+  };
+  return unzip(response,nested[engine]??/^[a-zA-Z0-9_-]+\.[a-z]+$/u);
+}
+
+export async function unzip(result,allowed){
+  const zip=await yauzl.fromBufferPromise(Buffer.from(await result.arrayBuffer()),{strictFileNames:true});
   const files={};
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
-      const nested={
-        unreal:/^(?:project\/(?:(?:Config|Build\/GameBrain\/Input|Content\/(?:Python|GameBrainData)|Source(?:\/GameBrainStory)?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u,
-        three:/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u,
-        unity:/^(?:project\/(?:(?:Packages|ProjectSettings|Assets\/GameBrain(?:\/(?:Runtime|Editor|SceneData|Tests))?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u
-      };
-      assert.match(name,nested[engine]??/^[a-zA-Z0-9_-]+\.[a-z]+$/u);
+      assert.match(name,allowed);
       assert.ok(!Object.hasOwn(files,name));
       files[name]=await buffer(await zip.openReadStreamPromise(entry));
     }
