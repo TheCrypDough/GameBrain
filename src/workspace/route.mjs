@@ -6,6 +6,7 @@ import {sets} from '../set-lab/plan.mjs';
 import {setGlb} from '../set-lab/model.mjs';
 import {offlineTiming} from '../exposure/portable.mjs';
 import {serveShot} from '../exposure/shot-route.mjs';
+import {newGame} from '../rule-lab/new-game.mjs';
 import {serveChallenge} from '../rule-lab/play-route.mjs';
 import {preciseJob} from './precise.mjs';
 import {sendTiming} from './timing-kit.mjs';
@@ -39,6 +40,10 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(section==='challenge'){
+    if(action)invalid();
+    return newGame(project,tools);
+  }
   if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
   const report=Object.keys(crewReports).find(key=>query.has(key));
   if(report){

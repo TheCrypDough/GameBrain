@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {playable,challenges} from './starter.mjs';
 import {verify} from './checks.mjs';
 import {editions} from './play.mjs';
 
@@ -10,21 +11,11 @@ export const ruleGameSchema=`
   PRAGMA user_version=220;
 `;
 
-// Keep the public shape closed, even if the private trial grows new fields.
-const shared={
-  puzzle:['initial','target','wiring'],
-  tactics:['width','height','start','route','other','warning','blocked','budget'],
-  survival:['stock','costs','price','stop'],
-  squad:['units','lanes','recall','crossed','delay'],
-  runmap:['rooms','seed','reward','keeps'],
-  racing:['gates']
-};
 export function playableTrial({key,saved}){
-  if(!saved||!Object.hasOwn(shared,key))throw new StudioError('Keep the rules on a saved assignment first.',409);
+  if(!saved||!Object.hasOwn(challenges,key))throw new StudioError('Keep the rules on a saved assignment first.',409);
   const checked=verify(key,saved.settings);
   if(!checked.ok)throw new StudioError('Choose a playable set of rules.',409);
-  const settings=Object.fromEntries(shared[key].map(k=>[k,checked.settings[k]]));
-  return {key,settings};
+  return playable(key,checked.settings);
 }
 
 export function ruleGames(db,write,project,inspect,insertRevision){

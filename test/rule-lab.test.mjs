@@ -13,6 +13,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {pathToFileURL} from 'node:url';
 import {replayEvidence} from '../src/rule-lab/evidence.mjs';
 import {summary} from '../src/rule-lab/summary.mjs';
+import {challenge} from '../src/rule-lab/starter.mjs';
 import {player} from '../src/rule-lab/play.mjs';
 import {offlineRules} from '../src/rule-lab/play-route.mjs';
 import {ruleSchema,ruleTrials} from '../src/rule-lab/store.mjs';
@@ -147,6 +148,80 @@ test('changing fixed words needs confirmation and preserves unrelated locks and 
   assert.equal(w.details(p,child.id).threads.length,0);
 });
 
+
+test('a first game saves exactly one private trial and the matching specialist brief',async t=>{
+  const {s,p,q,path,send}=await host(t);
+  const book=s.workflows;
+  for(const {key,role} of genreTeams){
+    const url=path+'challenge?genre='+key;
+    const {game}=challenge(key);
+    const input={fields:JSON.stringify(game.settings),request:randomUUID()};
+    assert.equal((await send(url)).status,200);
+    assert.equal((await send(url,{...input,fields:JSON.stringify({...game.settings,brief:'unapproved'})})).status,400);
+    const result=await send(url,input);
+    assert.equal(result.status,303);
+    const here=result.headers.get('location');
+    assert.equal((await send(url,input)).headers.get('location'),here);
+    const id=here.split('/').at(-2);
+    assert.deepEqual(book.ruleGames.open(p,id).game,game);
+    assert.throws(()=>book.ruleGames.open(q,id));
+    const info=book.rules.inspect(p,id);
+    assert.equal(info.role,role);
+    assert.equal(info.saved.solution,false);
+    assert.ok(info.existing.length&&!info.existing.some(row=>row.key==='solution'));
+    assert.equal(book.open(p,id).parent,null);
+    if(key==='racing')assert.equal((await send(url,{...input,fields:'{"gates":5}'})).status,409);
+  }
+  assert.equal(book.history(p).items.length,6);
+  assert.equal((await send(path+'challenge?genre=__proto__')).status,400);
+  assert.equal((await send(path+'challenge?genre=puzzle&genre=racing')).status,400);
+});
+
+test('tune the game on a phone, keep a playable draft through errors and reopen it in Rule lab',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,path,cookie,origin}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+path+'challenge?genre=racing');
+  const save=page.locator('[data-rp-save] button'),apply=page.locator('[data-rp-adjust] [type=submit]');
+  const press=()=>page.locator('[data-move=A]').tap();
+  await press();
+  await page.locator('[name=gates]').fill('2');
+  assert.ok(await save.isDisabled());
+  await apply.tap();
+  assert.equal(await page.locator('[data-rp=measure]').innerText(),'0 / 2 gates');
+  await press();
+  await page.locator('[data-move=B]').tap();
+  assert.equal(await page.locator('[data-status=won]').count(),1);
+  await page.locator('nav details summary').tap();
+  await page.locator('nav [href$="genre=puzzle"]').tap();
+  await page.locator('[name=target]').fill('000');
+  await apply.tap();
+  assert.match(await page.locator('[data-rp-feedback]').innerText(),/solvable/);
+  assert.ok(await save.isDisabled());
+  await press();
+  await page.locator('[name=target]').fill('110');
+  await apply.tap();
+  await press();
+  assert.equal(await page.locator('[data-status=won]').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(s.workflows.history(p).items.length,0);
+  await save.tap();
+  await page.waitForURL(/\/play-rules$/u);
+  await press();
+  assert.equal(await page.locator('[data-status=won]').count(),1);
+  await page.getByText('Change rules',{exact:true}).tap();
+  await page.locator('[data-rl="shell"]:enabled').waitFor();
+  assert.equal(await page.locator('[data-rl-input=target]').inputValue(),'110');
+  assert.equal(s.workflows.history(p).items.length,1);
+  assert.deepEqual(errors,[]);
+});
 
 async function host(t,options={}){
   const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
