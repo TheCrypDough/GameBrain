@@ -6280,10 +6280,37 @@ function trimFields(clip = { start_ms: 0, end_ms: 1000 }) {
     <label>End (seconds)<input type="number" name="end" min="0.1" max="3600" step="0.001" value="${clipSeconds(clip.end_ms)}" required></label>`;
 }
 
-function cutClip(clip, index, count, path) {
+function shotSource(base,source,clip,span,rate) {
+  if(!source)return '';
+  const {board,version,shot,number,title,take,logged,mark,review,slate,revision,latest,set,start,end}=source;
+  const log=base+'/content/takes/'+board+'/'+logged+'/'+shot;
+  const timing=clip.start_ms===start&&clip.end_ms===end?'':` · Original trim ${clipSeconds(start)}–${clipSeconds(end)} s`;
+  // Mirror the rounded picture boundaries used by screenedMoment.
+  const time=Math.round(span.first*1000/rate)+mark-clip.start_ms;
+  const cue=mark==null?'':mark<clip.start_ms||mark>=clip.end_ms?' · Mark outside this trim':
+    time>=Math.round(span.until*1000/rate)?` · Mark past the last frame at ${rate} fps`:
+      ` · Mark at ${clipSeconds(time)} s in cut · ${rate} fps`;
+  return `<div data-shot-source>
+    <a href="${base}/content/storyboards/${board}/${version}#shot-${e(shot)}">Shot ${number} · <bdi>${e(title)}</bdi> · Board v${version}</a>
+    ${take?` · <a href="${e(log)}#${review?'decision-'+review:'take-'+take}">${e(slate)}${revision?' · Decision '+revision:''}</a>
+      ${source.stage==='test'?' · Motion test':''}${latest>revision?' · Newer review available':''}`:''}
+    ${set?` · <a href="${base}/content/references/${set}#review">Original references</a>`:''}
+    ${timing||cue?`<br><small class="muted">${(timing+cue).slice(3)}</small>`:''}
+  </div>`;
+}
+
+function cutClips(base,path,clips,sources,rate){
+  const clock=editClock(clips,rate);
+  return clips.map((clip,index)=>{
+    const origin=shotSource(base,sources?.get(clip.id),clip,clock.shots[index],rate);
+    return cutClip(clip,index,clips.length,path,origin);
+  }).join('');
+}
+
+function cutClip(clip, index, count, path, origin) {
   const action = `${path}/clips/${e(clip.id)}`;
   return `<li class="panel revision"><h3><a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a></h3>
-    <p class="muted">${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</p>
+    ${origin}<p class="muted">${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</p>
     <form class="row" method="post">
       <button class="quiet" formaction="${action}/up" ${index === 0 ? 'disabled' : ''}>Move up</button>
       <button class="quiet" formaction="${action}/down" ${index === count - 1 ? 'disabled' : ''}>Move down</button>
@@ -7644,7 +7671,7 @@ export function joinPage(p,id,model){
   return layout('Shape the cuts',joinContent(p,id,model,e),'studio');
 }
 
-export function cutPage(project, { cut, feedback, script, trims, scene, landscape, opening, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function cutPage(project, { cut, clipSources, feedback, script, trims, scene, landscape, opening, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, screening, screenedMark, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7720,7 +7747,7 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${joinLinks(project.id,cut.id,clips.length,trims,e)}
       ${bloodshot&&clips.length?`<p><a data-bs-open href="${path}/bloodshot?rate=${editRate}">Edit in Bloodshot →</a> · Check the shots and take an editable copy</p>`:''}
-      ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
+      ${clips.length ? `<ol class="mission-steps">${cutClips(base,path,clips,clipSources,editRate)}</ol>
         ${renderAccess ? `<section id="render-copy">${renderAccess.configured
           ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)
           : '<p>Enable the local FFmpeg worker and Studio media storage to render a private preview.</p>'}</section>` :

@@ -392,6 +392,7 @@ import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {landscapeMovieSchema,landscapeMovies} from './landscape/movie-store.mjs';
 import {readingSchema} from './worlds/reading.mjs';
+import {clipSourceSchema} from './assembly/clip-source.mjs';
 import {createWorlds,worldSchema} from './worlds/store.mjs';
 import {landscapeSchema,landscapeBuildSchema,landscapeOpeningSchema,landscapeRaceSchema,landscapeStudio} from './landscape/store.mjs';
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
@@ -431,7 +432,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
-export const studioSchemaVersion = 283;
+export const studioSchemaVersion = 284;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -761,6 +762,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 280) db.exec(worldSchema);
       if (version <= 281) db.exec(readingSchema);
       if (version <= 282) db.exec(previewSchema);
+      if (version <= 283) db.exec(clipSourceSchema);
     });
   } catch (error) {
     db.close();
