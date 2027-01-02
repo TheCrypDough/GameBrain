@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash,randomUUID } from 'node:crypto';
 import { openStudio } from '../src/studio-store.mjs';
+import {assetCodes,mentions} from '../src/references/codes.mjs';
 import { newMove } from '../src/moves/path.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -420,6 +421,79 @@ test('the register separates variants from corrections and reuses an exact file 
   store.library.unpin(film,a);
   assert.match(refs.open(film,set.id).issues.join(' '),/Pin the original/);
   assert.throws(()=>refs.save(film,draft({anchor,rows:[link]})),e=>e.status===409);
+});
+
+test('register mentions require complete codes and exact versions',()=>{
+  const tags=assetCodes('CH01, wd03-2 v3, ＶＯ０５. PR110. ZZ02. PR01-3z. CMD01. LO04_V3. CH02 v0. WD03-2 v1.7.');
+  assert.deepEqual(assetCodes('WD01 v-1, WD01 v 2, WD01 v.2, WD01 VERSION 2, WD01–2, WD01 v'),[]);
+  assert.deepEqual(assetCodes('VO01 voice VO02'),[{code:'VO01',revision:0},{code:'VO02',revision:0}]);
+  assert.deepEqual(tags,[{code:'CH01',revision:0},{code:'WD03-2',revision:3},{code:'VO05',revision:0},{code:'PR110',revision:0}]);
+  assert.deepEqual(mentions([['Picture',tags],['Sound',assetCodes('wd03-2 v3 WD03-2 V3 WD03-2')]]).slice(1,2),
+    [{code:'WD03-2',revision:3,ref:'WD03-2 v3',from:['Picture','Sound']}]);
+});
+
+test('on a phone a coded picture and sound cue can bring an earlier costume and a voice to the shot',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {store,film,refs,origin,cookie,anchor,home,a,b,send,other,pin}=await studio(t);
+  const reg=store.assetRegister;
+  const jacket=reg.save(film,assetDraft({name:'Watch coat',file:a}));
+  const wet=reg.save(film,assetDraft({mode:'variant',prior:jacket.id,name:'Watch coat',state:'Wet',file:b,cue:'Darken the cuff.'}));
+  const fixed=reg.save(film,assetDraft({mode:'update',prior:wet.id,name:'Watch coat',state:'Wet',file:b,cue:'Newer note.'}));
+  const voice=reg.save(film,assetDraft({role:'voice',name:'Pilot',state:'After the storm',file:pin('Call','audio'),cue:'A breath before the call.'}));
+  const lamp=reg.save(film,assetDraft({role:'prop',name:'Lamp',state:'Dented',file:pin('Dented')}));
+  store.library.unpin(film,lamp.file);
+  reg.save(film,assetDraft({role:'place',name:'Dock',state:'At sea'}));
+  const id=randomUUID(),secret='Keep this private dialogue out.';
+  store.storyboards.update(film,anchor.board,'add',id,{expected:'2',title:'Return',picture:'WD01-2 v1 at the door. PR01.',
+    notes:secret+' VO01. Check WD01-2 v1.'});
+  const query='?board='+anchor.board+'&version=3&shot='+id;
+  const lookup='?entry='+fixed.id+'&revision=1';
+  for(const [path,status] of [[other+lookup,404],[home+lookup+'0',404],[home+lookup+'.0',400],[home+lookup+'&revision=2',400]]){
+    assert.equal((await send(path)).status,status);
+  }
+  assert.ok(!(await (await send(home+query)).text()).includes(secret));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:810},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],posts=[],el=s=>page.locator(s);
+  page.on('request',req=>{if(req.method()==='POST')posts.push(req.url())});
+  page.on('pageerror',err=>errors.push(err.message));
+  page.setDefaultTimeout(7200);
+  await page.goto(origin+home+query);
+  const hits=el('[data-reg-mentions]'),row=ref=>el('[data-code-hit="'+ref+'"]');
+  await hits.locator('summary').tap();
+  assert.equal(await hits.locator('[data-code-hit]').count(),3);
+  const earlier=row('WD01-2 v1');
+  assert.match(await earlier.innerText(),/Picture · Sound · Action/);
+  assert.match(await row('PR01').innerText(),/Missing pin/);
+  const response=page.waitForResponse(r=>r.url()===origin+home+lookup);
+  await earlier.locator('button').tap();
+  assert.equal((await response).status(),200);
+  await earlier.getByText('Add WD01-2 v1').waitFor();
+  assert.match(await earlier.innerText(),/Darken the cuff/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await earlier.locator('button').tap();
+  assert.match(await earlier.innerText(),/In this shot · v1 · Current v2/);
+  await row('VO01').locator('button').tap();
+  assert.equal(await el('[name=cue]').inputValue(),voice.cue);
+  await el('[name=action]').fill('Raise the glass. LO01. WD01-7. WD01-2 v4.');
+  await el('[name=avoid]').evaluate(e=>{e.value='No CH87';e.dispatchEvent(new Event('input',{bubbles:true}))});
+  assert.equal(await row('CH87').count(),0);
+  assert.match(await row('LO01').innerText(),/Planned/);
+  assert.match(await row('WD01-7').innerText(),/No matching code/);
+  assert.match(await row('WD01-2 v4').innerText(),/missing/);
+  assert.deepEqual(posts,[]);
+  await el('.sr-save button').tap();
+  await page.waitForURL(origin+home+'/*#review');
+  const set=refs.open(film,refs.list(film,{board:anchor.board,version:3,shot:id})[0].id);
+  assert.deepEqual(set.rows.map(r=>r.entry),[wet.id,voice.id]);
+  assert.match(set.script,/@Image 1 · WD01-2 v1/);
+  assert.match(set.script,/@Audio 1 · VO01 v1/);
+  assert.doesNotMatch(set.script,/private dialogue|Newer note|After the storm|Watch coat/i);
+  assert.deepEqual(errors,[]);
 });
 
 test('on a phone, find a code by a detail and put its exact pin in a shot without sharing private labels',

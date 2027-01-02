@@ -197,6 +197,8 @@ Schema 266 adds the private register. Keep a backup from before the upgrade to r
 
 ### Shot references
 
+**Find codes in this shot** checks the original storyboard picture and sound notes plus the draft title, Action and Keep. Type a code like WD01-2 for the second costume variant or VO03 v2 for an exact voice revision. Check the register for your own project’s numbers. Repeated mentions of the same code and revision share one suggestion. A look-up of an older version sends only the entry ID and number to your Studio host. A missing version, planned file or absent pin stays visible. Use **Add** on the references you want. The original sound note stays behind. Words you put in the exported directions, including codes, remain there.
+
 Open **Content Studio → Shot references** in a film, video or game. Starting on a saved storyboard shot keeps its exact placement, including when the shot later moves. Starting from **Camera moves** also picks up that version’s pinned guide and Blender scene. Choosing a path in the editor sets the frame shape and timing.
 
 1. Start from an action, a template or an existing set. An empty slot lets you save the intent before finding the file. Pin files to the project through the Library and choose **Refresh pins** in the picker.

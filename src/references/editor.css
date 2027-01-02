@@ -48,6 +48,13 @@
 .sr input[type=checkbox] {width:18px;height:18px;margin-top:3px;flex:none}
 .sr [data-credit] {border-top:1px solid var(--rule);padding:12px 0 0}
 .sr [data-ref-status],.sr-meta {font-size:.88rem;color:var(--accent)}
+.sr-mentions {border-block:1px solid var(--rule);padding:2px 0}
+.sr-mentions summary {color:#a2ded7;font-weight:650;cursor:pointer;padding:11px 0}
+.sr-mentions p {line-height:1.45;font-size:.92rem;margin:4px 0;overflow-wrap:anywhere}
+.sr-mentions [data-reg-candidates]:has(> :nth-child(6)) {max-height:58dvh;overflow-y:auto;scroll-padding:5px}
+.sr-mentions [data-code-hit] {padding:12px 5px;overflow-wrap:anywhere;border-top:1px solid var(--rule)}
+.sr-mentions [data-code-hit] small {display:block;color:var(--muted)}
+.sr-mentions [data-code-hit] button {color:#a2ded7;margin-top:4px}
 .sr-empty {display:grid;gap:10px}
 .sr-empty p {color:var(--muted)}
 .sr-recipes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

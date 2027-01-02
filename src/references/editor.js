@@ -1,4 +1,5 @@
 import {directions} from './rules.js';
+import {shotMentions} from './mentions.js';
 import { roles,recipes,compatible,canReplace,reviewPlan,maxRows } from './plan.mjs';
 
 const find=selector=>document.querySelector(selector);
@@ -24,6 +25,11 @@ function node(tag,text) {
   if(text!==undefined)el.textContent=text;
   return el;
 }
+const showMentions=shotMentions(form,config,rows,pins,{add:addAsset,focus:row=>{
+  index=rows.indexOf(row);
+  paint();
+  field('cue').focus();
+}});
 const chosenRules=directions(form,config.linked,summary);
 function payload(){
   return {id:config.id,rules:chosenRules(),parent:config.parent,anchor:config.anchor,rows,
@@ -66,6 +72,7 @@ function summary(){
   find('[data-undo]').hidden=!removed||rows.length>=maxRows;
   changes();
   showAsset();
+  showMentions();
   return view;
 }
 function paint(){
@@ -133,13 +140,16 @@ function showAsset(){
 register.onchange=showAsset;
 insert.onclick=()=>{
   const item=config.register.find(r=>r.id===register.value);
-  if(!item||insert.disabled)return;
+  if(item&&!insert.disabled)addAsset(item);
+};
+function addAsset(item){
+  if(!pins.has(item.file)||rows.length>=maxRows||rows.some(row=>row.version===item.file))return;
   index=rows.length;
   rows.push({...blank(item.role),entry:item.id,version:item.file,code:item.code,revision:item.revision,cue:item.cue});
   register.value='';
   paint();
   field('cue').focus();
-};
+}
 function add(types){
   index=rows.length;
   rows.push(...types.map(blank));
@@ -233,6 +243,7 @@ find('[data-reload-pins]').onclick=async({currentTarget:button})=>{
     if(!response.ok)throw new Error();
     const files=await response.json();
     pins.clear();for(const f of files)pins.set(f.id,f);
+    showMentions(true);
     paint();if(picker.open)showFiles();
   }catch{find('[data-pick-hint]').textContent='Could not refresh. Check your connection and try again.'}
   finally{button.disabled=false}

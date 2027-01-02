@@ -3,6 +3,8 @@ import { StudioError } from '../studio-fields.mjs';
 import { downloadReferences,verifyReferences } from './archive.mjs';
 import { fileChoices } from './page.mjs';
 
+const assetView=({id,code,name,state,revision,role,file,cue})=>({id,code,name,state,revision,role,file,cue});
+
 function origin(params) {
   const selections=params.has('board')?['board','version','shot']:[];
   if(params.has('move'))selections.push('move');
@@ -28,6 +30,13 @@ export async function referenceRoute([,projectId,id,operation],tools) {
   const review=key=>redirect(response,base+'/'+key+'#review');
   if((id||request.method!=='GET')&&query.size)throw new StudioError('Open one reference set at a time.');
   if(request.method==='GET'){
+    if(!id&&query.size===2&&query.has('entry')&&query.has('revision')){
+      const revision=query.get('revision');
+      if(!/^[1-9]\d{0,11}$/u.test(revision))throw new StudioError('Choose an asset version.');
+      const item=store.assetRegister.exact(projectId,query.get('entry'),Number(revision));
+      response.setHeader('Content-Type','application/json');
+      return response.end(JSON.stringify(assetView(item)));
+    }
     if(!id&&query.size===1&&query.has('rules')){
       const rows=refs.rules(projectId,query.get('rules'));
       response.setHeader('Content-Type','application/json');
@@ -55,8 +64,7 @@ export async function referenceRoute([,projectId,id,operation],tools) {
         return {id,title,version,frames,fps,shape,actor};
       });
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; media-src 'self'; img-src 'self'; connect-src 'self'");
-      const register=store.assetRegister.list(projectId).map(({id,code,name,state,revision,role,file,cue})=>
-        ({id,code,name,state,revision,role,file,cue}));
+      const register=store.assetRegister.list(projectId).map(assetView);
       const linked=refs.linked(projectId,saved??starter??{});
       return page(response,render({project,root,base,saved,starter,anchor,linked,...shot,choices,move,motion,pins,register,
         history,previous,related:refs.list(projectId,anchor),sets:anchor?refs.list(projectId):[],next:randomUUID(),canCheck:!!libraryFiles}));
