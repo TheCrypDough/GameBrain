@@ -25,7 +25,7 @@ const exterior={
   'color-gradients-specialist.palette':{'Blue hour':['moonlit','moonlight','night sky'],Sunrise:['daybreak','dawn']},
   'terrain-generation-specialist.landform':{'Mountain ridges':['mountain range','steep mountains'],'Rolling hills':['green hills'],'Coast':['coastline']},
   'weather-systems-specialist.light':{'First light':['daybreak','dawn','sunrise'],'Sunset':['dusk'],'Moonlight':['moonlit']},
-  'weather-systems-specialist.weather':{'Storm clearing':['storm clears','storm lifts'],'Storm building':['storm rolls in']},
+  'weather-systems-specialist.weather':{'Storm clearing':['storm clears','storm lifts'],'Storm building':['storm rolls in'],'Snow flurries':['flurries','snowfall','snowing','falling snow'],'Blizzard':['snowstorm','heavy snow']},
   'foliage-physics-specialist.trees':{'Mixed woodland':['pine forest','forest of pines','pine woods','woodland'],'Open ground':['treeless','bare ground']},
   'water-simulation-specialist.surf':{'Breakers':['breaking waves','crashing waves'],'Ripples':['small ripples']},
   'water-simulation-specialist.tide':{'High':['high tide','flooded bank'],'Low':['low tide']},

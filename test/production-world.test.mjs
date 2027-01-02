@@ -21,8 +21,18 @@ const create=(store,p)=>store.production.save(p,{id:uuid(),parent:null,vision:'S
   outputs:[{...firstOutput('interactive'),name:'Private mountain',action:'At sunset on the autumn coast, a storm clears. Track left.'}]});
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('a snowstorm can blow across the shot and still respects explicit calm',()=>{
+  const {land}=worldDirection('Snowstorm. Wind blowing toward the west.');
+  assert.deepEqual([land.weather,land.wind,land.bearing],['blizzard','fresh','west']);
+  assert.equal(worldDirection('Heavy snow. Windless.').land.wind,'calm');
+  assert.equal(worldDirection('Winter hills with a rain shower.').land.weather,'shower');
+});
+
 test('a world opening translates settings only and ends on the walking view across different ground',()=>{
   for(const [line,shape,material,light,weather] of [
+    ['Snow falls on the coast at dawn.','coast','alpine','dawn','flurry'],
+    ['A blizzard at sunset over the peaks.','mountains','alpine','dusk','blizzard'],
+    ['Snowy mountains. No flurries or blizzard.','mountains','alpine','dawn','fair'],
     ['Snowy mountains at night. Fog.','mountains','alpine','moon','mist'],
     ['No snow or mist. An autumn beach in sunlight.','coast','autumn','day','fair'],
     ['A desert canyon. Daylight. A rain shower.','hills','mesa','day','shower'],

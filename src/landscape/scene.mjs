@@ -2,7 +2,7 @@ import * as T from '../cast/three.module.js';
 import {lensPass} from '../figure/stage-material.mjs';
 import {canopy} from './canopy.mjs';
 import {uniforms,light,terrainPaint,skyDome,groundShader,seaShader,plantShader} from './light.mjs';
-import {relief,woodland,rainfall,shadows} from './mesh.mjs';
+import {relief,woodland,rainfall,snowfall,shadows} from './mesh.mjs';
 
 export const frames={
   vista:['Vista',-18,14,225],
@@ -46,14 +46,14 @@ export function landscapeScene(canvas){
   gpu.debug.onShaderError=()=>{failed=true;};
   const grade=lensPass(gpu,true);
   const camera=new T.PerspectiveCamera(48,16/9,.25,2600);
-  const scene=new T.Scene(),u=uniforms(),rain=rainfall(),sky=skyDome(u);
+  const scene=new T.Scene(),u=uniforms(),rain=rainfall(),snow=snowfall(),sky=skyDome(u);
   const mirror=new T.WebGLRenderTarget(576,324);
   const reflector=camera.clone(),projector=new T.Matrix4();
   const land=new T.Mesh(undefined,groundShader(u)),sea=new T.Mesh(undefined,seaShader(u,mirror.texture,projector));
   land.material.side=T.DoubleSide;
   const trees=new T.Mesh(undefined,plantShader(u));
   sea.frustumCulled=false;
-  scene.add(sky,land,trees,sea,rain.lines);
+  scene.add(sky,land,trees,sea,rain.lines,snow.points);
   let shadeAt,roots=[],performer;
   gpu.setSize(canvas.width,canvas.height,false);
   return {
@@ -96,9 +96,7 @@ export function landscapeScene(canvas){
       }
       camera.position.set(x,y,z);
       camera.lookAt(tx,target,tz);
-      rain.update(camera,state);
-      // Mirror across the current waterline. Exclude the water and foreground
-      // rain from this pass so neither is reflected back into itself.
+      // Keep precipitation and the sea out of the reflection pass.
       if(!u.overhead.value){
         reflector.position.set(x,2*plan.water-y,z);
         reflector.up.set(0,-1,0);
@@ -106,14 +104,15 @@ export function landscapeScene(canvas){
         reflector.updateMatrixWorld();
         projector.multiplyMatrices(reflector.projectionMatrix,reflector.matrixWorldInverse);
         u.reflected.value=1;
-        sea.visible=rain.lines.visible=false;
+        sea.visible=rain.lines.visible=snow.points.visible=false;
         gpu.setRenderTarget(mirror);
         gpu.render(scene,reflector);
         gpu.setRenderTarget(null);
         sea.visible=true;
-        rain.lines.visible=state.rain>0;
         u.reflected.value=0;
       }
+      rain.update(camera,state);
+      snow.update(plan,state,canvas.height,u.energy.value);
       grade.render(scene,camera,canvas.width,canvas.height,1,0,style,compare);
       if(failed)throw new Error('This graphics device could not render all landscape layers.');
     },

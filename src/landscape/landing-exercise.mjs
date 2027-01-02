@@ -21,7 +21,7 @@ const tests={
   'weather-systems-specialist':{
     distance:'Pick the farthest visible landmark. Does it stay visible through the first second of play?',
     contrast:'Look for a break in the skyline. Can you follow it against the changing sky without opening the map?',
-    ground:'Face the first stop. Check whether rain or haze hides the ground between you and the marker.'
+    ground:'Face the first stop. Check whether weather hides the ground between you and the marker.'
   },
   'playability-specialist':{
     hand:'Let go of the controls at the handoff. Check that the camera waits where you left it.',

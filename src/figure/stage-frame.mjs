@@ -140,7 +140,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const keyed=plan.set==='key';
     const style=keyed?null:shotStyle(plan,frameAt(plan,n).shot);
     const paint=(world,view)=>lens.render(world,view,w,h,distance,keyed?0:strength,style,compare,focus.a!==undefined);
-    if(site)environment.render(scene,camera,site,n/fps,paint);
+    if(site)environment.render(scene,camera,site,n/fps,paint,canvas.height);
     else{
       environment.update(n,camera,plan.plate,!!control);
       paint(scene,camera);

@@ -1,6 +1,6 @@
 import * as T from '../cast/three.module.js';
 import {sampleEnvironment} from '../environment/sampler.mjs';
-import {relief,woodland,shadows,rainfall} from '../landscape/mesh.mjs';
+import {relief,woodland,shadows,rainfall,snowfall} from '../landscape/mesh.mjs';
 import {canopy} from '../landscape/canopy.mjs';
 import {uniforms,terrainPaint,light,skyDome,groundShader,seaShader,plantShader} from '../landscape/light.mjs';
 import {discard} from './stage-set.mjs';
@@ -84,7 +84,8 @@ function linear(material){
 export function exterior(site){
   const groundInfo=locationGround(site);
   const {plan,grid,roots,east,north,height,pier,name}=groundInfo;
-  const world=new T.Scene(),anchor=new T.Group(),u=uniforms(),rain=rainfall();
+  const world=new T.Scene(),anchor=new T.Group(),u=uniforms(),rain=rainfall(),snow=snowfall();
+  linear(snow.points.material);
   const sky=skyDome(u);
   linear(sky.material);
   const ground=relief(grid);
@@ -104,12 +105,12 @@ export function exterior(site){
   }
   anchor.position.set(east,height,-north);
   anchor.add(pier?platform():shadow());
-  world.add(land,water,sky,rain.lines,anchor);
+  world.add(land,water,sky,rain.lines,snow.points,anchor);
   const camera=new T.PerspectiveCamera();
   const offset=(n,positive,negative)=>Math.abs(n)+' m '+(n<0?negative:positive);
   const note=name+' · '+(pier?'timber landing':'level clearing')+' · '+
     offset(east,'east','west')+', '+offset(north,'north','south');
-  return {note,opening:openBearing(groundInfo),dispose:()=>discard(world),render(scene,local,location,second,paint){
+  return {note,opening:openBearing(groundInfo),dispose:()=>discard(world),render(scene,local,location,second,paint,height){
     // Only the draw pass needs world coordinates. Actors, imported models,
     // camera blocking and interactive movement always work in local metres.
     anchor.rotation.y=-location.bearing*Math.PI/180;
@@ -126,6 +127,7 @@ export function exterior(site){
     const state=sampleEnvironment(plan.profile,location.clock+second);
     light(u,location.land,plan,state);
     rain.update(camera,state);
+    snow.update(plan,state,height,u.energy.value);
     anchor.add(scene);
     try{paint(world,camera);}
     finally{

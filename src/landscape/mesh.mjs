@@ -1,3 +1,4 @@
+import {snowAt} from './plan.mjs';
 import * as T from '../cast/three.module.js';
 
 const attr=(geometry,key,values,size)=>geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));
@@ -86,6 +87,71 @@ export function woodland(plants){
   attr(geo,'root',roots,2);
   geo.computeVertexNormals();
   return geo;
+}
+
+// The same seeds and clock drive playback, scrubbing and offline openings.
+// Wrap a world-space volume around the moving lens. Flakes at its boundary
+// fade away before wrapping, so the field never follows a camera pan.
+export function snowfall(){
+  const geometry=new T.BufferGeometry();
+  const uniforms={shift:{value:new T.Vector3()},wind:{value:new T.Vector2()},
+    clock:{value:0},density:{value:0},pixels:{value:0},lightLevel:{value:1}};
+  const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+    vertexShader:`
+      attribute vec3 flake;
+      uniform vec3 shift;
+      uniform vec2 wind;
+      uniform float clock,density,pixels;
+      varying float alpha;
+      void main(){
+        float phase=flake.x*6.2831853;
+        float t=phase+clock*(.88+.72*flake.y);
+        vec3 p=position+shift;
+        p.xz+=wind*(.24+.25*flake.y)+vec2(sin(t),cos(1.35*t))*.19;
+        p.y+=.08*cos(1.63*t)-clock*(.76+.91*flake.z);
+        vec3 ray=mod(p-cameraPosition+22.,44.)-22.;
+        float d=length(ray);
+        float weight=smoothstep(flake.x*.86,flake.x*.86+.14,density);
+        alpha=weight*smoothstep(.6,2.8,d)*(1.-smoothstep(13.,22.,d))*(.56+.36*flake.z);
+        vec4 eye=viewMatrix*vec4(cameraPosition+ray,1.);
+        gl_Position=projectionMatrix*eye;
+        float size=(.024+.05*flake.y)*(.92+.08*cos(t*2.));
+        gl_PointSize=clamp(pixels*size*projectionMatrix[1][1]/max(.1,-eye.z),1.15,18.);
+      }`,
+    fragmentShader:`
+      uniform float lightLevel;
+      varying float alpha;
+      void main(){
+        float r=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(vec3(.93,.97,1.)*lightLevel,alpha*(1.-smoothstep(.18,.50,r)));
+      }`
+  });
+  const points=new T.Points(geometry,material);
+  points.frustumCulled=false;
+  points.visible=false;
+  return {points,update(plan,state,height,energy){
+    const density=snowAt(plan,state.time);
+    points.visible=density>0;
+    if(!points.visible)return;
+    if(!geometry.attributes.position){
+      let key=9143;
+      const next=()=>((key=(Math.imul(key,1664525)+1013904223)>>>0)/4294967296);
+      const seeds=[],flakes=[];
+      for(let i=0;i<12288;i++){
+        seeds.push(44*next(),44*next(),44*next());
+        flakes.push(next(),next(),next());
+      }
+      attr(geometry,'position',seeds,3);
+      attr(geometry,'flake',flakes,3);
+    }
+    const seed=plan.profile.seed;
+    uniforms.shift.value.set(seed%41,seed%37,seed%31);
+    uniforms.wind.value.set(state.windDriftEast,-state.windDriftNorth);
+    uniforms.clock.value=state.time;
+    uniforms.density.value=density;
+    uniforms.pixels.value=height*.5;
+    uniforms.lightLevel.value=.68+.32*energy;
+  }};
 }
 
 export function rainfall(){
