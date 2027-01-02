@@ -10,6 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {studio} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {openStudio} from '../src/studio-store.mjs';
+import {beats,findChanges} from '../src/register/changes.mjs';
 import {samples} from '../src/register/strip.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 
@@ -436,6 +437,96 @@ test('a motion strip samples the overlap without passing the out point or losing
     assert.ok(times.includes(center)&&times.length<=5);
     assert.ok(times.every((ms,i)=>ms>=0&&ms<=1000&&Math.abs(center-ms)<=500&&(!i||ms>times[i-1])));
   }
+});
+
+test('brief changes retain the requested time and separate a local reversal from a fade or a cut',()=>{
+  for(const at of [0,4,109,500,1500,1999]){
+    const times=beats(1999,at);
+    assert.ok(times.length<=31&&times.includes(at));
+    assert.ok(times.every((t,i)=>Math.abs(t-at)<=500&&t>=0&&t<=1999&&(!i||times[i-1]<t)));
+  }
+  const dark=new Uint8Array(90*54*4),glow=dark.map(()=>47),bright=dark.map(()=>250);
+  const flash=dark.slice();
+  for(let y=6;y<12;y++)for(let x=70;x<80;x++)flash[(y*90+x)*4]=255;
+  const find=(a,b,c)=>findChanges([a,b,c],[0,33,67],33);
+  for(const still of [dark,glow,bright])assert.ok(find(dark,still,bright).every(x=>!x));
+  const one=find(dark,flash,dark);
+  assert.equal(one[0].area,2);
+  assert.equal(one[0],one[3]);
+  assert.equal(one[0].broad,false);
+  assert.ok(find(dark,bright,dark)[0].broad);
+});
+
+test('find a two-frame change in the right area, try the moment and draft a review without sending anything',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-change-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const {store,p,origin,accessKey}=await studio(t,{libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const {pin,log,anchor}=slate(store,p);
+  const path=join(dir,'preview.mp4');
+  const patch='drawbox=x=206:y=49:w=72:h=46:c=0x334851:t=fill';
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'color=size=320x180:rate=24:duration=2:color=0x182431','-vf',
+    patch+",drawbox=x=225:y=20:w=45:h=38:c=0xf3ba59:t=fill:enable='between(n,23,24)'",
+    '-c:v','libx264','-threads','1',path],{windowsHide:true});
+  const bytes=await readFile(path),file=pin('Window reflection',bytes);
+  await writeFile(join(dir,file),bytes);
+  const a=await log.log(p,anchor,input(file,{end:'1.75'}),noop,noop);
+  const b=await log.log(p,anchor,input(file,{start:'0',end:'1.5'}),noop,noop);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))sent.push(r.url())});
+  const el=s=>page.locator(s);
+  await page.goto(origin+'/studio/projects/'+p+'/content/takes/'+anchor.board+'/3/'+anchor.shot);
+  await el('[data-side="0"] select').selectOption(b.id);
+  await el('[data-side="1"] select').selectOption(a.id);
+  await el('[data-scrub]').fill('860');
+  await el('[data-strip] summary').tap();
+  const scan=el('[data-flash]'),box=el('[data-changes]'),target=el('[data-draft-check=B]');
+  await scan.tap();
+  await target.waitFor();
+  assert.equal(await box.locator('canvas').count(),6);
+  assert.equal(await el('[data-scrub]').inputValue(),'860');
+  assert.match(await box.innerText(),/Upper right/);
+  await el('[data-zone] select').selectOption('7');
+  assert.equal(await box.locator('canvas').count(),0);
+  await el('[data-zone] select').selectOption('3');
+  assert.equal(await box.locator('canvas').count(),6);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const closer=el('[data-detail-zoom=B]');
+  const middle=box.locator('canvas').nth(4);
+  const raw=await middle.evaluate(c=>c.toDataURL());
+  await closer.tap();
+  assert.notEqual(await middle.evaluate(c=>c.toDataURL()),raw);
+  assert.equal(await closer.getAttribute('aria-pressed'),'true');
+  await box.locator('[data-beat]').nth(4).tap();
+  const time=Number(await el('[data-scrub]').inputValue());
+  assert.ok(time>=708&&time<792,'B changes at about three quarters of a second · '+time);
+  const card=el('#take-'+a.id),note=card.locator('[name=note]'),mark=card.locator('[name=mark]');
+  await note.fill('Keep my timing.');
+  await mark.fill('0.11');
+  await target.tap();
+  assert.match(await note.inputValue(),/^Keep my timing\.\nCheck the upper right/);
+  assert.equal(await mark.inputValue(),String(time/1000));
+  assert.equal(await el('#take-'+b.id+' [name=mark]').inputValue(),'');
+  await card.locator('[data-undo-scan]').tap();
+  assert.equal(await note.inputValue(),'Keep my timing.');
+  assert.equal(await mark.inputValue(),'0.11');
+  await target.tap();
+  await note.fill('My own line.');
+  assert.equal(await card.locator('[data-undo-scan]').isVisible(),false);
+  assert.equal(log.get(p,a.id).review,0);
+  await el('[data-side="1"] select').selectOption('');
+  assert.equal(await box.locator('canvas').count(),0);
+  assert.equal(await el('[data-zone]').isVisible(),false);
+  assert.deepEqual(sent,[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('a phone compares real trims, marks a moment and places the keeper without losing the other shot',

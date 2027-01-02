@@ -193,6 +193,16 @@ Use **Play both** to align two takes at their trim points. The preview stops at 
 
 Use **Scan motion** to sample the current trim or the overlap of both takes. **Near playhead** looks up to half a second either side. The pictures use the whole frame, even while inspecting a crop. Select a pair to move both playheads. Use **Mark playhead** on the take to copy its time into a review. These are browser previews at the requested times. Confirm a close call in playback. Closing the strip or changing the alignment discards the pictures.
 
+#### Find a flicker
+
+Pause near a change, open **Scan motion → Find a flicker** and choose the whole frame or one of nine areas. Use **Look closer** to inspect the same region in all three pictures. Select **Before**, **Check** or **After** to move both players. In a pair, each take gets its own result. They can differ in time and position.
+
+The browser checks up to 31 small samples from the shared interval within half a second either side of the playhead. It looks for a sudden color change followed by a return. Motion, reflections and deliberate cuts can do this too. A brief change can fall between samples. Use the pictures as leads and watch the original before deciding.
+
+**Draft check** adds a question and sets the time in that take’s private review. You can undo it before editing. Save the decision yourself. To invite the crew, open **Ask the crew about this decision**, then decide whether to include your note. The sample pictures stay on the device.
+
+#### Match an action
+
 For performances that start at different times, open **Match an action**. Pause at the start of the gesture in A and choose **Set A here**. Find it in B, choose **Set B here**, then **Line up moments**. You can also use each take’s last saved mark. Play the overlap, listen to either side and check each clock. **Reset timing** returns to the original in points.
 
 Use **Wipe** to drag across the pictures, **Blend** to compare pose or **Difference** to look for a change. Black means matching pixels in the preview. Compression, framing, timing and exposure can all produce differences. With **Zoom 2×** on, tap a detail to move the view or use the arrow keys. **Copy private comparison link** keeps the two take IDs, both times and the view on the link. Reopen it on the same Studio with access to both pins. The comparison starts paused and muted. It never changes the edit.

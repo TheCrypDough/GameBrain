@@ -25,6 +25,17 @@
 .tk-strip { margin-top:14px; padding-top:4px; border-top:1px solid var(--line) }
 .tk-strip summary { color:var(--sea); min-height:44px; padding:12px 0; cursor:pointer }
 .tk-strip [role=status] { display:block; padding:8px 0; max-width:68ch }
+.tk-strip [data-zone] {display:flex;align-items:center;flex-wrap:wrap}
+.tk-strip [data-zone] select {width:auto}
+.tk-strip [data-changes] section {max-width:860px;border-top:1px solid var(--line);margin:10px 0;padding:12px 0}
+.tk [data-note]:has([data-undo-scan]:not([hidden])) textarea {min-height:9em}
+.tk-strip [data-changes] small {margin:8px 0}
+.tk-beat {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.tk .tk-beat button {display:grid;justify-items:center;gap:6px;align-content:start;padding:4px;color:#ecf6ef;border:1px solid var(--line);background:#101412}
+.tk .tk-beat button:is(:nth-child(2),:hover,:focus-visible) {border-color:var(--accent)}
+.tk .tk-beat b {font-size:.9rem}
+.tk .tk-beat span{font:600 .78rem/1.4 ui-monospace,monospace;color:var(--sea)}
+.tk-beat canvas {display:block;width:100%;height:auto;max-height:230px;object-fit:contain}
 .tk-strip [data-moments] { display:grid; gap:6px; grid-template-columns:repeat(5,minmax(0,1fr)) }
 .tk .tk-strip [data-moment] { display:grid; gap:4px; padding:3px; background:#101412; color:var(--sea); border:1px solid var(--line); font:600 .85rem/1.5 ui-monospace,monospace }
 .tk .tk-strip [data-moment] > span { display:grid; justify-items:center; gap:4px; min-width:0 }
