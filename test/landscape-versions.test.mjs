@@ -135,7 +135,28 @@ test('landscape versions migrate, preserve the camera, prevent stale edits and s
   assert.equal(page.before,c.id);
   assert.deepEqual(w.history(p,page.before).rows.map(row=>row.id),[b.id,a.id]);
   assert.deepEqual(w.history(other).rows,[]);
+  const {createWebBuilds}=await import('../src/web-build.mjs');
+  const builds=createWebBuilds({storageDirectory:join(home,'builds')});
+  const start={east:0,north:0,up:60,heading:0,pitch:-15,lens:35};
+  const cut=w.save(p,{...v,id:randomUUID(),data:{...data,shots:[{start,frames:24,motion:'ease'}]}});
+  const makeBuild=async(take,opening)=>builds.assemble([{path:'index.html',content:Buffer.from(await walkHTML(take.data,null,opening))}],
+    files=>store.landscapes.forRelease(opening).build(p,take.id,store.landscapes.view(p,take.id,new URLSearchParams()).suggestion,files));
+  const first=await makeBuild(cut,false);
+  const before=store.revisionWebBuild(p,first);
+  store.close();
+  store=null;
+  const old=new DatabaseSync(path);
+  try{old.exec('DROP TABLE landscape_opening; PRAGMA user_version=275;')}finally{old.close()}
+  store=openStudio(path);
+  assert.deepEqual(store.landscapes.review(p,cut.id),{id:first,opening:false});
+  assert.deepEqual(store.revisionWebBuild(p,first),before);
+  assert.throws(()=>store.landscapes.forRelease(true).built(p,cut.id),{status:409});
+  const copy=store.landscapes.save(p,{...v,id:randomUUID(),data:cut.data,copied:cut.id});
+  const second=await makeBuild(copy,true);
   store.close();
   store=openStudio(path);
+  assert.equal(store.revisionWebBuild(p,second).label,'Field trip · v1 (2)');
+  assert.deepEqual(store.landscapes.review(p,copy.id),{id:second,opening:true});
+  assert.deepEqual(store.landscapes.review(p,cut.id),{id:first,opening:false});
   assert.deepEqual(store.landscapes.open(p,c.id),c);
 });
