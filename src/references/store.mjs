@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import {readScriptSelection,shotPath,shotSource} from '../screenplay/shots.mjs';
+import {assetCodes} from './codes.mjs';
 import {registeredSlot} from '../register/store.mjs';
 import { extname } from 'node:path';
 import { choice, required, StudioError } from '../studio-fields.mjs';
@@ -157,6 +159,33 @@ export function createReferences(db,write,project,storyboards,moves){
     return {board:{id:board.id,title:board.title,format:board.format,version:board.version},shot,
       placement:board.shots.findIndex(item=>item.id===shot.id)+1};
   }
+  // A saved board remembers the production choice, not the latest draft.
+  // Codes from a whole scene's private notes are a separate, explicit lookup.
+  function linkedCodes(p,anchor,scope){
+    assert(anchor&&['script','notes'].includes(scope),'Choose a saved shot and source.');
+    resolve(p,anchor);
+    const path=shotPath(db,p,anchor.board);
+    assert(path,'Open a shot that came from a screenplay.',404);
+    const selected=readScriptSelection(db,p,path);
+    const {body,notes}=db.prepare('SELECT body,notes FROM screenplay_scene WHERE revision=? AND key=?')
+      .get(selected.revision,selected.key);
+    return scope==='notes'?assetCodes(notes):[...assetCodes(selected.heading),...assetCodes(body,selected)];
+  }
+  function checkSources(p,anchor,incoming,rows){
+    const sources=new Map();
+    for(const [i,item] of incoming.entries()){
+      if(item.via===undefined)continue;
+      if(!sources.has(item.via))sources.set(item.via,linkedCodes(p,anchor,item.via));
+      const target=rows[i];
+      const tags=sources.get(item.via).filter(t=>t.code===target.code);
+      if(tags.some(t=>t.revision===target.revision))continue;
+      const current=tags.some(t=>!t.revision)&&db.prepare(`SELECT 1 FROM asset_register r
+        WHERE r.project_id=? AND r.id=? AND NOT EXISTS (SELECT 1 FROM asset_register later
+          WHERE later.project_id=r.project_id AND later.role=r.role AND later.number=r.number
+          AND later.variant=r.variant AND later.revision>r.revision)`).get(p,target.entry);
+      assert(current,'A scene code or version changed. Check the register before saving.',409);
+    }
+  }
   function pins(projectId){
     project(projectId);
     return db.prepare(assetFields+' WHERE p.version_id IS NOT NULL ORDER BY a.title COLLATE NOCASE,v.rowid DESC').all(projectId).map(file);
@@ -213,6 +242,7 @@ export function createReferences(db,write,project,storyboards,moves){
         assert(existing.project_id===projectId&&existing.parent===parent&&existing.stamp===stamp,conflict,409);
         return open(projectId,id);
       }
+      checkSources(projectId,anchor,input.rows,data.rows);
       attached(db,projectId,data,true);
       const prior=parent&&open(projectId,parent);
       if(prior){
@@ -279,5 +309,6 @@ export function createReferences(db,write,project,storyboards,moves){
       GROUP BY r.id,s.version_id ORDER BY r.rowid DESC`).all(projectId,...(version?[key(version)]:[]));
   }
   return {resolve,pins,list,open,save,history,ready,review,withdraw,forExport,uses,
+    linkedCodes,origin:(p,anchor)=>anchor?shotSource(db,p,anchor.board).script:null,
     rules:(p,term)=>findRules(db,p,term),linked:(p,set)=>attached(db,p,set)};
 }

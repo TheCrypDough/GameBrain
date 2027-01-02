@@ -15,7 +15,7 @@ const status=message=>find('[data-ref-status]').textContent=message;
 const blank=role=>({role,version:'',cue:'',start:null,end:null,proxy:false});
 function assignFile(row,version){
   if(row.version===version)return;
-  delete row.entry;delete row.code;delete row.revision;
+  delete row.entry;delete row.code;delete row.revision;delete row.via;
   row.version=version;
   delete row.credit;
   delete row.rights;
@@ -142,10 +142,10 @@ insert.onclick=()=>{
   const item=config.register.find(r=>r.id===register.value);
   if(item&&!insert.disabled)addAsset(item);
 };
-function addAsset(item){
+function addAsset(item,via){
   if(!pins.has(item.file)||rows.length>=maxRows||rows.some(row=>row.version===item.file))return;
   index=rows.length;
-  rows.push({...blank(item.role),entry:item.id,version:item.file,code:item.code,revision:item.revision,cue:item.cue});
+  rows.push({...blank(item.role),entry:item.id,version:item.file,code:item.code,revision:item.revision,cue:item.cue,...(via?{via}:{})});
   register.value='';
   paint();
   field('cue').focus();
@@ -186,7 +186,7 @@ field('move').onchange=()=>{
 field('role').onchange=()=>{
   const row=active();
   if(row.role!==field('role').value){
-    delete row.entry;delete row.code;delete row.revision;
+    delete row.entry;delete row.code;delete row.revision;delete row.via;
   }
   row.role=field('role').value;
   if(!canReplace(row.role))row.proxy=false;

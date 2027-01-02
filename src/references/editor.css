@@ -49,6 +49,10 @@
 .sr [data-credit] {border-top:1px solid var(--rule);padding:12px 0 0}
 .sr [data-ref-status],.sr-meta {font-size:.88rem;color:var(--accent)}
 .sr-mentions {border-block:1px solid var(--rule);padding:2px 0}
+.sr-mentions [data-reg-scene] { margin:6px 0 12px; padding:8px 12px; background:var(--canvas) }
+.sr-mentions [data-reg-scene] a { display:inline-flex; align-items:center; min-height:44px; color:#a2ded7 }
+.sr-mentions [data-reg-scene] button { margin:4px 0 }
+.sr-mentions [data-reg-scene] [role=status] { color:var(--accent) }
 .sr-mentions summary {color:#a2ded7;font-weight:650;cursor:pointer;padding:11px 0}
 .sr-mentions p {line-height:1.45;font-size:.92rem;margin:4px 0;overflow-wrap:anywhere}
 .sr-mentions [data-reg-candidates]:has(> :nth-child(6)) {max-height:58dvh;overflow-y:auto;scroll-padding:5px}

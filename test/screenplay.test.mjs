@@ -138,6 +138,90 @@ test('a screenplay shot board retains the exact script and book selections indep
   assert.throws(()=>create(second));
 });
 
+test('shot references check the selected lines and private marks separately, then freeze the chosen version',
+  {timeout:30000},async t=>{
+  const ctx=await studio(t),{store,accessKey,origin,other,send}=ctx;
+  const {draft,scripts,p,book,v,pin,address}=seed(ctx);
+  const [one,two]=draft.scenes;
+  one.body='Beyond the gate ﬁve lanterns flank PR01 and WD01-2 v1 under CH23.';
+  one.notes=secret+' WD01 v1';
+  two.notes='ST05 must not appear.';
+  const end=one.body.indexOf('WD01')+4;
+  const id=scripts.save(p,draft);
+  const decision=scripts.decide(p,{id:uuid(),revision:id,prior:null,action:'use'});
+  const {moonBoard}=await import('../src/moon/study.mjs');
+  const board=store.chapterFilms.saveShort(p,{...moonBoard,id:uuid()},['script',decision,one.key,0,end].join('.'));
+  const shot=store.storyboards.get(p,board,1).shots[0].id;
+  const anchor={board,version:1,shot};
+  const home='/studio/projects/'+p+'/content/references',path=home+'?'+new URLSearchParams(anchor);
+  const query=path+'&codes=';
+  const refs=store.references;
+  const make=(role,name)=>{
+    const file=uuid(),label='First';
+    const image=store.library.save(null,{title:name,label,credit:'Author',rights:'Original',tool:'Offline'},
+      {id:file,filename:'Private.png',kind:'image',preview:'image/png',sha256:'a'.repeat(64),size:4});
+    store.library.pin(p,image.assetId,file);
+    return {mode:'add',request:uuid(),role,file,name,prior:'',state:'Original',cue:'Mind the edge.'};
+  };
+  const suit=make('outfit','Harbour suit'),lamp=make('prop','Hurricane lamp');
+  const dry=store.assetRegister.save(p,suit),lit=store.assetRegister.save(p,lamp);
+  const result=await send(query+'script');
+  assert.match(result.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await result.json(),{codes:[{code:'PR01',revision:0}]});
+  assert.deepEqual(await (await send(query+'notes')).json(),{codes:[{code:'WD01',revision:1}]});
+  for(const url of [query+'extra',query+'notes&codes=notes',query.replace(shot,uuid())+'notes',query.replace(p,other)+'script'])
+    assert.ok([400,404,409].includes((await send(url)).status));
+  const html=await (await send(path)).text();
+  assert.ok(html.includes(address+'?script='+id+'#scene-'+one.key+'.0.'+end));
+  for(const item of [secret,'WD01 v1','Beyond the gate','ST05','CH23'])assert.ok(!html.includes(item));
+  const submit=(item,via)=>({id:uuid(),title:'Down to the quay',method:'planning',action:'Turn.',anchor,
+    rows:[{role:item.role,version:item.file,entry:item.id,revision:item.revision,code:item.code,cue:item.cue,via}]});
+  const fromScript=submit(lit,'script'),fromNotes=submit(dry,'notes');
+  const update=(request,prior)=>store.assetRegister.save(p,{...request,mode:'update',request:uuid(),prior:prior.id,state:'Changed'});
+  update(lamp,lit);
+  assert.throws(()=>refs.save(p,fromScript),/code or version changed/);
+  assert.throws(()=>refs.save(p,submit(dry,'script')),/code or version changed/);
+  update(suit,dry);
+  if(process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+    page.setDefaultTimeout(6200);
+    const errors=[],checks=[],el=q=>page.locator(q);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.url().includes('codes=')||!r.url().startsWith(origin))checks.push(r.url())});
+    await page.goto(origin+path);
+    await el('[data-reg-mentions] summary').click();
+    assert.deepEqual(checks,[]);
+    await el('[data-source-codes="script"]').click();
+    await el('[data-code-hit="PR01"]').waitFor();
+    assert.equal(await el('[data-code-hit="WD01"]').count(),0);
+    await el('[data-source-codes="notes"]').click();
+    const target=el('[data-code-hit="WD01 v1"]');
+    await target.getByRole('button',{name:'Find WD01 v1'}).click();
+    const add=target.getByRole('button',{name:'Add WD01 v1'});
+    await add.waitFor();
+    assert.match(await target.innerText(),/Private scene notes/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    assert.deepEqual(checks.map(x=>new URL(x).searchParams.get('codes')),['script','notes']);
+    await add.click();
+    await el('.sr-save button').click();
+    await page.waitForURL('**/*#review');
+    const saved=refs.open(p,new URL(page.url()).pathname.split('/').at(-1));
+    assert.equal(saved.rows.find(slot=>slot.entry===dry.id)?.revision,1);
+    assert.ok(!JSON.stringify(saved).includes('via'));
+    assert.deepEqual(errors,[]);
+  }
+  const saved=refs.save(p,fromNotes);
+  book.decide(p,{id:uuid(),revision:v.id,prior:pin.decision,action:'withdraw'});
+  assert.equal((await send(query+'notes')).status,409);
+  assert.match(await (await send(path)).text(),/earlier script or chapter choice/);
+  assert.throws(()=>refs.save(p,{...fromNotes,id:uuid()}),/chapter approval/);
+  assert.equal(refs.save(p,fromNotes).id,saved.id);
+  assert.equal(refs.save(p,submit(dry,undefined)).rows[0].entry,dry.id);
+});
+
 test('asset marks protect complete notes, earlier codes and the total limit before editing',()=>{
   const scenes=[blank(),blank({notes:'x'.repeat(1800)})];
   const apply=()=>stageMarks(scenes,new Set([0,1]),[{code:'VO01',revision:2}]);

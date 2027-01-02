@@ -1,5 +1,6 @@
 import { methods,roles,recipes,shapes } from './plan.mjs';
 import { rates } from '../moves/path.mjs';
+import {scriptHref} from '../screenplay/shots.mjs';
 import { assetCodes } from './codes.mjs';
 
 const option=(value,label,pick,e)=>`<option value="${e(String(value))}"${pick===value?' selected':''}>${e(label)}</option>`;
@@ -173,6 +174,13 @@ export function referencePage(view,e) {
         <details class="sr-mentions" data-reg-mentions>
           <summary>Find codes in this shot</summary>
           <p>Use codes like WD01-2 or VO03 v2 in a picture or sound cue. Check the variant and voice before adding. Codes in Action and Keep stay in your exported directions.</p>
+          ${view.script?`<div data-reg-scene>
+            <a href="${scriptHref(root,view.script)}" target="_blank" rel="noopener">Screenplay v${view.script.version} · Scene ${view.script.position+1} ↗</a>
+            ${view.script.current?`<p>Check the heading and selected lines for this board, or check the whole scene’s private direction notes. Only codes appear here.</p>
+            <button type="button" data-source-codes="script">Check script excerpt</button>
+            <button type="button" data-source-codes="notes">Check private notes</button>
+            <p role="status"></p>`:'<p>The earlier script or chapter choice has changed. Reopen the current production board to bring in its codes.</p>'}
+          </div>`:''}
           <div data-reg-candidates></div>
         </details>
         <div class="sr-register">
