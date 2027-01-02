@@ -112,6 +112,7 @@ import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
 import { promoFormats, promoFraming } from './promo.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
+import {worldLinks} from './worlds/page.mjs';
 import { canRunDesktopStartup, desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
@@ -340,7 +341,9 @@ function creatorProfileHeader(profile, origin, viewer, followers) {
 export function creatorEditPage(profile, saved) {
   const path = creatorPath(profile.id);
   return layout('Creator profile', `<div class="hero"><a class="back" href="/studio">← Studio</a>
-    <h1>${e(profile.name)}</h1></div>
+    <h1>${e(profile.name)}</h1>
+    <p>Bring related releases together in one place.</p>
+    <div class="row"><a class="quiet" href="/studio${path}/worlds">Story worlds</a></div></div>
     <section class="panel"><h2>Creator profile</h2>
       ${saved ? '<p class="notice" role="status">Creator profile saved.</p>' : ''}
       ${profile.visible ? `<p><a href="${path}">Open public profile ↗</a></p>` : '<p>The profile becomes visible when this creator publishes an announcement or a release.</p>'}
@@ -353,7 +356,7 @@ export function creatorEditPage(profile, saved) {
 }
 
 export function catalogPage(entries, { filter = '', search = '', genre = '', platform = '', sort = 'newest',
-  featured, profile, origin, viewer, followers, followed, followedProjects = [], upcoming = [] } = {}) {
+  featured, profile, origin, viewer, followers, followed, followedProjects = [], upcoming = [], worlds = [] } = {}) {
   const title = profile?.name ?? (followed ? 'Following' : 'Discover');
   const action = profile ? creatorPath(profile.id) : followed ? '/following' : '/';
   function catalogLink(type, order) {
@@ -383,6 +386,7 @@ export function catalogPage(entries, { filter = '', search = '', genre = '', pla
     </div>
     ${featured ? `<section class="panel spotlight-feature" aria-label="Featured release">
       <h2>Spotlight winner</h2>${featuredRelease(featured)}</section>` : ''}
+    ${worldLinks(worlds)}
     <section aria-label="Release catalog">
       <div class="catalog-tools"><nav class="tabs" aria-label="Release format">${links}</nav>
         <form class="search" action="${action}" role="search">
@@ -548,7 +552,7 @@ function ratingSummary(rating) {
 }
 
 export function publicRelease(entry, origin, submitted, campaign,
-  { viewer, vote, rating, reported, target, targets, parent, projectFollowed, linkedReport, recommendations = { creator: [], related: [] } }) {
+  { viewer, vote, rating, reported, target, targets, parent, projectFollowed, linkedReport, worlds = [], recommendations = { creator: [], related: [] } }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
@@ -637,6 +641,7 @@ export function publicRelease(entry, origin, submitted, campaign,
           : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to report</a>`}
       </details>`}
     </section>
+    ${worldLinks(worlds)}
     ${recommendations.creator.length ? `<section class="panel" aria-labelledby="creator-releases">
       <h2 id="creator-releases">More from ${e(entry.creator)}</h2>
       <ul class="index">${recommendations.creator.map(releaseRow).join('')}</ul></section>` : ''}
