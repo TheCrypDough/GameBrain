@@ -1,3 +1,4 @@
+import {editAngles} from './edit-angles.mjs';
 import {replayRate,replayCamera,replayMarks} from './ride-reel.mjs';
 
 // Replay owns its own playhead. Only the live controls can move the craft,
@@ -7,6 +8,7 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
   const gates=get('gates');
   const marks=get('marks'),angle=get('angle'),status=get('status'),photo=get('still');
   let frames=null,index=0,request=0,start=0,through=0,playing=false;
+  const angles=editAngles(get,()=>index,seek);
   const trim=mountTrim?.({get,screen,current:()=>index,preview,stop,draw:render,restore:draw,download});
 
   function stop(){
@@ -23,11 +25,12 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
     bar.setAttribute('aria-valuetext','Frame '+(index+1)+' of '+frames.length+'. '+note);
     marks.value=String(index);
     if(marks.selectedIndex<0)marks.value='';
+    angles.show(index);
     render(index);
   }
   function render(i){
     const ride=frames[i];
-    paint(replayCamera(course,ride,angle.value),{ride,courseVisible:gates.checked},clock+ride.elapsed);
+    paint(replayCamera(course,ride,angles.angle(i)),{ride,courseVisible:gates.checked},clock+ride.elapsed);
   }
   function run(now){
     request=0;
@@ -47,6 +50,7 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
   }
   function close(){
     if(!frames)return;
+    angles.close();
     trim?.close();
     frames=null;
     stop();
@@ -70,6 +74,7 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
     marks.replaceChildren(choice,...replayMarks(frames).map(([i,label])=>new Option(label,i)));
     angle.value='chase';
     gates.checked=false;
+    angles.open(pictures);
     seek(0);
     trim?.open(frames.length);
     play.focus({preventScroll:true});
@@ -86,7 +91,7 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
     if(playing)return stop();
     preview(index===frames.length-1?0:index,frames.length-1);
   };
-  gates.onchange=angle.onchange=()=>seek(index);
+  gates.onchange=()=>seek(index);
   marks.onchange=()=>seek(Number(marks.value));
   bar.oninput=()=>seek(Number(bar.value)-1);
   back.onclick=()=>{close();schedule();focus();};
@@ -108,6 +113,7 @@ export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,s
   }
   function dispose(){
     close();
+    angles.dispose();
     trim?.dispose();
     play.onclick=gates.onchange=angle.onchange=marks.onchange=bar.oninput=back.onclick=photo.onclick=null;
   }

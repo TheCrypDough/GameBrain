@@ -54,7 +54,7 @@ function mountTrim({get,screen,current,preview,stop,draw,restore,download}){
     const job=new AbortController();
     active=job;
     const {signal}=job,count=last-first+1;
-    const filename='run-'+get('angle').value+'-'+(first+1)+'-'+(last+1);
+    const filename='run-'+(get('edit').checked?'edit':get('angle').value)+'-'+(first+1)+'-'+(last+1);
     status.textContent='Preparing the local encoder…';
     busy(true);
     try{

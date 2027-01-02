@@ -40,6 +40,9 @@
 .ls-trip .tr-film-range {margin:.7rem auto;max-width:560px;border-block:1px solid #405551}
 .ls-trip .tr-film-range summary {font-weight:700;color:#98ead9}
 .ls-trip [data-ride-range] {font-variant-numeric:tabular-nums}
+.ls-trip [data-ride-layers] label {min-width:0;max-width:100%;margin:0 0 .5rem}
+.ls-trip [data-ride-list] {max-width:100%;min-width:0;width:100%}
+.ls-trip [data-ride-reel] :is([data-ride-tip],[data-ride-layers])+p {font-size:.88rem}
 .ls-trip [data-ride-print] {background:#79e7cb;color:#131b19}
 .ls-trip :is(.tr-film-range,[data-ride-progress]) button {min-height:44px}
 .ls-trip [data-ride-reel] [inert] {opacity:.6}

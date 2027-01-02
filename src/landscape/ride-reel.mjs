@@ -67,3 +67,41 @@ export function replayMarks(frames){
   }
   return result;
 }
+
+// One implicit angle until the creator starts a sequence. Each cut is
+// inclusive. Frame zero is always defined, even when the clip is trimmed.
+export function cameraAt(cuts,index){
+  return cuts.findLast(row=>row.at<=index).angle;
+}
+
+export function changeAngle(cuts,at,angle){
+  const next=cuts.filter(row=>row.at!==at);
+  if(angle||!at)next.push({at,angle:angle??cuts[0].angle});
+  return next.sort((a,b)=>a.at-b.at);
+}
+
+export function suggestAngles(frames,first,last){
+  // Prefer what actually happened on screen. Keep a readable beat on
+  // each side of the cut. Very short trims work better as one shot.
+  const hold=12;
+  const cuts=[{at:0,angle:'chase',reason:'Follow the line'}];
+  if(last-first+1<hold*2)return cuts;
+  let previous=first;
+  function add(at,angle,reason){
+    if(at-previous<hold||last-at+1<hold||cuts.at(-1).angle===angle)return;
+    cuts.push({at,angle,reason});
+    previous=at;
+  }
+  for(let i=first+1;i<=last;i++){
+    const before=frames[i-1],now=frames[i];
+    if(now.resets!==before.resets)add(i,'chase','Show the return');
+    else if(now.wet!==before.wet&&now.wet)add(i,'side','Skim the water');
+    else if(now.next!==before.next){
+      if(now.next===1)add(i,'side','Pass the first gate');
+      if(now.next===4)add(i,'crane','Reveal the halfway turn');
+      if(now.next===7)add(i,'front','Face the final approach');
+    }
+  }
+  if(cuts.length===1)add(first+Math.floor((last-first+1)/2),'side','Show the speed');
+  return cuts.slice(0,12);
+}
