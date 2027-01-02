@@ -3,6 +3,7 @@ import {kinds} from './store.mjs';
 import {comparisonTools} from './takes-page.mjs';
 import {readView,viewLabel} from './look.mjs';
 import {intents} from './matches.mjs';
+import {keeperPage} from './keeper-page.mjs';
 import {invite,overview,progress} from './progress.mjs';
 
 const option=(id,label,choice,e)=>`<option value="${e(id)}"${id===choice?' selected':''}>${e(label)}</option>`;
@@ -199,6 +200,7 @@ function inspect(view,e){
 }
 
 export function matchPage(view,e){
+  if(view.screening)return keeperPage(view,e);
   const {root,project,boards}=view;
   return `<link rel="stylesheet" href="/register/matches.css">
     <section class="mc" data-shot-matches>

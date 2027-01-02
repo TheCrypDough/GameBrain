@@ -17,10 +17,19 @@ export async function matchRoute([,p,id,v],tools){
     const rows=store.matches.replies(p,note,id,version,project.media==='game');
     return tools.reply(response,{id:note,rows});
   }
+  const screening=id&&query.size===1&&query.get('keepers')==='1';
+  if(screening&&!libraryFiles?.checkFootage)throw new StudioError('Connect the private Library on this host first.',409);
   const picks=query.getAll('set');
   const use=query.get('use');
-  if((query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');
+  if(!screening&&(query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');
   const data=id?store.matches.open(p,id,version,picks.length?picks:undefined,use):store.matches.index(p);
+  if(screening){
+    data.screening=true;
+    for(const row of data.shots){
+      if(row.keeper)row.candidate=store.takes.get(p,row.keeper.id);
+      if(row.take)row.record=store.takes.decision(p,row.take.decision);
+    }
+  }
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; img-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'");
   return page(response,render({...data,root,base,path,project,canPlace:!!libraryFiles?.checkFootage,available:!!libraryFiles}));
 }
