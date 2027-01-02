@@ -69,12 +69,12 @@ export function studyReview(root,info,current,kinds){
     else{
       packet={settings:trial.settings,facts,...(credit?.checked&&offer?{choice:offer.ref}:{}),
         ...(trial.delivery?{layout:trial.delivery.layout}:{}),
-        ...(kinds==='rules'?{solution}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
+        ...(kinds==='rules'?{solution,...(get('keep-piece')?.checked&&{production:info.origin.piece})}:{}),replace:!!(replace.checked&&changed.length),wire:!!wire?.checked};
       save.disabled=false;
     }
   }
-  for(const node of [share,wire,replace,credit,get('single')])if(node)node.onchange=()=>{
-    if(node!==replace&&node!==credit&&node!==get('single'))replace.checked=false;
+  for(const node of [share,wire,replace,credit,get('single'),get('keep-piece')])if(node)node.onchange=()=>{
+    if(node!==replace&&node!==credit&&node!==get('single')&&node!==get('keep-piece'))replace.checked=false;
     dirty=true;
     review();
   };

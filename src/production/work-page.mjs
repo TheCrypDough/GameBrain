@@ -41,7 +41,7 @@ export function savedWork(view,e){
     ${row.project!==view.active.id?'<small>Original project</small>':''}
   </a>
   <nav aria-label="${e(row.title)} tools" class="pp-quick">
-    <a data-open-specialists href="${e(row.href)}#direction-crew">${row.kind==='scene'?'Direct a shot':row.kind==='level'?'Direct the level team':row.kind==='landscape'?'Direct the landscape team':'Frame notes'} ↗</a>
+    <a data-open-specialists href="${e(row.href)}#direction-crew">${row.kind==='rules'?'Review a move':row.kind==='scene'?'Direct a shot':row.kind==='level'?'Direct the level team':row.kind==='landscape'?'Direct the landscape team':'Frame notes'} ↗</a>
     ${view.latest?`<button type="button" data-record-version="${row.id}" hidden>Record a test</button>`:''}
   </nav>`;
   return `<section class="pp-kept" id="piece-work" aria-labelledby="pp-resume">

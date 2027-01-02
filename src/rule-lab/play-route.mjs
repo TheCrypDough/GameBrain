@@ -30,7 +30,7 @@ export async function serveChallenge(project,id,action,tools){
   }
   if(action==='play-rules'){
     if(request.method!=='GET')throw new StudioError('Play the saved rules.',405);
-    const challenge={...reviews.offer(p,id),canBuild:project.media==='game'&&capabilities.web};
+    const challenge={...reviews.offer(p,id),back:store.production.work.back(p,'rules',id),canBuild:project.media==='game'&&capabilities.web};
     if(challenge.revision&&challenge.canBuild&&capabilities.library){
       // A previous build is immutable. Never promise cues missing from it.
       try{

@@ -109,9 +109,17 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       if(body?.kind==='edit-request')return reply(response,book.edits.save(p,section,action,body),201);
       if(body?.kind==='study-preview')return reply(response,book.comparisons.preview(p,section,action,body),200);
       if(body?.kind==='study-crew')return reply(response,book.comparisons.save(p,section,action,body),201);
+      if(action==='rules'){
+        if(!body||typeof body!=='object'||Array.isArray(body))invalid();
+        const {production=null,...trial}=body;
+        const result=store.production.work.keepRules(p,production,trial.request,token=>
+          bookForStudy.save(p,section,trial,token),section);
+        return reply(response,result,201);
+      }
       return reply(response,bookForStudy.save(p,section,body),201);
     }
     const study=bookForStudy.inspect(p,section);
+    if(action==='rules')study.origin=store.production.work.back(p,'rules',section);
     study.comparisons=book.comparisons.list(p,section,action);
     study.proposals=book.edits.list(p,section,action);
     if(query.has('proposal'))Object.assign(study,book.edits.restore(p,section,action,query.get('proposal'),query.get('answer')));

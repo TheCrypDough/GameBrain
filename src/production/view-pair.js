@@ -114,7 +114,7 @@ export async function showPair(root){
     }catch{unavailable(panel);}
   }));
   const views=panels.map(p=>p.view).filter(Boolean);
-  if(views.length===2&&panels.every(p=>p.el.hasAttribute('data-ready')&&!p.canvas.classList.contains('pp-home'))){
+  if(views.length===2&&panels.every(p=>p.el.hasAttribute('data-ready')&&p.canvas.isConnected&&!p.canvas.classList.contains('pp-home'))){
     const [a,b]=panels.map(p=>p.canvas);
     split.hidden=a.width*b.height!==b.width*a.height;
   }

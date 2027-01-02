@@ -2,7 +2,9 @@
 // separate nodes so the same controls work with touch and keyboard input.
 const chalk='#ffeed4',night='#171528',pink='#ff926c',sage='#b8f0c0',deep='#252338',steel='#8889ae';
 const smooth='round';
+let sceneId=0;
 function canvas(height=280){
+  const prefix='rp-'+(++sceneId)+'-';
   const node=(tag,attrs,text)=>{
     const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [key,value] of Object.entries(attrs))item.setAttribute(key,value);
@@ -17,9 +19,9 @@ function canvas(height=280){
     put('path',{d,fill,stroke,'stroke-width':size,'stroke-linejoin':smooth,'stroke-linecap':smooth,...attrs});
   const text=(x,y,words,fill=chalk,size=20,attrs={})=>put('text',{x,y,fill,'text-anchor':'middle','font-size':size,...attrs},words);
   const gradient=(key,colors)=>{
-    const grad=put('linearGradient',{id:'rp-'+key,x1:0,x2:0,y1:0,y2:1});
+    const grad=put('linearGradient',{id:prefix+key,x1:0,x2:0,y1:0,y2:1});
     colors.forEach((color,i)=>grad.append(node('stop',{offset:i/(colors.length-1),'stop-color':color})));
-    return 'url(#rp-'+key+')';
+    return 'url(#'+prefix+key+')';
   };
   return {svg,rect,circle,path,text,gradient,height};
 }

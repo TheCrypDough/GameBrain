@@ -23,6 +23,7 @@ export function rulesPage(info,base,e){
   return `<article class="rl" data-rule-lab="${e(JSON.stringify({...info,lockLimit}))}" data-back="${back}" data-guide-choices>
     <header class="rl-header">
       <div><a href="${back}">← Assignment ${version}</a><span aria-hidden="true"> / </span>Rule lab</div>
+      ${info.origin?`<a href="${e(info.origin.link)}#piece-work">Production plan v${info.origin.version}</a>`:''}
       <a href="#rl-send">Review handoff ↓</a>
       ${saved?`<a href="${back}/play-rules">Play saved version →</a>`:''}
     </header>

@@ -11,6 +11,8 @@
 .rp-tune .rp-deliver button[type=reset] {color:var(--rp-ink);background:transparent;border-color:var(--rp-line)}
 .rp-tune .rp-deliver button:disabled {cursor:default;opacity:.55;background:#33334a;color:var(--rp-ink)}
 .rp-tune .rp-settings {display:grid;width:100%;gap:12px 10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
+.rp-tune .rp-deliver .rp-attach {display:flex;align-items:center;flex:1 1 100%;font-size:15px;cursor:pointer}
+.rp-tune .rp-attach input {width:20px;height:20px;min-height:0;accent-color:var(--rp-mint);cursor:pointer}
 .rp-tune .rp-settings label {font-size:15px}
 .rp-tune .rp-settings input {cursor:text;font-size:16px}
 .rp-tune .rp-settings small,.rp-tune nav small {color:var(--rp-soft);font-size:14px}

@@ -10,6 +10,11 @@ import {StudioError} from '../studio-fields.mjs';
 // No cut, audio files, crew notes or saved player progress cross this boundary.
 export function pictureFor(store,row){
   const {kind,project,versionId,take}=row;
+  if(kind==='rules'){
+    const {game}=store.workflows.ruleGames.open(project,versionId);
+    if(game.key==='runmap')return {kind,game:{...game,settings:{...game.settings,reward:'Pickup',keeps:'Unlock'}}};
+    return {kind,game};
+  }
   if(kind==='landscape'){
     const {data}=store.landscapes.open(project,versionId);
     const {kind:format,land,frame,shots=[]}=data;
@@ -66,6 +71,7 @@ export function together(link,[before,now],e,view){
       <small>Plan v${r.planVersion} · ${e(r.detail)}</small></div>
   </figure>`;
   const landscape=before.kind==='landscape'||now.kind==='landscape';
+  const rules=before.kind==='rules'||now.kind==='rules';
   const level=before.kind==='level'||now.kind==='level';
   const scene=before.kind==='scene'||now.kind==='scene';
   return `<section class="pp-visual" data-views aria-label="Picture comparison"${choice?` data-view-trial="${e(JSON.stringify(delta))}"`:''}>
@@ -97,7 +103,7 @@ export function together(link,[before,now],e,view){
       <label data-view-mode hidden><input type="checkbox" data-view-progress> Match progress instead of elapsed time</label>
     </div>
     <label data-view-pan hidden>Explore the platform level<input type="range" min="0" step="1" value="0" data-view-column></label>
-    <small class="pp-view-hint">${choice&&level?'Local rehearsal. The original saves and play history stay unchanged.':level?'Level layouts only. Open the original to play with your cast. ':''}${scene?'Open the scene for sound and lip sync. ':''}${landscape?'Landscape shows the camera sequence or saved view. Open the original to play with your cast.':''}</small>
+    <small class="pp-view-hint">${rules?'Opening boards only. Open the game to play a turn. ':''}${choice&&level?'Local rehearsal. The original saves and play history stay unchanged.':level?'Level layouts only. Open the original to play with your cast. ':''}${scene?'Open the scene for sound and lip sync. ':''}${landscape?'Landscape shows the camera sequence or saved view. Open the original to play with your cast.':''}</small>
     <p role="status" data-view-status></p>
   </section>`;
 }
