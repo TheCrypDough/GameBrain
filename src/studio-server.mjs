@@ -3120,7 +3120,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
               sceneOrigins:store.sceneSets.origins(projectId,currentId),
               scenePlayer:Boolean(nativeFilmExport&&webBuilds&&libraryFiles),
-              nativeFilm:nativeFilmExport && webBuilds && libraryFiles && current.build.cinematic?.kind==='level' && store.levels.original(projectId,current.build.cinematic.revisionId),
+              nativeFilm:nativeFilmExport && webBuilds && libraryFiles && current.build.cinematic?.kind==='level' &&
+                (store.levels.original(projectId,current.build.cinematic.revisionId)||store.workflows.ruleGames.original(projectId,current.build.cinematic.revisionId)),
               carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),

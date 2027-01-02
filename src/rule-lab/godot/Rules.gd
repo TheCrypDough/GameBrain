@@ -352,3 +352,57 @@ func _race(move, s):
         state.moves = {"reset":"Return to track"}
     if p.laps:
         _finish(true, "Lap complete", "Track resets: %d. Try to beat your time." % p.resets)
+
+# Called after a move has committed. Never roll state back on a skip.
+# Keep the order of these events aligned with Rule Lab's browser game.
+func film_events(move: String) -> Array:
+    if move in ["", "undo"]:
+        return []
+    var won = state.signal == "won"
+    var lost = state.signal == "lost"
+    var cues = []
+    match mode:
+        "puzzle":
+            if past.size() == 1:
+                cues.append("first-switch")
+            if won:
+                cues.append("solved")
+        "tactics":
+            if move == "confirm":
+                if state.at == config.start:
+                    cues.append("wait")
+                if state.exposed:
+                    cues.append("exposed")
+                elif state.at != config.start:
+                    cues.append("safe")
+        "squad":
+            if lost:
+                return ["missed-order"]
+            if move.begins_with("recall-"):
+                cues.append("recall")
+            if won:
+                cues.append("across")
+        "survival":
+            if lost:
+                return ["shortage"]
+            if move in ["buy","save"]:
+                return [move]
+            if won:
+                cues.append("home")
+        "runmap":
+            if move == "go" and state.layout[state.at - 1] == "Key":
+                return ["key"]
+            if move in ["claim","skip","unlock","restart","resume"]:
+                return [move]
+        "racing":
+            if move == "reset":
+                return ["rejoin"]
+            if move == "gear":
+                return []
+            if state.miss:
+                return ["missed-gate"]
+            if won:
+                return ["lap"]
+            if state.progress.index == 1:
+                return ["first-gate"]
+    return cues

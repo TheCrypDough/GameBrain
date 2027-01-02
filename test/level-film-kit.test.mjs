@@ -15,6 +15,7 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {assembleCinematics,assembleReturnCue,cinematicSource} from '../src/game-cinematics.mjs';
 import {parseCaptions} from '../src/captions.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
+import {challenge} from '../src/rule-lab/starter.mjs';
 import {questLines} from '../src/quest/story.mjs';
 import {sceneExample} from '../src/story-lab/scene.mjs';
 import {rehearse} from '../src/quest/rehearse.mjs';
@@ -92,6 +93,127 @@ async function readPack(response){
     }
   }finally{zip.close();}
   return files;
+}
+
+test('six native Rule Lab games carry saved films across skips and keep the race clock fair',
+  {skip:!video,timeout:140000},async t=>{
+  const {store,root,p,other,base,get,send,webBuilds,libraryFiles,pin,target}=await setup(t);
+  const clip0=await pin('private-take.mp4');
+  const scenes=new Map([[clip0,{durationSeconds:1.4,captions}]]);
+  const cases={
+    puzzle:[['A'],'first-switch','solved'],tactics:[['C1','confirm'],'exposed'],
+    survival:[['buy','go','go','go'],'shortage'],squad:[['advance','recall-4'],'recall'],
+    runmap:[['go','go','go','claim','go','unlock'],'unlock'],racing:[['A','gear','B','reset'],'rejoin']
+  };
+  for(const [key,[moves,when0,when1]] of Object.entries(cases)){
+    const fields=challenge(key).game.settings;
+    if(key==='puzzle')fields.wiring='111';
+    const {id}=store.workflows.rules.start(p,{key,fields,request:uuid()});
+    const result=await send(base+'/workspace/'+id+'/rules-build',{label:'Internal rule version '+key});
+    if(result.status!==303)assert.fail(key+' '+result.status+' '+(await result.text()).slice(-448));
+    const revisionId=store.workflows.ruleGames.built(p,id);
+    assert.equal(store.workflows.ruleGames.source(other,revisionId),null);
+    const build=get(revisionId);
+    const source=await cinematicSource(webBuilds,build);
+    const sceneFields={label:'Private film',fingerprint:source.fingerprint,when0,clip0,...(when1&&{when1,clip1:clip0})};
+    const save=movie=>store.addRevision(p,{destination:'browser',label:uuid(),notes:'Private notes'},null,null,movie);
+    const first=await assembleCinematics({projectId:p,revisionId,build,source,fields:sceneFields,store,webBuilds,libraryFiles,scenes},
+      (label,movie)=>save(movie));
+    const cut=await assembleReturnCue(webBuilds,get(first),when1??when0,key==='puzzle'?sound:mark,save);
+    // A synthetic captioned render has no Content job behind the pin.
+    // Unpin it and verify the download uses the movie saved in the build.
+    const original=store.library.videoSource(p,clip0);
+    store.library.unpin(p,clip0);
+    const path=target(cut);
+    assert.equal((await send(path,{},false)).status,401);
+    assert.notEqual((await send(path.replace(p,other),{})).status,200);
+    assert.ok((await (await send(base+'/revisions/'+cut+'/cinematics')).text()).includes('action="'+path+'"'));
+    assert.equal((await send(target(revisionId),{})).status,409);
+    const res=await send(path,{});
+    if(res.status!==200)assert.fail(key+' '+res.status+' '+(await res.text()).slice(-570));
+    store.library.pin(p,original.asset_id,clip0);
+    assert.match(res.headers.get('content-disposition'),/-and-film\.zip/);
+    const files=await readPack(res);
+    const copied=JSON.parse(files.get('godot/rules.json'));
+    assert.deepEqual(copied,{key,settings:fields});
+    const rows=JSON.parse(files.get('godot/films.json'));
+    assert.deepEqual(rows.map(row=>row.event),when1?[when0,when1]:[when0]);
+    for(const row of rows)assert.deepEqual(row.captions,[[0,1100,text]]);
+    assert.equal([...files.keys()].filter(name=>name.endsWith('.ogv')).length,1);
+    if(key==='puzzle')assert.ok(files.get('godot/return-knock.wav').includes('RIFF'));
+    const html=await send(path.replace('format=godot-film','format=html'));
+    assert.ok(files.get('index.html').equals(Buffer.from(await html.arrayBuffer())));
+    for(const [name,bytes] of files)for(const secret of [p,id,clip0,revisionId,root,'Private notes','private-take','Private credit'])
+      assert.ok(!bytes.includes(Buffer.from(secret)),name+' leaked '+secret);
+    if(!godot)continue;
+    const dir=await mkdtemp(join(root,key+'-'));
+    for(const [name,bytes] of files)if(name.startsWith('godot/')){
+      assert.match(name,/^godot\/[A-Za-z0-9_-]+\.[a-z0-9]+$/u);
+      await writeFile(join(dir,name.slice(6)),bytes);
+    }
+    const invoke=async args=>{
+      const {stdout,stderr}=await run(godot,['--headless','--path',dir,...args],{windowsHide:true,timeout:18000});
+      assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|Parse Error|ERROR:/u);
+      return stdout;
+    };
+    await invoke(['--import']);
+    await writeFile(join(dir,'check.gd'),checkRules(moves,when0,when1));
+    assert.match(await invoke(['--script','check.gd','--quit-after','1500']),/return-ok/);
+  }
+});
+
+function checkRules(moves,first,second){
+  return `extends SceneTree
+func _initialize():
+    check.call_deferred()
+
+func check():
+    var main = load("res://Game.tscn").instantiate()
+    root.add_child(main)
+    var cinema = main.movies
+    var target = {}
+    for skip in [true, false]:
+        main.restart()
+        for move in ${JSON.stringify(moves)}:
+            main._move(move)
+        assert(paused and cinema.playing and cinema.current.event == "${first}")
+        var last = main.play.state.duplicate(true)
+        var count = main.play.count
+        var expected = main.get_viewport().gui_get_focus_owner()
+        assert(expected == cinema.pause_button)
+        var then = main.started
+        await create_timer(0.15).timeout
+        assert(cinema.film.is_playing() and cinema.subtitles.visible and cinema.subtitles.text == "${text}")
+        main._move("undo")
+        main.restart()
+        assert(main.play.count == count and main.play.state == last)
+        if skip:
+            cinema.done(true)
+${second?`            assert(paused and cinema.playing and cinema.current.event == "${second}")
+            cinema.done(true)
+`:''}        else:
+            var skipped = await cinema.returned
+            assert(not skipped)
+        assert(not paused and not cinema.playing and main.held == -1)
+        assert(main.play.state == last and main.play.count == count)
+        assert(cinema.marker.visible)
+        var focus = main.get_viewport().gui_get_focus_owner()
+        assert(focus == main.retry or focus.get_parent() == main.actions)
+        if main.play.mode == "racing":
+            assert(main.started - then >= (100 if skip else 900))
+            main._move("B")
+            assert(main.play.state.progress.index == 2 and not cinema.playing)
+        if skip:
+            target = main.play.state.duplicate(true)
+        else:
+            assert(main.play.state == target)
+        main._move("undo")
+        assert(not cinema.playing and not cinema.marker.visible)
+    main.queue_free()
+    await create_timer(0.18).timeout
+    print("return-ok")
+    quit()
+`;
 }
 
 async function imported(t,real=false){

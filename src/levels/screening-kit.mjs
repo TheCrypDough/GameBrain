@@ -9,6 +9,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {returnAnchors,returnSounds} from '../transition-cues.mjs';
 import {levelFootage} from './events.mjs';
 import {downloadCourse} from './kit.mjs';
+import {downloadRules} from '../rule-lab/kit.mjs';
 import {verifiedLevelMovie} from './movie.mjs';
 import {readyCourse} from './route.mjs';
 import {streamLibraryZip} from '../library-zip.mjs';
@@ -33,7 +34,7 @@ const players=new Map([
 ]);
 
 const run=promisify(execFile);
-const invalid=()=>new StudioError('Choose a saved Level Studio game with film in this project.',409);
+const invalid=()=>new StudioError('Choose a saved Level Studio or Rule Lab game with film in this project.',409);
 const large=()=>new StudioError('Use up to five minutes of distinct clips and 256 MiB of converted video. The browser download is still available.',413);
 const unreadable=target=>new StudioError(`Use a readable MP4 or WebM with one picture track up to 4096 by 2160 pixels. Check that Studio has FFmpeg with ${target.support} support.`,409);
 
@@ -136,10 +137,11 @@ async function transcode(input,output,budget,signal,target,precise=false){
   }
 }
 
-async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
+async function buildGame(store,p,build,id,ruleId,webBuilds,libraryFiles,recheck){
   const {clips,html,page}=await verifiedLevelMovie(store,p,build,webBuilds);
-  const take=await readyCourse(store,p,id,libraryFiles,recheck);
-  const movie=program(take.genre,build.cinematic.cues,html);
+  const game=ruleId?store.workflows.ruleGames.open(p,ruleId).game:null;
+  const take=game?null:await readyCourse(store,p,id,libraryFiles,recheck);
+  const movie=program(game?.key??take.genre,build.cinematic.cues,html);
   return {
     prefix:'godot/',
     clips:[...clips],chunks:clip=>webBuilds.archiveChunks(build,clip),
@@ -148,6 +150,7 @@ async function buildGame(store,p,build,id,webBuilds,libraryFiles,recheck){
       await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
       files.push({path:'index.html',version:{path,size:(await stat(path)).size}});
       recheck();
+      if(game)return downloadRules(response,game,null,recheck,{...movie,files,archiveChunks});
       return downloadCourse(response,take,null,recheck,{...movie,files,archiveChunks});
     }
   };
@@ -173,9 +176,10 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
     const build=selection?null:store.revisionWebBuild(p,revision).build;
     const cut=build?.cinematic;
     const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
+    const ruleId=cut?.kind==='level'&&!id&&store.workflows?.ruleGames?.source(p,cut.revisionId);
     const player=players.get(format);
     const target=player?.target??theora;
-    if(!player&&(format!=='godot-film'||!id))throw invalid();
+    if(!player&&(format!=='godot-film'||(!id&&!ruleId)))throw invalid();
     const controller=new AbortController();
     const {signal}=controller;
     const cancel=()=>controller.abort();
@@ -190,7 +194,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
       recheck();
       const kit=player?await buildPlayer(selection?await selection(recheck):
         await savedFilms(store,p,revision,webBuilds,recheck),recheck,player.factory):
-        await buildGame(store,p,build,id,webBuilds,libraryFiles,recheck);
+        await buildGame(store,p,build,id,ruleId,webBuilds,libraryFiles,recheck);
       const budget={seconds:300,bytes:256*1024*1024};
       const files=[];
       recheck();

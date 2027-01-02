@@ -42,7 +42,7 @@ export function playRules(view,base,e){
       <a href="${assignment}/rules.html" download>Download offline game ↓</a>
       <p><a href="${assignment}/rules.zip" download>Download Godot project ↓</a><br>
         Extract the ZIP. Open godot/project.godot in Godot 4 and press F5.
-        Includes the original browser game for comparison. Added film scenes stay in Studio.</p>
+        Includes the original browser game for comparison. To include scenes, download from the saved film version instead.</p>
       ${view.film==='ready'?`<p><a href="${base}/revisions/${revision}/cinematics">Add a film scene →</a><br>
         Pick a game action and a Library clip. The scene and your return to play go into a new version.</p>`:
         view.film==='earlier'?'<p>This build predates playable scenes. Keep a new assignment and build it to add a film.</p>':

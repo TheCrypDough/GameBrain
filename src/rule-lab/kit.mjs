@@ -20,8 +20,17 @@ export async function ruleKit({key,settings},html){
   return documents;
 }
 
-export async function downloadRules(response,game,html,recheck){
+export async function downloadRules(response,game,html,recheck,movie){
   const documents=await ruleKit(game,html);
-  return streamLibraryZip(response,null,{filename:'GameBrain-'+game.key+'.zip',
-    documents,files:[],timestamp:Date.now(),recheck});
+  if(movie){
+    // The offline HTML streams from a verified, film-bearing revision.
+    delete documents['index.html'];
+    const script=await readFile(new URL('../levels/kit/Cutscenes.gd',import.meta.url),'utf8');
+    documents['godot/Cutscenes.gd']=script.replace(/\r\n?/gu,'\n');
+    documents['godot/films.json']=JSON.stringify(movie.films,null,2)+'\n';
+    Object.assign(documents,movie.sounds);
+    documents['README.md']+='\n## Your saved scenes\n\nKeep films.json, the numbered Ogg Theora clips and any return WAVs in the Godot project. Use a Godot build with Theora. Every entry ties one action to one clip and its saved caption timings. P pauses, M mutes, C switches captions and Escape skips the current clip. The action has already happened. Control returns after the last scene on that move. The lap clock excludes the time spent watching. Changing the rules can make a scene unreachable. Test both watching and skipping. Check consent, rights and credits before sharing.\n';
+  }
+  return streamLibraryZip(response,movie,{filename:'GameBrain-'+game.key+(movie?'-and-film':'')+'.zip',
+    documents,files:movie?.files??[],timestamp:Date.now(),recheck});
 }
