@@ -3368,6 +3368,16 @@ Open **Finish & share** on project home or press **Ctrl K** and search for *fini
 - **Download for yourself** keeps personal exports separate from the public listing. A locally attached preview stays private. Use a finished render or a watch link when creating a film revision for public viewing.
 - **Prepare a release** takes you to the review council, launch team or private listing preview. This page never publishes or sends a link. Check the audience view, distribution rights and destinations before publishing from the release controls.
 
+### Plan a retest from a saved note
+
+On **Finish & share**, open **Canvas notes on this version**. This list includes notes on the game, preview or gameplay recording. **Open original** goes back to the saved source. **Plan a retest** opens an unsent question.
+
+- For a game, compare the input, response, first attempt and recovery.
+- For a film, the editor, continuity editor, sound editor and delivery specialist can work from the same time.
+- For an interactive scene, check the choice, story consequence, first input and accessible alternative.
+
+The default question gives the type of work, any time mark and recognized settings or point in play. To include the comment, open the disclosure, read the excerpt and check **Use this text for the draft** before drafting. A previous draft stays intact until you clear it. Each specialist gets a separate assignment when you use the unchanged draft with separate replies. Edited questions and handoffs use the whole message. On the local structured path each specialist chooses a test and what to record. Try the suggestion on the original version. The suggestion itself cannot pass QA or approve a release.
+
 ### Offline playtest
 
 Open **Play** on the private revision and choose **Offline playtest**. Download the permanent copy only if you can share the entire build, including the art, media, hidden branches and credits.

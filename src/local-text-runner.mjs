@@ -23,6 +23,7 @@ import {pitchExercise} from './production/audience-choices.mjs';
 import {improvementExercise} from './production/exercise.mjs';
 import {actingExercise} from './figure/stage-acting-exercise.mjs';
 import {frameExercise} from './bloodshot/framing-review.mjs';
+import {retestExercise} from './review-copy/exercise.mjs';
 import {shootExercise} from './register/shoot-exercise.mjs';
 import {takeExercise} from './register/takes-exercise.mjs';
 import {detailExercise} from './bloodshot/detail-review.mjs';
@@ -400,6 +401,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ?? improvementExercise(input.improvement?.duty,canvasSource.body,input.improvement?.playback)
           ?? actingExercise(role.id,input.actingTrial)
           ?? finishExercise(role.id,input.finishTrial)
+          ?? retestExercise(role.id,input.retestReview)
           ?? shootExercise(role.id,input.shootReview)
           ?? takeExercise(role.id,input.takeReview)
           ?? frameExercise(role.id,input.framingTrial)
@@ -1032,6 +1034,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.kind==='improve'&&{improvement:part.improvement}),
         ...(part?.kind==='acting'&&{actingTrial:part.direction}),
         ...(part?.kind==='finish'&&{finishTrial:part.differences}),
+        ...(part?.kind==='retest'&&{retestReview:part.retest}),
         ...(part?.kind==='shoot'&&{shootReview:part.shoot}),
         ...(part?.kind==='slate'&&{takeReview:part.take}),
         ...(part?.kind==='framing'&&part.framing&&{framingTrial:part.framing}),

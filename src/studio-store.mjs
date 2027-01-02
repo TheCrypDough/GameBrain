@@ -1757,6 +1757,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all();
     },
     canvasNote: canvas.note,
+    canvasNotes: canvas.notes,
     filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,

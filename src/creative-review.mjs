@@ -8,6 +8,7 @@ import {pitchReference} from './production/audience-review.mjs';
 import {observationReference} from './production/improve.mjs';
 import {coverReview,feedbackReview} from './covers/crew.mjs';
 import { frameReview } from './frame-notes/crew.mjs';
+import {retestReview} from './review-copy/retest.mjs';
 import {shootKey,shootReview} from './register/shoot-review.mjs';
 import {takeReview} from './register/takes-review.mjs';
 import { shotReview } from './shot-review/review.mjs';
@@ -56,6 +57,7 @@ export const creativeReviewSchema=`
 
 const types={
   ...lookReviews,
+  retest:retestReview,
   detail:detailReview,
   framing:framingReview,
   connection:challengeReview,

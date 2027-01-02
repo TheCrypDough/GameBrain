@@ -99,6 +99,23 @@ export function createCanvasReader(db, revision) {
     return outcome ? { ...post, filmOutcome: JSON.parse(outcome) } : post;
   }
 
+  // A finish page initially needs just the count. Fetch private words
+  // only on request and always on the chosen revision of this project.
+  function notes(projectId,revisionId,page){
+    revision(projectId,revisionId);
+    const select=` FROM canvas_note n JOIN project_brief b ON b.id=n.brief_id
+      WHERE b.project_id=? AND n.revision_id=? AND n.source IN ('preview','web','clip')`;
+    const {count}=db.prepare('SELECT count(*) count'+select).get(projectId,revisionId);
+    if(!page)return {count};
+    const limit=6,start=(page-1)*limit;
+    if(!Number.isSafeInteger(page)||page<1||start>=count)throw new StudioError('Choose a page of notes in this version.');
+    const rows=db.prepare(`SELECT n.brief_id id,n.source,n.position_ms ms,b.body,b.created_at,
+      (SELECT mission_id FROM creative_discussion d WHERE d.project_id=b.project_id
+        AND d.subject='retest.'||b.id AND d.mission_id IS NOT NULL ORDER BY d.rowid DESC LIMIT 1) AS mission
+      ${select} ORDER BY b.rowid DESC LIMIT ? OFFSET ?`).all(projectId,revisionId,limit,start);
+    return {count,page,start,rows:rows.map(row=>({...row,body:row.body.slice(row.body.indexOf('\n')+1)}))};
+  }
+
   function outcomes(projectId, revisionId) {
     revision(projectId, revisionId);
     return db.prepare(`SELECT b.id, b.body, f.outcome FROM canvas_note n
@@ -222,5 +239,5 @@ export function createCanvasReader(db, revision) {
     }
   }
 
-  return { note, outcomes, question, sources, bind, attach, productionDirection };
+  return { note, notes, outcomes, question, sources, bind, attach, productionDirection };
 }

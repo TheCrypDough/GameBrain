@@ -1315,6 +1315,7 @@
     ['Choose the right version', 'Start with your Canvas version or choose an earlier one. Selecting it here does not move the pin. Compare the title before handing it to anyone.', '[data-edition] h2'],
     ['See what needs attention', 'The release guide checks reviews, holds, retests and release drafts. Open the suggested step to inspect the evidence.', '.finish-next'],
     ['Try it in private', 'Save a personal copy or invite someone to test the work. Sharing an offline copy gives them all the media it contains, permanently.', '.finish-review'],
+    ['Follow a report', 'Open a note from this version to revisit the same build or moment. Plan a retest to ask separate specialists for checks. The draft keeps the comment private until you select it.', '.finish-note-open, #version-notes'],
     ['Find a returned note', 'Bring back a small feedback file or text from any version in this project. Studio matches it before you decide whether to keep it.', '#find-reply'],
     ['Review before publishing', 'Preview what the audience will see and bring in the launch team. Publishing happens only from the release controls.', '.finish-launch'],
     ['Create a version', 'Build a private revision first. A published release can come later.', '[data-finish] .panel']]);

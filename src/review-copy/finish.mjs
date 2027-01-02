@@ -1,7 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {isPrivateIOSPackage} from '../revision-package.mjs';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
-import {e,layout,preferredExport,releaseQuestion} from '../studio-pages.mjs';
+import {e,formatPostTime,layout,preferredExport,releaseQuestion} from '../studio-pages.mjs';
 import {feedbackForm,reviewRoute} from './route.mjs';
 import {reviewKind} from './game.mjs';
 import {locateReturn,readReturn} from './reply.mjs';
@@ -10,9 +10,10 @@ const capacity=8;
 function choose(store,p,query){
   const working=store.canvasVersions.state(p);
   const id=query.get('revision')??working?.current.id;
+  if(query.has('notes')&&(!query.has('revision')||!/^[1-9]\d{0,8}$/u.test(query.get('notes'))))throw new StudioError('Choose a version and a page of notes.');
   const q=(query.get('q')??'').trim();
   const page=query.get('page')??'1';
-  if([...query.keys()].some(k=>!['q','revision','page'].includes(k)||query.getAll(k).length!==1)||
+  if([...query.keys()].some(k=>!['q','revision','page','notes'].includes(k)||query.getAll(k).length!==1)||
     q.length>80||/\p{Cc}/u.test(q)||!(/^[1-9]\d{0,8}$/u.test(page)))throw new StudioError('Choose a saved version.');
   const all=store.comparisonRevisions(p);
   const rows=q?all.filter(row=>row.label.toLowerCase().includes(q.toLowerCase())):all;
@@ -41,7 +42,29 @@ function picker(link,{id,q,total,count,start,page,rows,working}){
   </details>`;
 }
 
-function options(base,variant,kind,step,listing,draft,scope){
+function notes(base,id,{count,page,start,rows}){
+  if(!count)return '';
+  const link=base+'/finish?revision='+id;
+  const open=n=>link+'&amp;notes='+n+'#version-notes';
+  const heading='Canvas notes on this version · '+count;
+  if(!rows)return `<a class="finish-note-open" href="${open(1)}">${heading} →</a>`;
+  return `<section id="version-notes"><h3>${heading}</h3>
+    <p>Choose a report to check. Reopen its original moment, or prepare a question without sharing the comment.</p>
+    ${rows.map(({id,body,source,ms,created_at,mission})=>`<article>
+      <div class="finish-stripe"><span>${{web:'Player',preview:'Film',clip:'Gameplay clip'}[source]}${ms===null?'':' · '+(ms/1000).toFixed(3)+' s'}</span>
+      <span>${e(formatPostTime.format(new Date(created_at)))}</span></div>
+      <p dir="auto" class="prose">${e(body)}</p>
+      <div class="finish-line"><a href="${base}/canvas?note=${id}">Open original</a>
+      <a href="${base}/canvas?studioWork=retest.${id}">Plan a retest</a>
+      ${mission?`<a href="${base}/missions/${mission}">Latest crew question</a>`:''}</div>
+    </article>`).join('')}
+    <div class="finish-line">${page>1?`<a href="${open(page-1)}">Newer notes</a>`:''}
+      <span>${start+1}–${start+rows.length} of ${count}</span>
+      ${start+rows.length<count?`<a href="${open(page+1)}">Older notes</a>`:''}<a href="${link}">Close notes</a>
+    </div></section>`;
+}
+
+function options(base,variant,kind,step,listing,draft,scope,savedNotes){
   const {id,build,playable,media,videoAvailable,nativeBuild}=variant;
   const path=base+'/revisions/'+id;
   const link=(url,label)=>`<a href="${e(url)}">${e(label)}</a>`;
@@ -71,6 +94,7 @@ function options(base,variant,kind,step,listing,draft,scope){
       <p>${e(step.why)}</p><a class="action" href="${e(step.href)}">${e(step.label)} →</a>
       ${question?`<details><summary>Ask the team</summary>${question}</details>`:''}
     </div>
+    ${notes(base,id,savedNotes)}
     ${privateLinks?`<section class="finish-review"><h3>Private feedback</h3>
       <div class="finish-line">
         ${playtest?link(path+'/play-copy','Offline playtest'):''}
@@ -97,7 +121,7 @@ function options(base,variant,kind,step,listing,draft,scope){
   </section>`;
 }
 
-function selected(p,id,{store,runner,reviewMedia,webBuilds}){
+function selected(p,id,{store,runner,reviewMedia,webBuilds,query}){
   const base='/studio/projects/'+p;
   const v=store.comparisonVariant(p,id);
   const variant={...v,videoAvailable:!!(reviewMedia&&v.media),playable:!!(webBuilds&&v.build)};
@@ -105,7 +129,8 @@ function selected(p,id,{store,runner,reviewMedia,webBuilds}){
   const permissions=store.missions.scope(p);
   const scope=runner.localTextConfigured&&typeof runner.validateTask==='function'&&canConsultSpecialists(permissions)?permissions:null;
   const step=store.releaseGuide(p,id,scope?.id);
-  return options(base,variant,kind,step,store.listingPreview(p,id,[]),store.listingDraft(p,id),scope);
+  return options(base,variant,kind,step,store.listingPreview(p,id,[]),store.listingDraft(p,id),scope,
+    store.canvasNotes(p,id,Number(query.get('notes'))));
 }
 
 export async function finishRoute([,p,action],tools){
