@@ -1,6 +1,7 @@
 import {filmControls} from './direct-film.mjs';
 import {world} from './world.mjs';
 import {movement} from './visit-input.mjs';
+import {travel} from './stair-walk.mjs';
 import {architecture,stagePlan} from './stair-mesh.mjs';
 import {fromDrawings,route,advance,cue,fps,limit} from './location-route.mjs';
 
@@ -16,7 +17,7 @@ const crew=root.querySelector('[data-picture-crew]');
 function invite(){
   if(!crew)return;
   const panel=$('location-team');
-  panel.hidden=!!recording||changes();
+  panel.hidden=state.walking||changes();
   crew.hidden=play!==null;
   panel.querySelector('[data-pause-crew]').hidden=!crew.hidden;
   if(panel.hidden||crew.hidden)return;
@@ -25,7 +26,7 @@ function invite(){
 }
 const board=$('stage'),state={walking:false};
 let engine,frames=[],index=0,previous=null;
-let tick=0,play=null,recording=null;
+let tick=0,play=null,recording=null,rehearsal=null;
 const controls=movement($,state,{within:root,refresh:paint,pause:hold});
 const keep=$('keep'),button=keep.querySelector('button');
 let pauseFilms;
@@ -57,6 +58,11 @@ function reveal(){
     $('look-'+key).setAttribute('aria-pressed',String(percent===value));
 }
 function drawLook(pose,width,height){
+  if(rehearsal){
+    engine.relight(rehearsal.look.light);
+    engine.draw(pose,width,height);
+    return;
+  }
   if(trial()&&play===null){
     // Keep one small raster of this exact pose. Moving the divider never
     // recreates the renderer, replays the route or resamples the camera.
@@ -76,7 +82,8 @@ function drawLook(pose,width,height){
 function compare(){
   if(!wipe)return;
   const visible=trial();
-  $('look-match').hidden=!visible;
+  $('look-match').hidden=!visible||!!rehearsal;
+  if(rehearsal){over.hidden=true;return;}
   button.textContent=visible?'Save new look':'Save route';
   if(!visible){
     cached=null;over.hidden=true;wipe.value=50;
@@ -111,8 +118,14 @@ for(const option of root.querySelectorAll('[data-trial]')){
 
 function message(text){$('cue').textContent=text;}
 function sync(){
-  const newer=changes(),active=!!recording;
-  root.classList.toggle('lw-recording',active);
+  const newer=changes(),active=state.walking;
+  root.classList.toggle('lw-recording',!!recording);
+  root.classList.toggle('lw-rehearsing',!!rehearsal);
+  $('step-in').hidden=active;
+  $('walk-now').disabled=active;
+  $('walk-now').textContent=trial()?'Walk new look':'Take control';
+  $('walk-saved').hidden=!trial();
+  $('cut').textContent=rehearsal?'Back to shot':'Stop';
   $('deliver').hidden=newer||active;
   if($('deliver').hidden)pauseFilms?.();
   if($('earlier'))$('earlier').hidden=!$('deliver').hidden;
@@ -152,7 +165,31 @@ function hold(){
   play=null;invite();$('watch').textContent=index>0&&index<frames.length-1?'Continue':'Play route';
 }
 
+function stepIn(look){
+  if(state.walking||!engine)return;
+  hold();
+  controls.release();
+  rehearsal={look,divider:wipe?.value,last:performance.now(),note:$('cue').textContent};
+  state.pose={...frames[index],fov:look.lens};
+  state.walking=true;
+  sync();paint();
+  board.focus({preventScroll:true});
+  board.scrollIntoView({block:'center'});
+  message(nameOf(look)+'. Drag to look. Walk with the pad or W A S D. Back to shot returns without recording.');
+}
+$('walk-now').onclick=()=>stepIn(data);
+$('walk-saved').onclick=()=>{if(trial())stepIn(initial.fields);};
 function finish(){
+  if(rehearsal){
+    const {note,divider}=rehearsal;
+    rehearsal=null;state.walking=false;controls.release();
+    state.pose={...frames[index]};
+    sync();
+    if(wipe)wipe.value=divider;
+    paint();message(note);
+    $('walk-now').focus({preventScroll:true});
+    return;
+  }
   if(!recording)return;
   const {input}=recording;
   recording=null;state.walking=false;controls.release();
@@ -166,7 +203,15 @@ function finish(){
 }
 function draw(time){
   tick=0;
-  if(recording){
+  if(rehearsal){
+    const dt=Math.max(0,Math.min(.08,(time-rehearsal.last)/1000));
+    const motion=controls.motion(dt);
+    rehearsal.last=time;
+    if(motion.active){
+      state.pose=travel(stage,state.pose,motion.forward,motion.right);
+      paint();
+    }
+  }else if(recording){
     const r=recording;
     // Limit background catch-up. The same quantised movement is used
     // for the live view, server replay and independent playable file.
@@ -190,7 +235,7 @@ function draw(time){
   const {level,climb}=state.pose;
   const at=recording?recording.input.length:index;
   $('at').textContent=(recording?'● Recording · ':'')+(climb===null?'Floor '+(level+1):'Stairs '+(climb+1));
-  $('clock').textContent='Frame '+(at+1)+' · '+(at/fps).toFixed(2)+' s';
+  $('clock').textContent=rehearsal?'From picture '+(at+1):'Frame '+(at+1)+' · '+(at/fps).toFixed(2)+' s';
   const width=board.clientWidth,h=board.clientHeight;
   if(width&&h){
     const ratio=Math.min(devicePixelRatio,1280/width,900/h);
@@ -252,10 +297,13 @@ window.addEventListener('pagehide',e=>{if(!e.persisted)engine?.dispose();});
 new ResizeObserver(paint).observe(board);
 document.addEventListener('visibilitychange',paint);
 window.addEventListener('keydown',e=>{
-  if(!recording||e.altKey||e.ctrlKey||e.metaKey||e.target!==board)return;
+  if(!state.walking||e.altKey||e.ctrlKey||e.metaKey||e.target!==board)return;
   if(e.key==='Escape'||e.code==='Space'){e.preventDefault();finish();return;}
   const k=e.key.toLowerCase();
-  if(k==='i'||k==='k')state.pose.pitch=Math.min(85,Math.max(-85,state.pose.pitch+(k==='i'?3:-3)));
+  if(k==='i'||k==='k'){
+    state.pose.pitch=Math.min(85,Math.max(-85,state.pose.pitch+(k==='i'?3:-3)));
+    paint();
+  }
 });
 function matchFrame(frame){
   if(!engine){message('Use a browser with WebGL 2 to match this frame.');return;}
@@ -276,7 +324,7 @@ try{setup();}catch{
 for(const button of root.querySelectorAll('[data-picture]'))button.onclick=()=>matchFrame(Number(button.dataset.picture)-1);
 function returnToPicture(){
   const picture=/^#picture-([1-9]\d{0,2})$/u.exec(location.hash);
-  if(picture&&initial.fields&&Number(picture[1])<=frames.length&&!recording&&!changes())matchFrame(Number(picture[1])-1);
+  if(picture&&initial.fields&&Number(picture[1])<=frames.length&&!state.walking&&!changes())matchFrame(Number(picture[1])-1);
 }
 if(crew){
   window.addEventListener('hashchange',returnToPicture);

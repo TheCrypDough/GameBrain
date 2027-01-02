@@ -164,6 +164,10 @@ function directorPage({base,path,place,list,take,replies,clean,games,ready,films
             <input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Route frame">
             <output id="clock"></output>
           </div>
+          <div class="fl-row lw-handoff" id="step-in">
+            <button type="button" id="walk-now" disabled>Take control</button>
+            <button type="button" id="walk-saved" hidden>Walk saved look</button>
+          </div>
           ${take?comparePanel():''}
           <p role="status" id="cue"></p>
           ${crewPanel(base,take,replies)}

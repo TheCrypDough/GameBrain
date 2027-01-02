@@ -209,6 +209,83 @@ test('on a phone a held route opens an unsent crew question and returns to the e
   assert.deepEqual(sent,[]);
 });
 
+test('walk straight out of a picture, compare both landings and return to the held comparison without saving',
+  {skip:!chrome,timeout:45000},async t=>{
+    const {store,accessKey,p,place,path,origin}=await make(t);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+    page.setDefaultTimeout(7500);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    const errors=[],writes=[],el=id=>page.locator('#'+id);
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())});
+    await page.goto(origin+path+'#picture-54');
+    await el('clock').filter({hasText:'Frame 54'}).waitFor();
+    const clear=()=>page.waitForFunction(()=>{
+      const launch=document.querySelector('.gb-coach');
+      if(!launch)return false;
+      const a=launch.getBoundingClientRect();
+      return [...document.querySelectorAll('.fl-view,#location-team,#step-in,#look-match,#cue,#instructions')].every(item=>{
+        const b=item.getBoundingClientRect();
+        return !b.height||b.top>=a.bottom||b.bottom<=a.top||b.right<=a.left||b.left>=a.right;
+      });
+    });
+    await el('stage').evaluate(n=>n.scrollIntoView({block:'center'}));
+    await clear();
+    const still=()=>el('stage').evaluate(n=>n.toDataURL());
+    const match=photo=>page.waitForFunction(expected=>document.querySelector('#stage').toDataURL()===expected,photo);
+    const saved=await still();
+    async function take(id,photo){
+      await el(id).tap();
+      await el('clock').filter({hasText:'From picture 54'}).waitFor();
+      await el('pad').waitFor();
+      assert.ok(await el('stage').evaluate(stage=>['pad','cut'].every(id=>
+        document.getElementById(id).getBoundingClientRect().top>=stage.getBoundingClientRect().bottom)));
+      await match(photo);
+      assert.ok(await el('scrub').isDisabled());
+      assert.ok(await el('keep').locator('button').isDisabled());
+      assert.ok(await el('location-team').isHidden());
+      assert.ok(await el('deliver').isHidden());
+      assert.ok(await el('look-before-image').isHidden());
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await clear();
+    }
+    await take('walk-now',saved);
+    await page.keyboard.down('w');
+    try{await el('at').filter({hasText:'Floor 1'}).waitFor();}
+    finally{await page.keyboard.up('w');}
+    assert.ok(await still()!==saved);
+    await page.keyboard.press('Escape');
+    await el('clock').filter({hasText:'Frame 54'}).waitFor();
+    await match(saved);
+    assert.equal(await el('scrub').inputValue(),'53');
+    assert.ok(await el('location-team').isVisible());
+    await el('light').selectOption('lantern');
+    await el('look-before-image').waitFor();
+    const trial=await still();
+    assert.ok(saved!==trial);
+    await el('look-before').tap();
+    await take('walk-saved',saved);
+    await el('cut').tap();
+    await el('look-before-image').waitFor();
+    assert.equal(await el('look-wipe').inputValue(),'100');
+    await take('walk-now',trial);
+    const pad=await el('pad').boundingBox();
+    await page.mouse.move(pad.x+pad.width*.5,pad.y+pad.height*.88);
+    await page.mouse.down();
+    try{await el('at').filter({hasText:'Floor 2'}).waitFor();}
+    finally{await page.mouse.up();}
+    await el('cut').tap();
+    await match(trial);
+    assert.equal(await el('scrub').inputValue(),'53');
+    assert.ok(await el('keep').locator('button').isEnabled());
+    assert.equal(await el('look-wipe').inputValue(),'100');
+    assert.equal(store.locationWalks.list(p,place.id).length,1);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(writes,[]);
+  });
+
 test('compare the lens and stair lights on a held frame, then save just the new route',{skip:!chrome},async t=>{
   const ctx=await make(t),{accessKey,origin,store,p,path,key,place,send}=ctx;
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
