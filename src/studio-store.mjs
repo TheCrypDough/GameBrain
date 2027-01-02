@@ -424,9 +424,10 @@ import {takeSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
 import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
+import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 272;
+export const studioSchemaVersion = 273;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -746,6 +747,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 269) db.exec(checkSchema);
       if (version <= 270) db.exec(connectedPlaceSchema);
       if (version <= 271) db.exec(locationRouteSchema);
+      if (version <= 272) db.exec(locationFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -1035,12 +1037,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const connectedPlaces=locationBook(db,write,project,library.places.rooms);
+  const locationWalks=routeBook(db,write,connectedPlaces,library.places.rooms,insertRevision);
   const references=createReferences(db,write,project,storyboards,library.moves);
   const register=assetRegister(db,write,project,references);
   const projectDecisions = createProjectDecisions(db, write, project,
     (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review,
     (p, id) => roomForMission(db, p, id));
   const roomMovies=movieStore(db,write,library);
+  const locationFilms=locationFilmStore(db,write,library,locationWalks);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);
   const locations=scouts(db,write,project,library);
@@ -1627,7 +1631,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     titleMovies:titleMovies(db,write,library),
     titles:openingTitles(db,write,project,library,levels,artDirection),
     coverTrials:coverTrials(db,write,artDirection),
-    frameNotes:frameNotebook(db,write,library,roomMovies),
+    frameNotes:frameNotebook(db,write,library,roomMovies,locationFilms),
     angles:angleBook(db,write,library.places.rooms),
     spans:spanBook(db,write,library.places),
     viewChecks:viewCheckBook(db,write,library.places),
@@ -1766,7 +1770,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     canvasNote: canvas.note,
     canvasNotes: canvas.notes,
     noteChecks:createNoteChecks(db,write,canvas,revision,workbench),
-    connectedPlaces,locationWalks:routeBook(db,write,connectedPlaces,library.places.rooms,insertRevision),
+    connectedPlaces,locationWalks,locationFilms,
     filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,

@@ -307,6 +307,151 @@ test('saved route inputs replay at the exact landing, keep private sources separ
   assert.equal(walks.open(p,place.id,row.id).digest,walk.digest);
 });
 
+test('a route film uses the exact stripped set and lens, holds stay quiet and the stairs sound like wood',async t=>{
+  const {renderLocation,locationContacts,attest,audio}=await import('../src/rooms/film.mjs');
+  const {p,store,send,other}=await studio(t);
+  const {a,b,save}=assemble(store,p),place=store.connectedPlaces.save(p,save);
+  const walks=store.locationWalks;
+  const take=input=>walks.open(p,place.id,walks.save(p,place.id,JSON.stringify({...settings,input})));
+  const still=take(Array.from({length:12},()=>[35,35,0,0]));
+  assert.deepEqual(locationContacts(still),[]);
+  assert.ok(!audio(renderLocation(still,'steps')).some(Boolean));
+  const across=take(Array.from({length:19},()=>[1800,0,1000,0]));
+  for(const [finish,surface] of [['stone','stone'],['oak','wood'],['cedar','wood']]){
+    across.clean.plans[0].floors[0].finish=finish;
+    assert.deepEqual(locationContacts(across).map(step=>step.surface),[surface,surface]);
+  }
+  const walk=take(walkInput(62));
+  const style=renderLocation(walk,'steps'),mute=renderLocation(walk,'silent');
+  const steps=locationContacts(walk);
+  assert.ok(steps.length>=8);
+  assert.ok(steps.some(v=>v.surface==='wood'&&walk.frames[v.frame].climb===0));
+  assert.equal(steps[0].left,true);
+  assert.ok(audio(style).some(Boolean));assert.ok(!audio(mute).some(Boolean));
+  assert.notEqual(attest(style),attest(mute));
+  assert.equal(style.time,settings.light);
+  assert.equal(style.images.length,63);
+  for(const [i,picture] of style.images.entries()){
+    for(const k of ['east','north','height','heading','pitch','fov'])assert.equal(picture[k],walk.frames[i][k]);
+    assert.equal(picture.fov,settings.lens);
+  }
+  for(const word of [p,place.id,a.id,b.id,walk.id,'Ground hall','Upper gallery','Private floor details','private-wall'])
+    assert.ok(!JSON.stringify(style).includes(word));
+  assert.throws(()=>renderLocation(walk,'voice'));
+  style.images[1].heading++;
+  assert.throws(()=>attest(style));
+  const path='/studio/projects/'+p+'/places/floors/'+place.id+'/direct/'+walk.id;
+  const fields={confirm:'yes',sound:'silent'};
+  assert.equal((await send(path+'/movie',fields)).status,409);
+  assert.equal((await send(path+'/movie',{...fields,sound:'voice'})).status,400);
+  assert.equal((await send(path+'/movie',{...fields,confirm:'no'})).status,400);
+  assert.equal((await send(path+'/movie',fields,false)).status,401);
+  assert.equal((await send(path.replace(p,other)+'/progress')).status,404);
+  assert.equal(await (await send(path+'/progress')).json(),null);
+  assert.throws(()=>store.locationFilms.keep(p,walk,'silent',
+    {filename:'walkthrough.mp4',kind:'video',preview:'video/mp4',size:1},{},attest(mute)));
+  assert.equal(store.locationFilms.list(p,walk).length,0);
+});
+
+test('print the saved route on a phone, mark a frame, return to its lens and relocate the Library',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:120000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {createFilmPrinter}=await import('../src/film-print/printer.mjs');
+  const {createLibraryFiles}=await import('../src/library-files.mjs');
+  const {createWebBuilds}=await import('../src/web-build.mjs');
+  const {createHash}=await import('node:crypto');
+  const home=await mkdtemp(join(tmpdir(),'gb-route-film-'));
+  const dir=join(home,'source'),archive=join(home,'copy'),out=join(home,'back');
+  await mkdir(dir);
+  const database=join(dir,'studio.sqlite');
+  const close=[];
+  t.after(async()=>{
+    for(const dispose of close.splice(0).reverse())await dispose();
+    await rm(home,{recursive:true,force:true,maxRetries:3});
+  });
+  const earlier=openStudio(database);
+  const p=earlier.createProject({title:'Gallery',media:'film',creator:'Crew',description:'The journey'});
+  const place=earlier.connectedPlaces.save(p,assemble(earlier,p).save);
+  const key=earlier.locationWalks.save(p,place.id,JSON.stringify({...settings,input:walkInput(35)}));
+  earlier.close();
+  const old=new DatabaseSync(database);
+  try{old.exec('DROP TABLE location_film; PRAGMA user_version=272;')}finally{old.close()}
+  const filmPrinter=createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(home,'renders')});
+  const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
+  const webBuilds=createWebBuilds({storageDirectory:join(dir,'games')});
+  const {origin,store,send,other,accessKey}=await studio({after:f=>close.push(f)},{filmPrinter,libraryFiles,webBuilds},database);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  close.push(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:792},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const base='/studio/projects/'+p,path=base+'/places/floors/'+place.id+'/direct/'+key;
+  const walk=store.locationWalks.open(p,place.id,key);
+  await page.goto(origin+path);
+  const render=page.locator('[data-render]'),confirm=render.locator('[name=confirm]');
+  const title=page.locator('[data-walk-game] [name=title]');
+  await title.fill('An unsent title');
+  await confirm.check();await render.locator('select').selectOption('steps');
+  assert.ok(!await confirm.isChecked());
+  await confirm.check();await render.locator('button').tap();
+  const movie=page.locator('#movie-steps');
+  await movie.waitFor({timeout:70000});
+  assert.equal(await title.inputValue(),'An unsent title');
+  const films=store.locationFilms;
+  const [saved]=films.list(p,walk);
+  assert.equal(films.byPin(other,saved.pin.id),null);
+  assert.equal(saved.report.frames,36);assert.equal(saved.report.fps,24);
+  assert.equal(saved.sound,'steps');assert.equal(saved.pinned,true);
+  await libraryFiles.verify(saved.pin);
+  const mp4=await send(await movie.locator('a[download],a[href$="/download"]').getAttribute('href'));
+  assert.equal(mp4.status,200);
+  assert.equal(createHash('sha256').update(Buffer.from(await mp4.arrayBuffer())).digest('hex'),saved.pin.sha256);
+  assert.equal((await send(path+'/movie',{confirm:'yes',sound:'steps'})).headers.get('location'),path+'#movie-steps');
+  assert.equal(films.list(p,walk).length,1);
+  const notes=movie.locator('[data-annotate]'),video=movie.locator('video');
+  // A decoder can truncate the 20/24 boundary to integer microseconds.
+  await video.evaluate(v=>{v.currentTime=.833333;});
+  await page.waitForFunction(()=>document.querySelector('[data-where]').textContent.includes('21 of 36'));
+  assert.equal(await notes.getAttribute('href'),base+'/content/frame-notes/'+saved.pin.id+'#frame-20');
+  await movie.locator('[data-view]').tap();
+  await page.waitForFunction(()=>document.querySelector('#clock').textContent.startsWith('Frame 21 '));
+  await notes.tap();
+  await page.waitForURL(origin+base+'/content/frame-notes/'+saved.pin.id+'#frame-20');
+  await page.locator('[data-return]').waitFor();
+  assert.equal(await page.locator('[data-seek]').inputValue(),'20');
+  await page.locator('[data-next]').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-return]').href.endsWith('view-steps-21'));
+  await page.locator('[data-return]').tap();
+  await page.waitForURL(origin+path+'#view-steps-21');
+  await page.waitForFunction(()=>document.querySelector('#clock').textContent.startsWith('Frame 22 '));
+  const box=await page.locator('#stage').boundingBox();
+  near(box.width/box.height,16/9);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+  store.library.unpin(p,saved.pin.id);
+  await send(path+'/movie',{confirm:'yes',sound:'steps'});
+  assert.equal(films.list(p,walk)[0].pinned,false);
+  await page.reload();
+  await movie.getByRole('button',{name:'Pin this version again'}).tap();
+  await notes.waitFor();
+  assert.deepEqual(films.list(p,walk),[saved]);
+  for(const dispose of close.splice(0).reverse())await dispose();
+  await backupStudio(dir,archive);
+  await restoreStudioBackup(archive,out);
+  const restored=openStudio(join(out,'studio.sqlite'));
+  try{
+    const take=restored.locationWalks.open(p,place.id,key);
+    assert.deepEqual(restored.locationFilms.list(p,take),[saved]);
+    await createLibraryFiles({storageDirectory:join(out,'library')}).verify(saved.pin);
+    assert.equal(restored.frameNotes.open(p,saved.pin.id).clock.frames,36);
+  }finally{restored.close()}
+  const db=new DatabaseSync(join(out,'studio.sqlite'));
+  try{db.exec("UPDATE location_film SET sound='silent'")}finally{db.close()}
+  const tampered=openStudio(join(out,'studio.sqlite'));
+  try{assert.throws(()=>tampered.locationFilms.list(p,walk),/backup/)}finally{tampered.close()}
+});
+
 test('concurrent game requests keep one verified revision and discard the extra build',{timeout:20000},async t=>{
   const {createWebBuilds}=await import('../src/web-build.mjs');
   const {readdir}=await import('node:fs/promises');

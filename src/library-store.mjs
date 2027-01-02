@@ -572,6 +572,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveLocationMovie(projectId,layout,route,sound,file){
+      if(!db.isTransaction)throw new Error('Keep the film and its exact route together.');
+      const title='Location v'+layout+' · Route '+route+' · '+(sound==='silent'?'Silent':'Footsteps');
+      const pin=saveVersion(null,{title,label:'Connect floors',tool:'GameBrain · Local camera render',
+        credit:'GameBrain · Direct a route',rights:'Private study. Check the set and location before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveRoomMovie(projectId,layout,version,style,file){
       if(!db.isTransaction)throw new Error('Keep the movie and layout together.');
       const pin=saveVersion(null,{title:'Walkthrough · layout '+layout+' · film '+version,label:'Layout and walk',

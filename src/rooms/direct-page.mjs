@@ -1,10 +1,52 @@
 import {e,layout} from '../studio-pages.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {printRoute,soundName} from './location-film.mjs';
 import {locationGame} from './location-game.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const walkRoute=new RegExp(`^/studio/projects/(${uid})/places/floors/(${uid})/direct(?:/(${uid})(?:/(game))?)?$`);
+export const walkRoute=new RegExp(`^/studio/projects/(${uid})/places/floors/(${uid})/direct(?:/(${uid})(?:/(game|movie|progress))?)?$`);
 const row=(v,selected)=>`<option value="${v.id}"${selected===v.id?' selected':''}>Route ${v.version} · ${v.manual?'Recorded':v.down?'Down':'Up'} · Stairs ${v.flight+1}</option>`;
+
+function movieCard(base,path,movie){
+  const {pin,pinned,sound,report:{frames}}=movie;
+  const media='/studio/library/assets/'+pin.asset_id+'/versions/'+pin.id;
+  return `<div data-movie id="movie-${sound}" tabindex="-1">
+    <div class="fl-row"><h3>${soundName(sound)}</h3><span>${frames} frames · ${(frames/24).toFixed(2)} s</span></div>
+    <video src="${media}/preview" preload="metadata" controls playsinline aria-label="${soundName(sound)} version"></video>
+    <div class="fl-row">
+      <button type="button" data-view disabled>Match in 3D</button>
+      ${pinned?`<a data-annotate="${base}/content/frame-notes/${pin.id}">Frame notes</a>`:''}
+      <a href="${media}/download">Download MP4</a>
+    </div>
+    <p data-where>Pause at the moment you want to inspect.</p>
+    ${pinned?'':`<p>This movie is in the Library. Pin it to the project to use frame notes.</p>
+      <form method="post" action="${path}/movie">
+        <input type="hidden" name="sound" value="${sound}"><input type="hidden" name="confirm" value="yes">
+        <input type="hidden" name="restore" value="${pin.id}">
+        <button type="submit">Pin this version again</button>
+      </form>`}
+  </div>`;
+}
+
+function moviePanel(base,path,take,films,ready){
+  if(!take)return '';
+  const left=['silent','steps'].filter(sound=>!films.some(item=>item.sound===sound));
+  return `<section class="lw-movie" data-walk-film>
+    <h2>Film the route</h2>
+    <p>1280 × 720 · 24 fps · ${take.frames.length} frames</p>
+    ${films.map(m=>movieCard(base,path,m)).join('')}
+    ${!left.length?'':!ready?'<p>Enable the local Library, Chromium and FFmpeg on the Studio host to render a movie.</p>':
+      `<form method="post" action="${path}/movie" data-render>
+        <label>Sound<select name="sound">
+          ${left.map(value=>`<option value="${value}">${soundName(value)}</option>`).join('')}
+        </select></label>
+        <p>Footsteps follow the distance you travel. No microphone or reference photos.</p>
+        <label class="lw-confirm"><input name="confirm" type="checkbox" value="yes" required>
+          Render this saved route locally and pin the private MP4 to this project in the Library.</label>
+        <button class="action">Render movie</button>
+      </form>`}
+  </section>`;
+}
 
 function gamePanel(base,path,take,games,ready,place){
   if(!take)return '';
@@ -29,7 +71,7 @@ function gamePanel(base,path,take,games,ready,place){
   </section>`;
 }
 
-function directorPage({base,path,place,list,take,clean,games,ready}){
+function directorPage({base,path,place,list,take,clean,games,ready,films,printing}){
   const levels=place.saved.levels;
   const options=levels.slice(1).map((_,i)=>`<option value="${i}">Floors ${i+1} and ${i+2}</option>`);
   const state=JSON.stringify({clean,fields:take?.fields??null});
@@ -73,12 +115,24 @@ function directorPage({base,path,place,list,take,clean,games,ready}){
           <p id="instructions">Use the camera move above or record from this landing. Walk with the thumb pad or W A S D. Drag to look, or turn with Q and E. Up to 20 seconds. No microphone or screen recording.</p>
           <form method="post" action="${path}" id="keep"><input type="hidden" name="record">
             <button class="action" disabled>Save route</button></form>
-          <p id="version">${take?'Changes save as a new route.':'Keep the route to make a game.'}</p>
+          <p id="version">${take?'Changes save as a new route.':'Keep the route to make a film or a game.'}</p>
         </aside>
       </div>
       <div id="from-version">${take?`<h2>Saved route ${take.version}</h2>
         <p id="earlier" hidden>The controls above have changed. Save or reopen this route before using the saved version.</p>`:''}
-        <div id="deliver">${gamePanel(base,path,take,games,ready,place)}</div>
+        <div id="deliver">
+          ${take?`<div class="lw-outputs">
+            <div>
+              ${moviePanel(base,path+'/'+take.id,take,films,printing)}
+              <div id="printing" class="fl-row" hidden>
+                <progress aria-label="Frames rendered"></progress>
+                <button type="button" id="cancel-render">Stop render</button>
+              </div>
+              <p role="status" id="movie-status"></p>
+            </div>
+            ${gamePanel(base,path,take,games,ready,place)}
+          </div>`:''}
+        </div>
       </div>
       <script type="module" src="/rooms/direct-walk.mjs"></script>
     </article>`,'studio');
@@ -95,6 +149,11 @@ export async function directWalk([,p,id,key,action],tools){
     check();
     return redirect(response,path+'/'+book.save(p,id,record));
   }
+  const printing=Boolean(tools.filmPrinter?.ready&&tools.libraryFiles);
+  if(action==='movie'||action==='progress')return printRoute(p,id,key,action,path,{...tools,fragment(walk,movies){
+    response.writeHead(200,{'Content-Type':'text/vnd.gamebrain.movie; charset=utf-8'});
+    response.end(moviePanel(base,path+'/'+key,walk,movies,printing));
+  }});
   if(request.method==='POST'&&action==='game'){
     const fields=await formData(request,6144,['title','goal','label','confirm']);
     check();
@@ -109,7 +168,8 @@ export async function directWalk([,p,id,key,action],tools){
     down:take.fields.down,manual:!!take.fields.input});
   const clean=take?.clean??book.geometry(p,id);
   const games=take?book.games(p,key):[];
+  const films=take?store.locationFilms.list(p,take):[];
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-    "; script-src 'self'; connect-src 'self'; img-src 'self'; style-src-attr 'none'");
-  return page(response,directorPage({base,path,place,take,list,clean,games,ready:Boolean(webBuilds)}));
+    "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src-attr 'none'");
+  return page(response,directorPage({base,path,place,take,list,clean,games,films,printing,ready:Boolean(webBuilds)}));
 }

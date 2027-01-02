@@ -1,4 +1,4 @@
-import {connect} from './flights.mjs';
+export {fromDrawings} from './flights.mjs';
 import {travel,ride,landing,distance} from './stair-walk.mjs';
 
 export const fps=24,limit=fps*20,pace=2.45/fps;
@@ -65,8 +65,4 @@ export function target(pose,goal,final){
   const pitch=goal.pitch-pose.pitch;
   const facing=Math.abs(yaw)<=12&&Math.abs(pitch)<=10;
   return {near,facing,yaw,pitch,range,complete:near&&(!final||facing)};
-}
-
-export function fromDrawings({spec,plans}){
-  return connect(spec,new Map(spec.levels.map((id,i)=>[id,plans[i]])));
 }
