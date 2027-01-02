@@ -12,7 +12,7 @@ const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
 const test=get('try'),alternate=get('alternate'),game=document.querySelector('[data-ip-game]');
 let controller,view,frame=0,tick=0,explore,active;
-const download=get('download'),downloadNote=get('download-note');
+const download=get('download'),godot=get('godot'),downloadNote=get('download-note');
 const offlineHint='One HTML file. Only this starter travels with it. No pitch, team notes or saved work.';
 let pending;
 function setupURL(key){
@@ -24,20 +24,23 @@ function setupURL(key){
 function cancelDownload(){
   pending?.abort();
   pending=undefined;
-  download.disabled=true;
+  download.disabled=godot.disabled=true;
   downloadNote.textContent='';
 }
-download.onclick=async()=>{
+download.onclick=()=>downloadFile(false);
+godot.onclick=()=>downloadFile(true);
+async function downloadFile(engine){
   if(pending||choice.disabled||!choice.selectedOptions.length)return;
-  const url=setupURL('offline');
+  const url=setupURL(engine?'godot':'offline');
   pending=new AbortController();
   const {signal}=pending;
-  download.disabled=true;
-  downloadNote.textContent='Preparing your offline copy…';
+  download.disabled=godot.disabled=true;
+  downloadNote.textContent=engine?'Preparing the Godot project…':'Preparing your offline copy…';
   try{
     const response=await fetch(url,{signal,redirect:'error'});
-    const filename=/^attachment; filename="(GameBrain-[a-z-]+\.html)"$/u.exec(response.headers.get('Content-Disposition'))?.[1];
-    if(!response.ok||!filename||!response.headers.get('Content-Type')?.startsWith('text/html'))throw Error();
+    const pattern=engine?/^attachment; filename="(GameBrain-[A-Za-z-]+\.zip)"$/u:/^attachment; filename="(GameBrain-[a-z-]+\.html)"$/u;
+    const filename=pattern.exec(response.headers.get('Content-Disposition'))?.[1];
+    if(!response.ok||!filename||!response.headers.get('Content-Type')?.startsWith(engine?'application/zip':'text/html'))throw Error();
     const body=await response.blob();
     if(signal.aborted)return;
     const link=document.createElement('a');
@@ -45,16 +48,17 @@ download.onclick=async()=>{
     link.download=filename;
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     link.click();
-    downloadNote.textContent='Open '+filename+' in a browser to try it offline.';
+    downloadNote.textContent=engine?'Extract '+filename+'. Import godot/project.godot and press F5. Play index.html to compare.':'Open '+filename+' in a browser to try it offline.';
   }catch{
     if(!signal.aborted)downloadNote.textContent='Could not prepare the file. Check your connection or reopen the current plan.';
   }finally{
     if(!signal.aborted){
       download.disabled=false;
+      godot.disabled=godot.hidden;
       pending=undefined;
     }
   }
-};
+}
 const recalled=new Map();
 const report=get('report'),single={};
 function clearReport(){
@@ -180,7 +184,8 @@ async function select(position=0,key='',last='',pair=false){
   download.disabled=false;
   download.textContent='Download '+(picture.kind==='scene'?'playable scene':picture.kind==='drawing'?'animation':
     picture.kind==='landscape'?picture.drive?'race':'walk':'game');
-  downloadNote.textContent=offlineHint;
+  godot.hidden=godot.disabled=!['level','rules'].includes(picture.kind);
+  downloadNote.textContent=godot.hidden?offlineHint:'Play one HTML file or take this version into Godot 4. The ZIP includes both. Your pitch and team notes stay here.';
   if(saved){
     if(!pick){
       const link=active.querySelector('[data-piece-go]');

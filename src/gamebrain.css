@@ -635,7 +635,8 @@ body:has(.ip-game[open]) {overflow:hidden}
 .ip-start [data-ip-library] .ip-after a {padding-block:11px}
 .ip-start .ip-trim {display:flex;flex-wrap:wrap;gap:0 7px}
 .ip-start [data-ip-portable] {width:100%;padding-top:.85rem;border-top:1px solid var(--rule)}
-.ip-start [data-ip-download] {max-width:100%;white-space:normal}
+.ip-start [data-ip-download],.ip-start [data-ip-godot] {max-width:100%;white-space:normal}
+.ip-start [data-ip-godot] {margin-top:.4rem}
 .ip-start [data-ip-download-note] {display:block;margin-top:.4rem;overflow-wrap:anywhere}
 .ip-decide {display:flex;align-items:flex-start;flex-direction:column;gap:.5rem}
 .ip-start .ip-next {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.85rem}

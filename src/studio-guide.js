@@ -1621,6 +1621,7 @@
       else if(find('[data-lead-ask]'))steps.push(['Bring in a lead', 'Ask the lead to choose one difference to test after the specialists finish. Canvas shows which settings would be included.', '[data-lead-ask]']);
       if(find('[data-starter-combine]'))steps.push(['Try together', 'Choose a combination to test two or three suggestions at once. Show original switches them all off. Try individual suggestions to see which one made a difference.', '[data-starter-combine]']);
       steps.push(['Take it offline', 'Download one HTML file and open it in a browser. It keeps this entire starter and its controls. Your pitch, notes and other pieces stay in Studio.', '[data-ip-download]']);
+      if(available('godot'))steps.push(['Open the game in Godot', 'Extract the ZIP. In Godot 4, import godot/project.godot and press F5. Compare with index.html. During a comparison, switch versions first to download the one you want.', '[data-ip-godot]']);
       if (firstPass.hasAttribute('data-first-picture')) {
         steps.push(['Make it yours', 'Choose the editor you want before you save the plan. The editor opens with the full setup. Save your first revision there.', '[data-first-picture] [type=submit]']);
       } else if (firstPass.querySelector('[data-ip-pick]')) {
