@@ -6,11 +6,11 @@ import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { pieceChoices } from './starters.mjs';
-import {startPicture,playPicture} from './first-pass.mjs';
+import {startPicture,playPicture,piecePictures} from './first-pass.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|first|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast|passage))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|first|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|setup|cast|passage))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -47,6 +47,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     plans.cast.keep(owner,plan,piece,fields);
     return redirect(response,link+'/cast?from='+fields.from+'&take='+fields.take+'#use-cast');
   }
+  if(action==='setup')return piecePictures(owner,plan,piece,tools);
   if(action==='picture')return pictureRoute(owner,plan,piece,tools);
   if(action==='invitation'){
     if(request.method!=='POST'||query.size)throw new StudioError('Review the invitation before downloading.',405);

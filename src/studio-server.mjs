@@ -3374,12 +3374,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 !store.latestRevision(projectId)&&store.latestStandaloneBrief(projectId)?.id===idea.brief_id?idea.brief_id:null,
               production:store.production.latest(projectId),
               pieceSaves:plan=>store.production.work.atStart(projectId,plan),
-              firstPictures:()=>{
-                const pass=firstPictures(store,idea);
-                if(pass?.rows.some(row=>row.picture.kind==='level'))
-                  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; frame-src 'self'");
-                return pass;
-              },
+              firstPictures:()=>firstPictures(store,idea),
+              allowPlayer:()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; frame-src 'self'"),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),

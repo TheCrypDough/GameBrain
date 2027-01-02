@@ -172,7 +172,9 @@ export function setupDirection({vision,outputs},row){
   const title=row.name===formats[row.kind]?'':row.name;
   const direction=[row.action,row.feeling,row.rule,row.feedback].filter(Boolean).join('. ');
   const local=[direction,title].filter(Boolean).join('. ');
-  if(direction||outputs.filter(o=>o.kind===row.kind).length!==1)return local;
+  // A continuity rule alone should not erase the action or medium from
+  // this piece's own pitch. Explicit direction still replaces that pitch.
+  if(row.action||row.feeling||row.feedback||outputs.filter(o=>o.kind===row.kind).length!==1)return local;
   const brief=positivePitch(vision);
   const parts=portions(brief).map(text=>({text,found:kinds(text)}));
   if(outputs.length===1&&parts.every(({found})=>found.every(k=>k===row.kind)))return [local,brief].filter(Boolean).join('. ');

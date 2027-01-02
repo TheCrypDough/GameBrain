@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {formats,suggestOutputs} from './plan.mjs';
+import {formats,suggestOutputs,playKinds} from './plan.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {previewLevel} from '../canvas-rehearsal.mjs';
@@ -21,7 +21,7 @@ function proposal(idea){
 
 const tips={
   scene:'Check the timing with stand-ins. Change the cast, camera or lighting in Film stage.',
-  drawing:'Scrub the poses. Change a drawing or hold it longer in Cel Studio.',
+  drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
   landscape:'Skip or watch both shots. Follow the first gold marker on foot.',
   scroll:'Try the first jump. Change the gap or the jump height in Level Studio.',
   shooter:'Find the first clear line of sight. Play the course in Level Studio.',
@@ -35,7 +35,11 @@ export function firstPictures(store,idea){
   const draft=proposal(idea);
   if(!draft)return;
   const {current,choices,revision}=draft;
-  const rows=choices.map(({label,summary,preview})=>{
+  return {rows:settings(store,choices),revision,id:randomUUID(),title:formats[current.outputs[0].kind]};
+}
+
+function settings(store,choices,home){
+  return choices.map(({label,summary,preview,path})=>{
     let picture=preview;
     if(preview.kind==='scene'){
       const {a,b,plan}=preview;
@@ -43,9 +47,34 @@ export function firstPictures(store,idea){
       if(b)figures.push(store.filmStage.standIn('b',b).data);
       picture={kind:'scene',plan,figures};
     }
-    return {label,summary,picture,tip:tips[preview.genre??preview.kind]};
+    return {label,summary,picture,tip:tips[preview.genre??preview.kind],...(home&&{href:home+path})};
   });
-  return {rows,revision,id:randomUUID(),title:formats[current.outputs[0].kind]};
+}
+
+// Read exactly one active piece on demand. A book opens in Manuscript.
+// Private planning text stays here even if the player has a linked project.
+export function piecePictures(owner,plan,piece,{store,request,response,query,check}){
+  if(request.method!=='GET'||query.size&&!(query.size===1&&query.has('option')))
+    throw new StudioError('Choose a single piece to preview.');
+  function read(){
+    check();
+    const saved=store.production.latest(owner);
+    if(saved?.id!==plan)throw new StudioError('Reopen the idea to preview the current plan.',409);
+    const row=saved.outputs.find(r=>r.id===piece);
+    if(!row||['book','other'].includes(row.kind))throw new StudioError('Choose a visual piece.',404);
+    const choices=preparedChoices(saved,row);
+    if(!query.size)return {row,choices};
+    const index=query.get('option');
+    const preview=/^[0-9]$/u.test(index)&&choices[index]?.preview;
+    if(preview?.kind!=='level')throw new StudioError('Choose one game level.');
+    return preview;
+  }
+  const result=read();
+  if(query.size)return previewLevel(result.data,levelKind(result.genre),response,read);
+  const {row,choices}=result,home='/studio/projects/'+(row.project??owner);
+  const rows=settings(store,choices,home);
+  response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});
+  return response.end(JSON.stringify({title:formats[row.kind],rows}));
 }
 
 function currentDraft(store,p,{id,revision,option}){
@@ -82,23 +111,25 @@ export function startPicture(store,p,fields){
   return '/studio/projects/'+target+preparedChoices(saved,piece)[option].path;
 }
 
+export function sharedPictures(outputs){
+  if(!outputs?.some(row=>!['book','other'].includes(row.kind)))return;
+  return {shared:true,levels:outputs.some(row=>playKinds.includes(row.kind))};
+}
+
 export function picturePlayers(pass,e){
   if(!pass)return '';
-  const level=pass.rows.some(row=>row.picture.kind==='level');
+  const level=pass.shared?pass.levels:pass.rows.some(row=>row.picture.kind==='level');
   const game=level?`<dialog class="ip-game" data-ip-game aria-labelledby="ip-level">
     <div><strong id="ip-level"></strong><button type="button" data-ip-back>Back to idea</button></div>
     <div data-ip-player></div>
   </dialog>`:'';
-  return game+(pass.rows.some(row=>row.picture.kind==='landscape')?tripPanel(e,null,'idea'):'');
+  return game+tripPanel(e,null,'idea')+'<script type="module" src="/production/first-picture.js"></script>';
 }
 
 export function picturePanel(base,pass,e){
   if(!pass)return '';
-  const {rows,id,revision,title}=pass;
-  return `<form class="ip-start" data-first-picture method="post" action="${base}/production/first" aria-label="First pass">
-    <input type="hidden" name="id" value="${id}">
-    <input type="hidden" name="revision" value="${revision}">
-    <div class="ip-monitor" data-guide-clear>
+  const {rows=[],id,revision,title='',shared}=pass;
+  const content=`<div class="ip-monitor" data-guide-clear>
       <div class="ip-picture" data-ip-frame hidden></div>
       <div class="ip-controls" data-ip-controls hidden>
         <button type="button" data-ip-play>Play</button>
@@ -109,15 +140,19 @@ export function picturePanel(base,pass,e){
       <p data-ip-message role="status"></p>
     </div>
     <div class="ip-next" data-guide-clear>
-      <label><span>${e(title)} · Start in</span>
+      <label><span data-ip-title>${e(title)} · Start in</span>
         <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}" data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
       </label>
       <div aria-live="polite">
-        <p data-ip-summary>${e(rows[0].summary)}</p>
-        <p data-ip-tip>${e(rows[0].tip)}</p>
+        <p data-ip-summary></p>
+        <p data-ip-tip></p>
       </div>
-      <button type="submit" class="action">Save plan and open editor →</button>
-      <small>Private draft. Previewing here leaves the plan and crew untouched.</small>
-    </div>
-  </form><script type="module" src="/production/first-picture.js"></script>`;
+      ${shared?'':'<button type="submit" class="action">Save plan and open editor →</button><small>Private draft. Previewing here leaves the plan and crew untouched.</small>'}
+    </div>`;
+  if(shared)return `<div class="ip-start" data-saved-picture hidden>${content}</div>`;
+  return `<form class="ip-start" data-first-picture method="post" action="${base}/production/first" aria-label="First pass">
+    <input type="hidden" name="id" value="${id}">
+    <input type="hidden" name="revision" value="${revision}">
+    ${content}
+  </form>`;
 }
