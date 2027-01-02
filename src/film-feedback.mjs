@@ -1,3 +1,4 @@
+import { pictureStarts } from './review-copy/moment.mjs';
 import { createHash } from 'node:crypto';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -86,12 +87,11 @@ export function cueStudy(recipe, frameMs, cueId, start) {
   const cue = recipe?.audioCues?.find(item => item.id === cueId);
   if (!cue) throw new StudioError('Select one cue from this released timeline.', 409);
   const to = filmComparisonTime(start);
-  let end = 0;
-  const ends = recipe.clips.map(clip => (end += clip.end_ms - clip.start_ms));
+  const end = recipe.clips.reduce((sum,clip)=>sum+clip.end_ms-clip.start_ms,0);
   if (to === cue.at_ms || to + cue.end_ms - cue.start_ms > end) {
     throw new StudioError('Choose a different start that keeps the whole cue inside the cut.');
   }
-  const [boundary] = ends.slice(0, -1).sort((a, b) => Math.abs(a - frameMs) - Math.abs(b - frameMs));
+  const [boundary] = pictureStarts(recipe).slice(1).sort((a, b) => Math.abs(a - frameMs) - Math.abs(b - frameMs));
   const describe = value => {
     const at = (value / 1000).toFixed(3) + ' s';
     if (!boundary) return at;

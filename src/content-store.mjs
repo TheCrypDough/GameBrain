@@ -1,7 +1,7 @@
-import {pictureDuration,screenedMoment,samePicture} from './review-copy/moment.mjs';
+import {pictureDuration,screenedMoment,samePicture,cueShots} from './review-copy/moment.mjs';
 import {assemblyStore} from './assembly/store.mjs';
 import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
-import {clipSources,copyClipSource,linkStoryboardClip} from './assembly/clip-source.mjs';
+import {clipSources,copyClipSource,linkStoryboardClip,screeningPlacements} from './assembly/clip-source.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
 import {screenplaySequence,cutScript} from './screenplay/sequence.mjs';
 import {stageTime} from './figure/stage.mjs';
@@ -898,6 +898,9 @@ export function createContentStore(db, write, project, storyboards, library, can
           choice(format, cutFormats, 'cut format'));
       });
     },
+    screeningPlacements(projectId,id) {
+      return screeningPlacements(db,projectId,id);
+    },
     clipSources(projectId, id) {
       cut(projectId,id);
       return clipSources(db,projectId,id);
@@ -978,8 +981,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       review.moment={clip:point.clip,sourceMs:point.sourceMs};
       if(storyboard){
         const board=storyboards.get(projectId,storyboard.id,storyboard.version);
-        const shot=board.shots[point.clip-1],clip=clips[point.clip-1];
-        if(shot?.video?.id===clip.version_id&&shot.video.start===clip.start_ms&&shot.video.end===clip.end_ms){
+        const shot=cueShots(board,clips,screeningPlacements(db,projectId,cutId))[point.clip-1];
+        if(shot){
           review.board={...storyboard,intent:board.intent,title:shot.title,picture:shot.picture,notes:shot.notes};
         }
       }
