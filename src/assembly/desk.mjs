@@ -266,5 +266,9 @@ save.onclick=async()=>{
 };
 window.addEventListener('pagehide',()=>{stop();closePass();});
 window.addEventListener('pageshow',()=>{get('desk').disabled=false;});
+if(room.dataset.selection){
+  shots=JSON.parse(room.dataset.selection);
+  title.value=files.get(shots[0][0]).title.slice(0,100).toWellFormed();
+}
 draw();
-source(select.value,undefined,room.hasAttribute('data-whole'));
+source(select.value,shots[0],room.hasAttribute('data-whole'));

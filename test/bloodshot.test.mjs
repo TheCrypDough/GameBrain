@@ -2207,6 +2207,70 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     assert.deepEqual(errors,[]);
   });
 
+test('collect trims and whole clips from Project footage, reopen a private draft and save just the new cut',
+  {skip:!ff||!chrome,timeout:60000},async t=>{
+  const {origin,accessKey,p,other,route,send,content,a,b,id}=await cut(t);
+  const home=route.split('/cuts/')[0],path=home+'/assembly?selection';
+  const original=content.details(p,id).clips;
+  const selection=[[a,2000,3500],[b,0,4000],[a,0,2000]];
+  const draft=(list,url=path)=>send(url,{shots:JSON.stringify(list)});
+  assert.equal((await draft([])).status,400);
+  assert.equal((await draft([[a,0,99]])).status,400);
+  assert.equal((await draft([[a,0,5001]])).status,409);
+  assert.equal((await draft(selection,path.replace(p,other))).status,400);
+  assert.equal(content.list(p).length,1);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+  ctx.setDefaultTimeout(14500);
+  await ctx.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const page=await ctx.newPage();
+  const errors=[],save=[];
+  ctx.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+  page.on('pageerror',e=>errors.push(e.message));
+  ctx.on('request',r=>{if(r.method()==='POST'&&r.url()===origin+home+'/assembly')save.push(r.url())});
+  await page.goto(origin+home+'/footage');
+  const get=k=>page.locator('[data-fp-'+k+']');
+  const pick=async title=>{
+    if(await get('back').isVisible())await get('back').tap();
+    await get('search').fill(title);
+    await get('list').getByText(title,{exact:true}).tap();
+  };
+  await pick('Signal');
+  const trim=get('uses').locator('[data-fp-add]');
+  await trim.last().tap();
+  await pick('Shore');
+  await get('work').locator('[data-fp-add]').tap();
+  await get('total').filter({hasText:'2 shots'}).waitFor();
+  await pick('Signal');
+  await trim.first().tap();
+  await trim.first().tap();
+  await get('total').tap();
+  await get('order').getByText('Remove').last().tap();
+  assert.match(await get('total').innerText(),/3 shots · 7\.50 s/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [editor]=await Promise.all([ctx.waitForEvent('page'),get('choices').locator('[type=submit]').tap()]);
+  const as=k=>editor.locator('[data-as-'+k+']');
+  await as('order').locator('li').nth(2).waitFor();
+  assert.equal(editor.url(),origin+path);
+  assert.equal(await editor.evaluate(()=>!!window.opener),false);
+  assert.equal(await as('file').inputValue(),a);
+  assert.deepEqual(JSON.parse(await as('room').getAttribute('data-selection')),selection);
+  assert.deepEqual(save,[]);
+  assert.equal(content.list(p).length,1);
+  await as('title').fill('A different order');
+  await as('order').getByRole('button',{name:'Move up shot 2'}).tap();
+  await as('save').tap();
+  await editor.waitForURL(url=>url.searchParams.has('cut'));
+  const saved=new URL(editor.url()).searchParams.get('cut');
+  assert.deepEqual(content.details(p,saved).clips.map(c=>[c.version_id,c.start_ms,c.end_ms]),
+    [selection[1],selection[0],selection[2]]);
+  assert.deepEqual(content.details(p,id).clips,original);
+  assert.equal(await get('order').locator('li').count(),3);
+  assert.equal(save.length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('assemble pinned trims with a phone and review one silent pass before saving the new cut once',
   {skip:!chrome||!ff,timeout:50000},async t=>{
     const {origin,route,accessKey,send,a,b,p,other,store,content}=await cut(t);

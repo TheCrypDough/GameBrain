@@ -1460,6 +1460,7 @@
   else if (find('[data-fp-files]')) add('Find the right footage', [
     ['Start with one clue', 'Try part of a title, a cut name, a take code or an asset variant. The search runs in this tab. Use Show to find clips outside rough cuts or those used more than once.', '[data-fp-search], [data-fp-back]'],
     ['Choose a version', 'Check the label and source. Each result is one pinned version. A marked frame lets you return to the exact moment selected at export.', '[data-fp-list] button, [data-fp-screen] button, [data-fp-back]'],
+    ...(find('[data-fp-choices]') ? [['Collect a sequence', 'Use Add whole clip or choose Add trim by a cut or take. Pick the same shot twice for a return. Edit selection opens a new draft to change the order. Only Create cut saves a new cut.', '[data-fp-choices] button[type=submit], [data-fp-add], [data-fp-list] button']] : []),
     ['See where it appears', 'Look under the picture for each placement and its in and out times. Follow a take to see the review, or start a new edit with the whole clip.', '[data-fp-uses] a, [data-fp-work] a, [data-fp-list] button']]);
   else if (find('[data-shared-plan]')) add('Start from a shared idea', [
     ['Keep the pieces together', 'Check the formats. You can adjust them in the production plan. Save a rule for every piece without choosing a release or sending anything.', '[data-shared-plan]'],
