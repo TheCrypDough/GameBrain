@@ -77,6 +77,11 @@
 [data-route-editor] p{margin:.4em 0}
 [data-route-editor] #instructions{font-size:.92rem}
 [data-route-editor] #from-version{margin-top:20px;border-top:1px solid var(--rule)}
+[data-route-editor] .lw-kit{border-block:1px solid var(--rule);margin-block:14px}
+[data-route-editor] .lw-kit summary{color:var(--fl-ice);font-size:1.05rem;cursor:pointer;padding-block:14px}
+[data-route-editor] .lw-kit form{display:grid;gap:14px;max-width:64ch;margin:20px 0}
+[data-route-editor] .lw-kit label{flex-basis:220px}
+[data-route-editor] .lw-kit button{justify-self:start}
 [data-route-editor] .lw-outputs{display:grid;gap:clamp(20px,4vw,64px);grid-template-columns:1fr 1fr}
 [data-route-editor] .lw-movie video{display:block;width:100%;aspect-ratio:16/9;background:#060909;border-radius:6px}
 [data-route-editor] [data-movie]{margin:1rem 0;scroll-margin:10px}

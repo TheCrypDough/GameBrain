@@ -15,10 +15,15 @@ export function kitFiles({plan:input,quality,time,scan,stage=false,directedFilm}
   const film=directedFilm??{fps:24,start:sample(plan.start),frames:follow(plan).map(sample)};
   const visual=layoutMesh(plan,quality,film);
   const collision=layoutMesh(plan,'blockout',null);
-  const {sky,sun,air,bounce,intensity,exposure,ambient,diameter}=roomLight(plan,time,profiles);
+  const record={format:'gamebrain.layout.v1',metres:true,plan,kit:1,quality,
+    axes:['east','up','south'],walker:{radius,height:body},film,checks:inspection(plan)};
+  return writeKit(record,visual,collision,time,stage,scan);
+}
+
+export function writeKit(record,visual,collision,time,stage,scan){
+  const {sky,sun,air,bounce,intensity,exposure,ambient,diameter}=roomLight(record.plan,time,profiles);
   const files={'layout.glb':visual.glb,'collision.glb':collision.glb};
-  const manifest={format:'gamebrain.layout.v1',metres:true,plan,kit:1,quality,
-    axes:['east','up','south'],walker:{radius,height:body},film,checks:inspection(plan),
+  const manifest={...record,
     light:{time,sun,intensity,exposure,air:hex(air),sky:hex(sky),bounce:hex(bounce),...(time==='measured'&&{ambient,diameter})},
     geometry:visual.report,collision:collision.report,scan};
   if(stage)manifest.stage=addStage(files,visual,collision,manifest);

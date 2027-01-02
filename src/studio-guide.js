@@ -1149,6 +1149,7 @@
     ['Record your own', 'Record my walk starts from the selected landing. Walk, turn and stop at the image you want a player to find. Undo recording brings back the last move.', '[data-route-editor] #record'],
     ['Keep the camera move', 'Save this route at 24 frames a second. Changing the lens or light creates a new take when you save again.', '[data-route-editor] #keep'],
     ['Make a movie', 'Render a saved route in silence or with footsteps. Pause to draw a frame note or match that moment in 3D. Save again after changing the light to compare the two films.', '[data-walk-film]'],
+    ['Keep a working scene', 'Open this set in another editor saves one ZIP. Try the GLB alone or keep individual levels in Blender. Check the collision layer before building gameplay.', '[data-set-kit]'],
     ['Give someone the camera', 'Use a saved route for a game on Canvas. The player can follow the marks, match the last shot or take control while watching. Review all the geometry before making a copy.', '[data-walk-game]']]);
   if (find('[data-location-editor]')&&!find('[data-route-editor]')) add('Connect floors', [
     ['Pick your floors', 'Use a saved plan on both levels or choose two different ones. To start from scratch, open Rooms and save a large rectangle with the Room tool. Refresh plans when you return.', '[data-location-editor] [data-refresh]'],

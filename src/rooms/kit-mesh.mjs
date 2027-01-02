@@ -46,7 +46,7 @@ function materials({data,append},quality,report){
   };
 }
 
-function objects(plan){
+export function objects(plan){
   const pivots=new Map();
   function add(name,kind,[x,n],base=0){pivots.set(name,{name,translation:[x,base,-n],extras:{kind}});}
   for(const f of plan.floors){
@@ -71,7 +71,7 @@ function visualParts(plan,quality){
   return shapes;
 }
 
-function solids(plan){
+export function solids(plan){
   const pivots=new Map(),items=[];
   function part(kind,owner,translation,shape){
     const id='proxy-'+kind+'-'+(items.length+1);
@@ -139,8 +139,12 @@ function camera(doc,film){
 }
 
 export function layoutMesh(plan,quality,film){
+  const parts=film?{items:visualParts(plan,quality),pivots:objects(plan)}:solids(plan);
+  return assembleMesh(plan,quality,film,parts);
+}
+
+export function assembleMesh(plan,quality,film,{items,pivots}){
   const collision=!film;
-  const {items,pivots}=collision?solids(plan):{items:visualParts(plan,quality),pivots:objects(plan)};
   const doc=builder(collision?'Collision':'Layout'),{data,node}=doc;
   const report={collision,vertices:0,triangles:0,primitives:0,maps:[],texturesBytes:0};
   const slot=materials(doc,quality,report);

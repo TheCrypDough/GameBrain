@@ -2385,7 +2385,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const walkMatch=path.match(walkRoute);
         if(walkMatch){
           back='/studio/projects/'+walkMatch[1]+'/places/floors/'+walkMatch[2]+'/direct'+(walkMatch[3]?'/'+walkMatch[3]:'');
-          return await directWalk(walkMatch,{store,reviewMedia,formData,request,response,page,redirect,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,check(){
+          return await directWalk(walkMatch,{store,layoutExporter,reviewMedia,formData,request,response,page,redirect,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }

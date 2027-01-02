@@ -3728,6 +3728,16 @@ On **Connect floors**, save the location and choose **Direct a route**. Pick the
 - **Play the route** turns the move into a first-person challenge. Edit the title and direction players will see. Review the full geometry, including unseen floors. **Build game on Canvas** keeps the game private. Choose Play or Watch route. When watching, take over partway through or let playback finish to try the route from the start. Follow the turn and distance hints to each mark. **Face next** aims toward the next mark. At the finish, match the camera angle and choose **Capture view**.
 - Try a second screen using **Download game**. This single HTML file needs WebGL 2 and works offline. For feedback, use **Offline playtest** on the revision. The file contains the complete drawn set, route and game text. Studio keeps the source link, layout names, original cameras and reference material out of it. Review what can be shared before distributing a copy.
 
+### Export a connected location
+
+With a saved take in **Direct a route**, open **Open this set in another editor**. Use Blockout to check scale, Lightweight for a smaller file or Full for surface detail. Confirm the entire set can travel. **Download set ZIP** contains every floor, even those the lens never reaches. Work from an extracted copy.
+
+- **GLB models and camera** gives you an editable object for each slab, ceiling, wall, opening, prop and stair flight. Open `layout.glb` and set playback to 24 fps. Use `collision.glb` as a separate reference with a smooth ramp and guards instead of physical treads. The two models share an origin. Geometry edits need matching changes to collision.
+- **Editable Blender scene** adds a packed `native/layout.blend` when the Studio host has Blender configured. In the Outliner, open Geometry to hide a floor or select Stairs. Full and Lightweight include an editable Stair fill collection to keep the risers readable. Pick the Walkthrough camera. Numpad 0 switches to its view. Picture 1 starts at zero seconds. Make a copy of the camera and its action to try another move.
+- **OpenUSD stage for Unreal** includes a visual layer, a collision layer and a shared camera. The first picture starts at frame 0. Keep `Unreal/Stage` together. Start from `Walkthrough.usda` and use `Collision.usda` for inspection. The optional Unreal project requests the USD Importer. You still need to check scale, light, imported motion and gameplay in your target editor. For more than 320,000 combined vertices use a lower detail setting or GLB.
+
+The manifest records the aligned drawings, floor heights, lens, light, camera keys and model checksums. These are virtual dimensions. The ZIP omits owner labels, reference images, scans, private notes and movie audio. The [export checks](../test/location-kit.test.mjs) reopen Blender after relocation and compare both OpenUSD layers with the original camera.
+
 ### Play the layout offline
 
 Open **Layout & walk → Play offline or take to an engine** in a game or a film. Choose **Playable page**. Set a title for this copy or leave it blank. Choose **Walk** to change lighting, detail and surroundings before export. The page uses the saved geometry and camera marks. In a registered layout, turn on the model only if you can distribute that view and provide the credit for this copy. Switching the download format clears the model choice.

@@ -140,6 +140,10 @@ versions.onchange=()=>{
   const id=versions.value;versions.value=version;
   location.assign(root.dataset.path+(id?'/'+id:''));
 };
+const kit=root.querySelector('[data-set-kit] form');
+if(kit)kit.addEventListener('change',e=>{
+  if(e.target!==kit.elements.confirm)kit.elements.confirm.checked=false;
+});
 let submitting=false;
 window.addEventListener('beforeunload',e=>{
   if(!submitting&&(recording||changes())){e.preventDefault();e.returnValue='';}

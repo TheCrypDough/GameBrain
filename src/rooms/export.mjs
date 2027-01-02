@@ -16,6 +16,7 @@ import { saveFilm } from './film-route.mjs';
 import { renderPair,sendPreview } from './pair-render.mjs';
 import { fit } from '../survey/frame.mjs';
 import { exportPlan,placement } from './transfer.mjs';
+import { sendLocationKit } from './location-package.mjs';
 import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
@@ -281,5 +282,6 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
   const pier=writer&&createPierExport(executable,scratchRoot,turn);
   const moon=writer&&createMoonExport(executable,scratchRoot,turn);
   const scan=writer&&createScanExporter(writer,scratchRoot,turn);
-  return {download,preview,angles,scene,pier,clock,moon,scan,canBlend:!!writer};
+  const location=options=>sendLocationKit(options,{build,turn,writer,native,libraryFiles});
+  return {download,preview,angles,scene,pier,clock,moon,scan,location,canBlend:!!writer};
 }

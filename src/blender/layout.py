@@ -70,7 +70,43 @@ def lighting(scene, kit, geometry):
         bulb.shadow_soft_size = .23
         obj = bpy.data.objects.new("Light " + p["id"], bulb)
         geometry.objects.link(obj)
-        obj.location = (*p["at"], p["height"] * (.64 if orb else .876))
+        obj.location = (*p["at"], p.get("levelBase", 0) + p["height"] * (.64 if orb else .876))
+
+
+def stair_lighting(scene, lights):
+    if not lights:
+        return
+    layer = group(scene, "Stair fill")
+    for source in lights:
+        lamp = bpy.data.lights.new(source["name"], "AREA")
+        lamp.shape = "RECTANGLE"
+        lamp.size = source["width"]
+        lamp.size_y = source["height"]
+        lamp.color = color(source["color"])
+        lamp.energy = source["watts"]
+        obj = bpy.data.objects.new(source["name"], lamp)
+        obj.location = xyz(source["eye"])
+        obj.rotation_euler = xyz(source["forward"]).to_track_quat("-Z", "Y").to_euler()
+        layer.objects.link(obj)
+
+
+def sort_levels(geometry, floors):
+    # The level prefix is generated from an array position. Original room
+    # names, addresses and reference labels never reach this file.
+    groups = {}
+    for i in range(1, floors + 1):
+        name = f"Level {i}"
+        part = bpy.data.collections.new(name)
+        geometry.children.link(part)
+        groups[str(i)] = part
+    stairs = bpy.data.collections.new("Stairs")
+    geometry.children.link(stairs)
+    for obj in list(geometry.objects):
+        key = obj.name.removeprefix("Light ")
+        if key.startswith("flight-"):
+            move(obj, stairs)
+        elif key.startswith("level-"):
+            move(obj, groups[key.split("-")[1]])
 
 
 def import_scene(filename, layer):
@@ -149,6 +185,9 @@ def make_set(mode, suffix=""):
     proxy.hide_viewport = proxy.hide_render = True
     camera_track(scene, kit["film"])
     lighting(scene, kit, geometry)
+    if "location" in kit:
+        sort_levels(geometry, len(kit["location"]["levels"]))
+        stair_lighting(scene, kit["fill"])
     if mode in (["cut"], ["sequence"]):
         cut = json.loads(Path(f"cut{suffix}.json").read_text(encoding="utf8"))
         if cut.get("boats"):

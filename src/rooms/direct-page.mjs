@@ -4,7 +4,7 @@ import {printRoute,soundName} from './location-film.mjs';
 import {locationGame} from './location-game.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const walkRoute=new RegExp(`^/studio/projects/(${uid})/places/floors/(${uid})/direct(?:/(${uid})(?:/(game|movie|progress))?)?$`);
+export const walkRoute=new RegExp(`^/studio/projects/(${uid})/places/floors/(${uid})/direct(?:/(${uid})(?:/(game|movie|progress|kit))?)?$`);
 const row=(v,selected)=>`<option value="${v.id}"${selected===v.id?' selected':''}>Route ${v.version} · ${v.manual?'Recorded':v.down?'Down':'Up'} · Stairs ${v.flight+1}</option>`;
 
 function movieCard(base,path,movie){
@@ -72,7 +72,30 @@ function gamePanel(base,path,take,games,ready,place){
   </section>`;
 }
 
-function directorPage({base,path,place,list,take,clean,games,ready,films,printing}){
+function kitPanel(base,take,exporter){
+  if(!take||!exporter?.location)return '';
+  return `<details class="lw-kit" data-set-kit>
+    <summary>Open this set in another editor</summary>
+    <p>Keep the camera keys, stair openings, individual objects and a separate collision model. All options include GLB models. The files have no audio or reference images.</p>
+    <form method="post" action="${base}/${take.id}/kit">
+      <div class="fl-fields">
+        <label>Package<select name="editor">
+          <option value="glb">GLB models and camera</option>
+          <option value="usd">OpenUSD stage for Unreal</option>
+          ${exporter.canBlend?'<option value="blender">Editable Blender scene</option>':''}
+        </select></label>
+        <label>Detail<select name="quality"><option value="full">Full</option>
+          <option value="fast">Lightweight</option><option value="blockout">Blockout</option></select></label>
+      </div>
+      ${exporter.canBlend?'':'<p>For a native .blend, configure Blender on the Studio host. You can also import the GLB in Blender.</p>'}
+      <label class="lw-confirm"><input type="checkbox" required name="confirm" value="yes">
+        Include all floors and this camera route. I can use the entire set, even parts outside the shot.</label>
+      <button>Download set ZIP</button>
+    </form>
+  </details>`;
+}
+
+function directorPage({base,path,place,list,take,clean,games,ready,films,printing,exporter}){
   const levels=place.saved.levels;
   const options=levels.slice(1).map((_,i)=>`<option value="${i}">Floors ${i+1} and ${i+2}</option>`);
   const state=JSON.stringify({clean,fields:take?.fields??null});
@@ -122,6 +145,7 @@ function directorPage({base,path,place,list,take,clean,games,ready,films,printin
       <div id="from-version">${take?`<h2>Saved route ${take.version}</h2>
         <p id="earlier" hidden>The controls above have changed. Save or reopen this route before using the saved version.</p>`:''}
         <div id="deliver">
+          ${kitPanel(path,take,exporter)}
           ${take?`<div class="lw-outputs">
             <div>
               ${moviePanel(base,path+'/'+take.id,take,films,printing)}
@@ -156,6 +180,12 @@ export async function directWalk([,p,id,key,action],tools){
     response.writeHead(200,{'Content-Type':'text/vnd.gamebrain.movie; charset=utf-8'});
     response.end(moviePanel(base,path+'/'+key,walk,links(movies),printing));
   }});
+  if(request.method==='POST'&&action==='kit'){
+    const fields=await formData(request,1024,['editor','quality','confirm']);
+    check();
+    if(!tools.layoutExporter?.location)throw new StudioError('Enable layout export on the Studio host.',409);
+    return tools.layoutExporter.location({store,p,id,key,fields,response,check});
+  }
   if(request.method==='POST'&&action==='game'){
     const fields=await formData(request,6144,['title','goal','label','confirm']);
     check();
@@ -173,5 +203,5 @@ export async function directWalk([,p,id,key,action],tools){
   const films=take?links(store.locationFilms.list(p,take)):[];
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src-attr 'none'");
-  return page(response,directorPage({base,path,place,take,list,clean,games,films,printing,ready:Boolean(webBuilds)}));
+  return page(response,directorPage({base,path,place,take,list,clean,games,films,printing,exporter:tools.layoutExporter,ready:Boolean(webBuilds)}));
 }
