@@ -163,6 +163,8 @@ Check and repair links follow the selected reference sets. Use **Compare selecte
 
 Open **Shoot progress → Screen keepers** when a shot has a waiting keeper. Play one shot, open **Trim & note** to try a marked moment, or choose **Select full takes** and then **Screen selection**. Add a motion test only when you want to include it. Clear picks to hear just the existing trims. Playback starts muted. The strip shows the shot order and marks skipped positions with dots. Pause, scrub or step to the next shot. This is a browser preview, so the next clip may take a moment to load.
 
+Look for **Reference changes** when choosing keepers. The studio compares each registered asset with its previous appearance in the selected clips, even across a cutaway. It uses the reference sets saved with the takes. A new plan for a shot cannot stand in for a missing record. Open a change and choose **Watch both shots**. **Compare plans** opens the exact sets in a separate tab. Decide for yourself whether the difference belongs in the scene.
+
 **Place selected keepers** fills only the chosen openings in a single new version. The button shows the number of new placements. The studio checks the current board, the exact keeper decisions and the pinned files again. If a decision or source has changed, reopen Shoot progress before choosing again. Existing clips stay put, even if one needs to be pinned again. The earlier version is still available. After placement check the original reference sets in **Match shots** and use **Rough cut options** when all shots have footage.
 
 ### Plan a shot with the crew

@@ -1,3 +1,5 @@
+import {screenCheck} from './screen-check.js';
+
 const root=document.querySelector('[data-keepers]');
 const get=selector=>root.querySelector(selector);
 const screen=get('[data-screen]'),pause=get('[data-pause]'),sound=get('[data-sound]');
@@ -21,6 +23,7 @@ function update(){
     action.disabled=!picks.length;
     action.textContent=picks.length?'Place '+picks.length+' keeper'+(picks.length===1?'':'s')+' on a new version':'Place selected keepers';
   }
+  screenCheck(root,slots,chosenRows,watch);
   const tape=get('.kr-tape');
   tape.replaceChildren();
   for(const row of slots){
@@ -154,11 +157,12 @@ sound.addEventListener('click',()=>{
 range.addEventListener('input',()=>{get('video').currentTime=(+queue[index].dataset.in+Number(range.value))/1000});
 next.addEventListener('click',()=>run(queue,index+1));
 play.addEventListener('click',()=>run(selection()));
+function watch(rows,mark=0){
+  run(rows,0,mark);
+  if(screen.getBoundingClientRect().top<0)screen.scrollIntoView({block:'start'});
+}
 for(const row of slots){
-  const solo=mark=>{
-    run([row],0,mark);
-    if(screen.getBoundingClientRect().top<0)screen.scrollIntoView({block:'start'});
-  };
+  const solo=mark=>watch([row],mark);
   row.querySelector('[data-solo]')?.addEventListener('click',()=>solo(0));
   const jump=row.querySelector('[data-mark]');
   jump?.addEventListener('click',()=>solo(+jump.dataset.mark));
