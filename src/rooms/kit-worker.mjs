@@ -1,9 +1,10 @@
 import { workerData,parentPort,isMarkedAsUntransferable } from 'node:worker_threads';
 import { kitFiles } from './kit.mjs';
+import { locationFiles } from './location-kit.mjs';
 
 // No client paths or input programs. Tile generation and packing stay off
 // the web server. The two GLB buffers come from Buffer.concat.
-const files=kitFiles(workerData);
+const files=workerData.location?locationFiles(workerData):kitFiles(workerData);
 // Small proxies sometimes share Node's buffer pool. Give each its own
 // bytes, regardless of the runtime's pool size.
 for(const [name,v] of Object.entries(files))

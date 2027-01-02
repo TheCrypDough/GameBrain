@@ -74,11 +74,12 @@ function stairParts(f,i,quality){
   }
   return result;
 }
-export function architecture({layers,flights},quality='full'){
+export function architecture({layers,flights},quality='full',splitCeilings=false){
   const scene=[];
   for(const [i,{plan,base}] of layers.entries()){
     for(const part of parts(plan,quality)){
-      const id='level-'+(i+1)+'-'+part.id;
+      const roof=splitCeilings&&part.id.startsWith('floor-')&&(part.base>0||part.xyz);
+      const id='level-'+(i+1)+'-'+(roof?'ceiling-'+part.id.slice(6):part.id);
       if(part.shape==='floor'){
         // A slab is opened for the stair up to this level. Its ceiling
         // (when drawn) is opened for the next flight, never the prior one.

@@ -46,7 +46,7 @@ function practicals(plan,quality){
     const orb=p.kind==='model',[east,north]=p.at;
     const offset=Math.max(p.width,p.depth)*(orb?.106:.31)+(orb?.15:.07);
     const h=plan.start.heading*degree;
-    const position=cm([east-offset*Math.sin(h),p.height*(orb?.64:.876),-north+offset*Math.cos(h)]);
+    const position=cm([east-offset*Math.sin(h),(p.levelBase??0)+p.height*(orb?.64:.876),-north+offset*Math.cos(h)]);
     return `
   def SphereLight "Light_${p.id.replaceAll('-','_')}" {
     bool inputs:normalize = true
@@ -60,7 +60,21 @@ function practicals(plan,quality){
   }).join('');
 }
 
-export function shotLayer({film,light,plan,quality}){
+function stairs(lights){
+  // Normalized RectLights keep power independent of stage units.
+  return lights.map(l=>`
+  def RectLight "${l.name}" {
+    bool inputs:normalize = true
+    float inputs:width = ${l.width*100}
+    float inputs:height = ${l.height*100}
+    float inputs:intensity = ${l.watts}
+    color3f inputs:color = ${tuple(new Color(l.color).toArray())}
+    matrix4d xformOp:transform = ${cameraMatrix(l.eye,l.forward)}
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+  }`).join('');
+}
+
+export function shotLayer({film,light,plan,quality,fill:stairLights=[]}){
   const frames=film.frames.length?film.frames:[film.start];
   const lens=f=>Number((18/Math.tan(f.horizontalFov*degree/2)).toFixed(8));
   const measured=light.time==='measured';
@@ -92,7 +106,7 @@ export function shotLayer({film,light,plan,quality}){
     color3f inputs:color = (0.7, 0.85, 1)
     float3 xformOp:rotateXYZ = (0, -66, ${10-plan.start.heading})
     uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
-  }`}${practicals(plan,quality)}
+  }`}${practicals(plan,quality)}${stairs(stairLights)}
 }
 `;
 }
