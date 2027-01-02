@@ -1184,6 +1184,12 @@ Open **Play the challenge** on an assignment saved from Rule lab. The game uses 
 
 Use the labeled controls with a pointer or keyboard. **Download offline game** saves a self-contained HTML file. It includes the playable rules, including any custom reward names. Leave private information out of these names. Your earlier attempt, race event list, internal notes and assignment stay out. In a game project, **Build for Canvas** keeps a single private browser revision if browser builds are enabled. Return there for review or release. Save another assignment to change its rules.
 
+#### Play a Rule lab game in Godot
+
+Under **Keep this version**, select **Download Godot project**. Extract the ZIP. Open **index.html** for the original game. In Godot 4.8, import **godot/project.godot** and press F5. Each of the six challenges has native play, hints, undo and restart. Try Z for undo, R for a fresh start and F1 for help. The lap clock keeps counting through a missed gate.
+
+Edit one setting in **godot/rules.json** and play again. For example, in Last courier move the storm to a different open square. Preview both routes. A square along the way can be safe to cross but dangerous to end on. Read **README.md** for each game's first experiment. The exported project includes any custom pickup names. Briefs, solutions, player moves, team messages and scenes added later stay out. Keep the original browser game for comparison. Edits stay in the engine folder. Include **\*.json** as non-resource files when exporting from Godot. Test on the target device before release.
+
 #### Cut from a challenge to film
 
 After **Build for Canvas**, choose **Add a film scene** with the Library enabled. Select an action and a clip and keep the result as a new version. You can use a solved puzzle, the cost of taking an exposed route, a recall, a supply shortage, an unlocked room or a return to the track. The menu includes possible events for that mechanic. A particular map or rule set may make some of them unreachable.

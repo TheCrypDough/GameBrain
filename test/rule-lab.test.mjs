@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
+import {buffer} from 'node:stream/consumers';
+import yauzl from 'yauzl';
 import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -462,6 +464,26 @@ test('the download and private Canvas build agree, with local controls, a contin
   const html=await response.text();
   for(const needle of [p,id,'A private beat','A -C R R B',label])assert.ok(!html.includes(needle));
   await webBuilds.withVerifiedAsset(build,build.files[0],async handle=>assert.ok((await handle.readFile('utf8'))===html));
+  assert.equal(await page.locator('.rp-deliver a[href$="rules.zip"]').getAttribute('href'),base+'/rules.zip');
+  assert.notEqual((await send(base.replace(p,q)+'/rules.zip')).status,200);
+  assert.notEqual((await send(base+'/rules.zip?extra=1')).status,200);
+  assert.equal((await send(base+'/rules.zip',{})).status,405);
+  const kit=await send(base+'/rules.zip');
+  assert.equal(kit.status,200);
+  assert.match(kit.headers.get('cache-control'),/no-store/);
+  assert.match(kit.headers.get('content-disposition'),/^attachment; filename="GameBrain-racing.zip"$/);
+  const archive=await yauzl.fromBufferPromise(Buffer.from(await kit.arrayBuffer()),{strictFileNames:true});
+  const contents={};
+  try{
+    for await(const entry of archive.eachEntry()){
+      const data=(await buffer(await archive.openReadStreamPromise(entry))).toString();
+      for(const needle of [p,id,'A private beat','A -C R R B',label])assert.ok(!data.includes(needle));
+      contents[entry.fileName]=data;
+    }
+  }finally{archive.close();}
+  assert.equal(contents['index.html'],html);
+  assert.deepEqual(JSON.parse(contents['godot/rules.json']),{key:'racing',settings:{gates:3}});
+  assert.match(contents['godot/project.godot'],/config\/name="Overpass"/);
   const file=join(root,'challenge.html');
   await writeFile(file,html);
   await page.context().setOffline(true);

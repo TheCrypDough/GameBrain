@@ -2,6 +2,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {cinematicSource} from '../game-cinematics.mjs';
+import {downloadRules} from './kit.mjs';
 import {controls} from './play-page.mjs';
 
 export function offlineRules({game}){
@@ -42,6 +43,11 @@ export async function serveChallenge(project,id,action,tools){
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     return page(response,render({project,challenge}));
+  }
+  if(action==='rules.zip'){
+    if(request.method!=='GET')throw new StudioError('Download a saved game.',405);
+    const saved=book.open(p,id);
+    return downloadRules(response,saved.game,await offlineRules(saved),check);
   }
   if(action==='rules-build'&&project.media!=='game')throw new StudioError('Build in a game project.',409);
   return releaseGame(p,id,action==='rules.html'?'play.html':'build',{...tools,
