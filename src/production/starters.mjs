@@ -3,7 +3,7 @@ import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
-import {worldDirection} from '../landscape/pitch.mjs';
+import {worldDirection,landscapeLead} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
 import {setupDirection,playKinds,formats} from './plan.mjs';
 
@@ -33,9 +33,12 @@ function setupText(saved,row,part){
 
 // A piece title can name a place without describing the scene. Only
 // use it as a landscape prompt when there is no more specific direction.
-function landscapeSetup(saved,row,part,text){
+function landscapeText(saved,row,part,text){
   const direction=part===undefined?setupDirection(saved,{...row,name:formats[row.kind]}):text;
-  return worldDirection(direction||text);
+  return direction||text;
+}
+function landscapeSetup(saved,row,part,text){
+  return worldDirection(landscapeText(saved,row,part,text));
 }
 
 export function fromPiece(store,target,key,editor,genre){
@@ -63,6 +66,11 @@ function celSummary({kind,theme,size,scenery,step}){
 }
 
 export function pieceChoices(saved,row,part){
+  return preparedChoices(saved,row,part).map(({preview,...option})=>option);
+}
+
+// Reuse these exact settings for the first picture and the editor behind it.
+export function preparedChoices(saved,row,part){
   const text=setupText(saved,row,part);
   const token=part===undefined?row.id:row.id+'.'+part;
   const primary=preferredLevel(text)??(part===undefined?undefined:preferredLevel(setupText(saved,row)));
@@ -75,10 +83,12 @@ export function pieceChoices(saved,row,part){
       const [name,value,measure]=label.split(' · ');
       return measure?name+' '+measure+' '+value:name+' '+value;
     });
-    return {label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
+    return {preview:{kind:'level',genre,data:preview.data},label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
   };
-  const scene={label:'Film stage',path:'/film-stage?startPiece='+token,summary:sceneSummary(stageSetup(text))};
-  const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(drawnSetup(text))};
+  const stage=stageSetup(text),study=drawnSetup(text);
+  const scene={label:'Film stage',path:'/film-stage?startPiece='+token,summary:sceneSummary(stage),
+    preview:{kind:'scene',plan:stage.plan,a:stage.a,b:stage.b}};
+  const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(study),preview:{kind:'drawing',study}};
   const screens=row.kind==='animation'?[drawing,scene]:[scene,drawing];
   const choices=playable?[]:[...screens];
   if(interactive){
@@ -86,9 +96,11 @@ export function pieceChoices(saved,row,part){
     choices.push(game(lead),...Object.keys(play).filter(k=>k!==lead).map(game));
   }
   if(playable)choices.push(...screens);
-  const landscape={label:'Playable landscape',path:'/landscape'+suffix,
-    summary:landscapeSetup(saved,row,part,text).summary+' · Two shots · 4 s · Take control at the cut'};
-  if(row.kind==='interactive')choices.unshift(landscape);
+  const {land,surface,travel,summary}=landscapeSetup(saved,row,part,text);
+  const landscape={label:'Playable landscape',path:'/landscape'+suffix,preview:{kind:'landscape',land,surface,travel},
+    summary:summary+' · Two shots · 4 s · Take control at the cut'};
+  const scenic=['film','ad','trailer','short','series'].includes(row.kind)&&landscapeLead(landscapeText(saved,row,part,text));
+  if(row.kind==='interactive'||scenic)choices.unshift(landscape);
   else choices.push(landscape);
   return choices;
 }

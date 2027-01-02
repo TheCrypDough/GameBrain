@@ -7306,6 +7306,12 @@ When the destination is a different project, name the performance and choose **K
 
 Schema 252 adds a private casting record. [Casting checks](../test/production-casting.test.mjs) cover the earlier database, independent versions, a moved destination, and saving the actor on camera and in an RPG.
 
+### See your first pass
+
+In **Studio → Explore this idea**, try “A playable film. On the autumn coast at sunset a storm clears. Track left.” Preview the two shots or slide to the cut. Switch **Start in** to see the same idea as a stage setup, drawings or a playable layout. These are silent starting points made with local tools. No generation account is needed. An outdoor film can start with a landscape. A film with a cast starts on stage. Games lead with the closest available layout.
+
+**Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
+
 ### Compare two saves
 
 Open one piece and choose a starter. An editor can open with a camera setup, landscape, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.

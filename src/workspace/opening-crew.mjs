@@ -19,7 +19,8 @@ const play=[
   [/\b(?:mmorpg|multiplayer|mmo)\b/iu,'online'],
   [/\b(?:rpg|role[- ]?playing|branching quest)\b/iu,'quest'],
   [/\b(?:voxel\w*)\b/iu,'voxel'],
-  [/\b(?:combat|action battle|boss fight)\b/iu,'combat']
+  [/\b(?:combat|action battle|boss fight)\b/iu,'combat'],
+  [/\b(?:adventure game|story[- ]driven adventure)\b/iu,'quest']
 ];
 const starts={
   launch:['Find your first audience','production/audience'],
@@ -158,7 +159,7 @@ export function crewPreview(brief,media,base,e,draftId){
   const [current,...more]=crews;
   const show=crew=>suggestion({...crew,compare:true,extras:crew.extras.filter(key=>!crews.some(c=>c.key===key))},base,e,options);
   return `<div class="idea-choices" data-idea-choices>
-    <div role="group" aria-label="Where to start" hidden><span>Start with</span>
+    <div role="group" aria-label="Where to start" hidden><span>Crew for</span>
       ${crews.map(c=>`<button type="button" aria-pressed="${c===current}" data-idea-start="${e(c.key)}">${e(c.label)}</button>`).join('')}
     </div>
     <div data-idea-current aria-live="polite" aria-atomic="true">${show(current)}</div>
