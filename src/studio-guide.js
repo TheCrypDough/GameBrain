@@ -1495,7 +1495,7 @@
     ['Check the destination', 'Confirm the revision, who can open it and where the link goes. Rehearse the first minute on the target device before you approve wider access.', 'a[href*="/play"], a[href*="/preview"]']]);
   else if (project && find('.pj-home')) add('Find my next step', [
     ...(find('.pj-pieces')?[
-      ['Choose a piece', 'Start with one thing the audience will read, watch or play. Open First steps for the crew and a quick check. A linked project has its own files and team.', '.pj-piece summary'],
+      ['Choose a piece', 'Choose what to read, watch or play. Try Preview from pitch. Resume opens the latest save kept with this piece. First steps shows a separate editor and the suggested crew.', '.pj-piece summary'],
       ['Try a first version', 'Use the editor beside the piece. Pick one small change and save it. Plan crew opens an editable lineup for that piece.', '.pj-links a']
     ]:[['Pick up the work', 'Up next points to a draft or a decision. Open the workspace to talk to the team.', '.pj-action a']]),
     ['Give it a private name', 'Choose a working title to find this project in Studio. Changing it leaves the name on a release alone.', '.pj-name summary'], scope, review]);
