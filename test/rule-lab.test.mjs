@@ -166,6 +166,15 @@ test('a first game saves exactly one private trial and the matching specialist b
     assert.equal((await send(url,input)).headers.get('location'),here);
     const id=here.split('/').at(-2);
     assert.deepEqual(book.ruleGames.open(p,id).game,game);
+    const prompt=s.projectActivity(p).prompt;
+    assert.equal(prompt.path,'/workspace/'+id+'/play-rules');
+    assert.equal(prompt.coach,'play_'+key);
+    const {projectCoach}=await import('../src/floor/coach.mjs');
+    const lesson=projectCoach(prompt.coach);
+    assert.ok(prompt.note.startsWith(lesson.hint)&&lesson.question.endsWith(lesson.hint));
+    assert.ok(lesson.hint.includes({squad:'Recall',puzzle:'Undo',tactics:'Change plan',
+      survival:'Keep supplies',runmap:'Reload',racing:'Return to track'}[key]));
+    assert.equal(s.projectActivity(q).prompt,undefined);
     assert.throws(()=>book.ruleGames.open(q,id));
     const info=book.rules.inspect(p,id);
     assert.equal(info.role,role);
@@ -313,6 +322,7 @@ test('the Canvas playtest follows all six saved rule games, including a solo des
   for(const {key,role} of genreTeams){
     const parent=s.workflows.save(p,save(plan(key,key==='puzzle'))).id;
     const id=s.workflows.rules.save(p,parent,packet(key,{},false)).id;
+    assert.equal(s.projectActivity(p).prompt.coach,'play_'+key);
     const rid=s.workflows.ruleGames.build(p,id,key,{files:[]});
     const crew=s.missions.revisionCrew.resolve(p,rid,'web');
     assert.ok(crew?.playtest,key);
@@ -556,7 +566,13 @@ test('a pinned move can be shared without the ending, even after play continues 
   await page.context().addCookies([{url:origin,name,value}]);
   const move=action=>page.locator('[data-move="'+action+'"]').tap();
   const field=k=>page.locator('[data-rn="'+k+'"]');
-  await page.goto(origin+url+'/play-rules');
+  const home=origin+'/studio/projects/'+p;
+  const next=page.locator('.pj-action');
+  await page.goto(home);
+  assert.match(await next.innerText(),/Puzzle Designer/i);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await next.getByRole('link',{name:'Play the challenge'}).tap();
+  await page.waitForURL(origin+url+'/play-rules');
   await move('A');
   await move('C');
   await page.locator('[data-rp=undo]').tap();
@@ -587,7 +603,11 @@ test('a pinned move can be shared without the ending, even after play continues 
   await page.getByText(/Could not confirm/).waitFor();
   await field('save').tap();
   await page.waitForURL(origin+path+held.id);
-  await page.locator('.rn-assignment a').tap();
+  assert.equal(await page.locator('.rn-assignment a').getAttribute('href'),path+held.id+'/play-replay');
+  await page.goto(home);
+  assert.ok(!(await next.innerText()).includes(brief));
+  await next.getByRole('link',{name:'Replay the move'}).tap();
+  await page.waitForURL(origin+path+held.id+'/play-replay');
   assert.equal(await field('brief').innerText(),brief);
   await page.waitForFunction(()=>document.querySelector('[data-rn=count]')?.textContent==='1 / 1');
   assert.equal(await field('count').innerText(),'1 / 1');

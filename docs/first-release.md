@@ -159,6 +159,11 @@ Open **Shoot progress** on a storyboard. Read down the shots in edit order. The 
 
 Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.
 
+### Return to your last save
+
+- For a saved Rule Lab game, Project home suggests one check for that genre. **Play the challenge** uses the saved rules. Hold a move and save the assignment. **Replay the move** then opens the exact sequence you chose to share. **Resume work** opens the assignment.
+- For a saved story opening, try **Stage the opening** or **Stage the choice**. A choice needs its current approval and must fit the stage. **Ask the art department** opens a private Canvas draft with the same version. Decide whether to include any words before sending.
+
 ### Screen keepers together
 
 You can also start on Project home. Save a keeper, then look under **Producer · Up next**. The count follows the latest board and its current pins. If you change the direction or choose a different take, use **Resume work** to find the exact decision. Once the shots are in place, **Screen board** plays their trims in order. Opening the page never starts a screening or contacts the crew.

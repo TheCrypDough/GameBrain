@@ -18,6 +18,13 @@ export const previewSchema=`
   PRAGMA user_version=283;
 `;
 
+export function openingReadiness(lab,p,saved){
+  if(!saved?.choice)return {expired:false,stageWarning:''};
+  const source=lab.open(p,saved.choice);
+  const expired=!lab.currentApproval(source,saved.decision);
+  return {expired,stageWarning:expired?'':stageLimit(source.scene)};
+}
+
 export function storyPreviews(db,write,takes,lab,library){
   const latest=db.prepare('SELECT id,number FROM story_preview WHERE project=? AND take=? ORDER BY number DESC LIMIT 1');
   const history=db.prepare('SELECT id,number,title,previous,created FROM story_preview WHERE project=? AND take=? ORDER BY number DESC');
@@ -37,12 +44,7 @@ export function storyPreviews(db,write,takes,lab,library){
     const selected=draft===null?versions[0]?.id:draft;
     const saved=selected===undefined?null:get(p,selected);
     if(saved&&saved.take!==take)throw new StudioError('Open a version of this take.',404);
-    let expired=false,stageWarning='';
-    if(saved?.choice){
-      const source=lab.open(p,saved.choice);
-      expired=!lab.currentApproval(source,saved.decision);
-      if(!expired)stageWarning=stageLimit(source.scene);
-    }
+    const {expired,stageWarning}=openingReadiness(lab,p,saved);
     const replies=saved?reviewAnswers(db,p,'sampler.'+saved.id,saved.number):[];
     return {versions,saved,expired,replies,stageWarning,plans:saved?plans(p,saved):[]};
   }

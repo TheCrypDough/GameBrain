@@ -1,4 +1,5 @@
-import {shootDesks,shootLink,shootPrompt} from './shoot.mjs';
+import {producerPrompt} from './production.mjs';
+import {shootDesks,shootLink} from './shoot.mjs';
 import { recipe } from '../titles/motion.mjs';
 import { flags } from '../responsibilities/activity.mjs';
 import { createHash } from 'node:crypto';
@@ -58,6 +59,7 @@ const desks = {
   cover_feedback:['Cover feedback','/content/covers/','created','d.version','/feedback/','cover_trial','trial'],
   landscape_take:['Landscape','/landscape/'],
   location_scout:['Location scout','/scout/','created'],
+  story_preview:['Story opening','/content/takes/','created','d.number','/story?draft=',null,'take'],
   beat_take:['Story lab', '/story-lab/', 'created'],
   actor_pair:['Character test', '/auditions/', 'created'],
   harbor_world:['Shared world', '/harbor/', 'created'],
@@ -80,13 +82,13 @@ const desks = {
   workflow_output:['Production sheet','/workspace/','created_at','d.version','/output/',null,'workflow'],
   quest_party:['Quest party','/parties/play/','updated','d.step','', 'level_take','level']
 };
-const books=new Set(['screenplay_revision','story_outline','writing_reference']);
+const projectColumn=new Set(['story_preview','screenplay_revision','story_outline','writing_reference']);
 const recentDesks = [
   ...Object.entries(desks).map(([table,[,,date='created_at',version='d.version',,parent,key]]) =>
     `SELECT * FROM (SELECT '${table}' AS desk,d.id,${version} AS version,d.${date} AS saved,
       ${key?'d.'+key:'NULL'} AS owner,NULL AS scene FROM ${table} d
       ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
-      WHERE ${parent?'p':'d'}.${books.has(table)?'project':'project_id'}=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`),
+      WHERE ${parent?'p':'d'}.${projectColumn.has(table)?'project':'project_id'}=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`),
   ...shootDesks,
   `SELECT * FROM (SELECT 'title_movie',o.id,o.number,v.created_at,m.move,m.seconds
     FROM opening_title o JOIN title_movie m ON m.title_id=o.id JOIN library_version v ON v.id=m.version_id
@@ -122,7 +124,7 @@ function recentWork(rows){
 
 const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`;
 
-export function projectActivity(db,id,storyboards){
+export function projectActivity(db,id,services){
   const rows=db.prepare(recentDesks).all({$project:id});
   const recent=recentWork(rows);
   let coach;
@@ -145,7 +147,7 @@ export function projectActivity(db,id,storyboards){
     coach=row.incomplete?'unfinished_rehearsal':row.talk?'conversation_rehearsal':undefined;
   }
   return {
-    recent,coach,prompt:shootPrompt(db,id,storyboards,rows[0]),
+    recent,coach,prompt:producerPrompt(db,id,rows[0],services),
     lastCrew:db.prepare('SELECT id FROM crew_call WHERE project_id=? ORDER BY rowid DESC LIMIT 1').get(id)?.id,
     alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
     tasks:db.prepare(jobs).all(id,visibleTasks).map(task),

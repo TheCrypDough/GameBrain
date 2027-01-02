@@ -1228,7 +1228,10 @@ test('save editable offline previews without changing the book, the other shot o
   assert.equal(versions.get(p,third).previous,first);
   assert.equal(book.open(p,chapter.id).body,chapter.body);
   assert.ok(await page.evaluate(()=>innerWidth>=document.documentElement.scrollWidth));
+  assert.equal(store.projectActivity(p).prompt.path,'/film-stage?playScene='+third);
   book.decide(p,{id:id(),prior:decision,revision:chapter.id,action:'withdraw'});
+  assert.equal(store.projectActivity(p).prompt.path,'/film-stage?firstShot='+third);
+  assert.match(store.projectActivity(p).prompt.note,/new approval/);
   assert.equal((await send(reading)).status,409);
   await page.reload();
   await el('option[value=expired]').waitFor({state:'attached'});
@@ -1252,8 +1255,15 @@ test('stage the saved opening to a trim or the author clock and skip to the orig
   const passage='A runner runs across a roof at night. An anime close-up. My private working passage.';
   const v=store.storyPreviews;
   const first=v.keep(p,a.id,{title:'Private run',passage,credit:'Author credit',choice:scene.id,decision,latest:''});
+  const home='/studio/projects/'+p,stage=home+'/film-stage?';
+  const start=store.projectActivity(p);
+  assert.equal(home+start.prompt.path,stage+'playScene='+first);
+  assert.equal(home+start.recent[0].path,url+'?draft='+first);
+  assert.equal(start.prompt.follow[0],'/canvas?studioWork=staging.'+first);
+  assert.equal(store.projectActivity(other).prompt,undefined);
   const next=v.keep(p,a.id,{title:'Next day',passage:'A guard in sunlight.',credit:'',latest:first,previous:first});
-  const stage='/studio/projects/'+p+'/film-stage?';
+  assert.ok(!JSON.stringify(store.floor()).includes('A guard in sunlight.'));
+  assert.equal(home+store.projectActivity(p).prompt.path,stage+'firstShot='+next);
   assert.equal((await send(stage+'playScene='+next)).status,409);
   assert.equal((await send(stage.replace(p,other)+'firstShot='+first)).status,404);
   const {chromium}=await import('playwright-core');
@@ -1264,6 +1274,12 @@ test('stage the saved opening to a trim or the author clock and skip to the orig
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+home);
+  const up=page.locator('.pj-action');
+  assert.equal(await up.getByRole('link',{name:'Stage the opening'}).getAttribute('href'),stage+'firstShot='+next);
+  assert.equal(await up.getByRole('link',{name:'Ask the art department'}).getAttribute('href'),home+'/canvas?studioWork=staging.'+next);
+  await up.getByRole('link',{name:'Resume work'}).tap();
+  await page.waitForURL(origin+url+'?draft='+next);
   await page.goto(origin+url+'?draft='+first);
   await page.locator('#stage-opening summary').tap();
   for(const mode of ['firstShot','playScene']){

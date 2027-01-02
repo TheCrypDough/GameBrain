@@ -74,7 +74,7 @@ export function projectEntrance(data,e){
     if(recent.desk==='level_take')return ['/titles?level='+href.slice('/levels/'.length),'Design a start screen'];
     if(recent.desk==='opening_title')return [href+'#motion=fade-4','Try a four-second reveal'];
   }
-  const follow=tryNext();
+  const follow=prompt?.follow??tryNext();
   const home=`/studio/floor?room=${encodeURIComponent(project.id)}`;
   const url=relative=>relative.startsWith('#')||relative.startsWith('/studio/')?relative:path+relative;
   const link=(to,label)=>`<a href="${e(url(to))}">${e(label)}</a>`;
