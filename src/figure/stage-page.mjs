@@ -170,6 +170,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
     ${story?`<div data-fs-story class="fs-desk-link">
       <div><strong>Story Lab · v${story.version} · <bdi>${e(story.cues.title)}</bdi></strong>
         <p>Choose <strong>Try a choice</strong> to act out both paths with a stand-in. Watch for the clue, then try skipping it. Save from there to keep the story link.</p>
+        <button type="button" data-fs-place-actions>Place both actions</button>
       </div>
       <a href="${base}/story-lab/${story.id}">Back to the scene</a>
     </div>`:''}
@@ -428,7 +429,7 @@ export function stageContent({game,blender,project,back,sites=[],lead,record,pla
             ${select('plan','format','Screen',formats)}
             ${select('plan','set','Set',sets)}
             ${select('plan','light','Lighting',lights)}
-            ${dressingPanel(options)}
+            ${dressingPanel(options,story,e)}
             ${sitePanel(base,sites,e,record?.plan.site)}
             <div class="fs-art">
               <label>Project background

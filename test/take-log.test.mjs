@@ -880,12 +880,32 @@ test('stage the saved opening to a trim or the author clock and skip to the orig
     assert.equal(await el('[data-fs-pitch] a').getAttribute('href'),url+'?draft='+first+'#stage-opening');
     if(mode==='playScene'){
       assert.equal(config.story.key,scene.id+'.'+decision);
-      await el('[data-fs-choice]').tap();
+      await el('[data-fs-place-actions]').tap();
+      const left=el('[data-dress-target-left]'),right=el('[data-dress-target-right]');
+      await left.selectOption('door');
+      await right.selectOption('window');
+      await el('[data-dress-pair]').tap();
+      assert.match(await el('[data-dress-placed]').innerText(),/Both paths are open/u);
+      assert.equal(await el('[data-dress-choice] option').count(),2);
+      await el('[data-fs-undo]').tap();
+      assert.equal(await el('[data-dress-choice] option').count(),0);
+      assert.ok(!await el('[data-dress-try]').isVisible());
+      await el('[data-fs-redo]').tap();
+      assert.equal(await left.inputValue(),'door');
+      assert.equal(await right.inputValue(),'window');
+      await el('[data-dress-pair]').tap();
+      assert.equal(await el('[data-dress-choice] option').count(),2);
+      await el('[data-dress-try]').tap();
       await el('[data-ip-mode="ready"]').waitFor();
       await el('[data-ip-skip]').tap();
       await el('[data-ip-mode="move"]').waitFor();
       assert.equal(await el('[data-ip-clue]').innerText(),sceneExample.clue);
       assert.equal(await el('[data-ip-caption]').innerText(),sceneExample.reminder);
+      await el('[data-ip-left]').tap();
+      await scenePage.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+      await el('[data-ip-choose]').tap();
+      await el('[data-ip-mode="done"]').waitFor();
+      assert.equal(await el('[data-ip-caption]').innerText(),sceneExample.leftLater);
     }else{
       assert.ok(!config.story);
       await el('[data-fs-play]').tap();

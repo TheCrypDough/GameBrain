@@ -1,20 +1,8 @@
 import {interactivePicture} from '../workspace/screen.mjs';
 import {choiceObjects} from './set-direction.mjs';
-import {actionFor,maxDressing,prop,responses} from './stage-dressing.mjs';
-import {footprint,walkMap,withChoices} from './stage-floor.mjs';
-
-// Propose a missing object in a clear space. Existing scenery stays on its
-// marks. Test each side with both cast members before keeping a suggestion.
-function place(items,kind,side){
-  const bases=items.filter(item=>item.kind!=='rug'&&item.y<120).map(footprint);
-  const box=footprint(prop(kind));
-  const radius=Math.hypot(box.hx,box.hz);
-  for(const [offset,z] of [[180,-110],[235,-135],[150,-165],[255,-50],[210,55],[145,-100],[270,105]]){
-    const x=side*offset;
-    if(bases.every(b=>b.distance(x/100,z/100)>radius+.05))
-      return prop(kind,x,z,'oak',-side*14);
-  }
-}
+import {place} from './choice-layout.mjs';
+import {actionFor,maxDressing,responses} from './stage-dressing.mjs';
+import {walkMap,withChoices} from './stage-floor.mjs';
 
 function requestedObjects(items,pair,gap,wanted){
   const existing=withChoices(items,pair,gap,wanted);

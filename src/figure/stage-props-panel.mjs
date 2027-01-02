@@ -1,9 +1,18 @@
 import {props,paints,layouts,distances,gameRoles,responseTriggers,cueLengths} from './stage-dressing.mjs';
 
-export function dressingPanel(options){
+export function dressingPanel(options,story,e){
   return `<details class="fs-dressing" data-fs-dressing>
     <summary>Dress the set <span data-dress-count></span></summary>
     <p>Place a room or build one object at a time. The actors and camera stay where they are.</p>
+    <details class="fs-set-note" data-dress-actions>
+      <summary>Place both actions</summary>
+      <p>Pick one object per side. Use matching pieces first and add any that are missing. Previous targets stay as obstacles. New objects with moving parts get a close-up.</p>
+      ${['left','right'].map(side=>`<label>${side==='left'?'Left':'Right'} · ${story?`<bdi>${e(story.cues[side])}</bdi>`:'Destination'}
+        <select data-dress-target-${side}><option value="">Choose an object</option>${options(props)}</select></label>`).join('')}
+      <button type="button" data-dress-pair>Place and check paths</button>
+      <p role="status" data-dress-placed></p>
+      <button type="button" data-dress-try hidden>Try these actions</button>
+    </details>
     <details class="fs-set-note" data-dress-text>
       <summary>Describe a set</summary>
       <p id="fs-set-help">Name an arrangement below to replace the set, or add and remove pieces. Use one instruction per sentence.</p>
