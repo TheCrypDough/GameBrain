@@ -2,11 +2,12 @@ import {replayRate,replayCamera,replayMarks} from './ride-reel.mjs';
 
 // Replay owns its own playhead. Only the live controls can move the craft,
 // change the official clock or trigger a cut to a Library scene.
-export function replayDesk(root,{get,screen,course,paint,clock,pause,schedule,focus}){
+export function replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,schedule,focus}){
   const panel=get('reel'),bar=get('seek'),play=get('play'),back=get('back');
   const gates=get('gates');
   const marks=get('marks'),angle=get('angle'),status=get('status'),photo=get('still');
-  let frames=null,index=0,request=0,start=0,playing=false;
+  let frames=null,index=0,request=0,start=0,through=0,playing=false;
+  const trim=mountTrim?.({get,screen,current:()=>index,preview,stop,draw:render,restore:draw,download});
 
   function stop(){
     cancelAnimationFrame(request);
@@ -22,17 +23,21 @@ export function replayDesk(root,{get,screen,course,paint,clock,pause,schedule,fo
     bar.setAttribute('aria-valuetext','Frame '+(index+1)+' of '+frames.length+'. '+note);
     marks.value=String(index);
     if(marks.selectedIndex<0)marks.value='';
+    render(index);
+  }
+  function render(i){
+    const ride=frames[i];
     paint(replayCamera(course,ride,angle.value),{ride,courseVisible:gates.checked},clock+ride.elapsed);
   }
   function run(now){
     request=0;
     if(!frames||!playing)return;
-    const to=Math.max(0,Math.min(frames.length-1,Math.floor((now-start)*replayRate/1000)));
+    const to=Math.max(0,Math.min(through,Math.floor((now-start)*replayRate/1000)));
     if(index!==to){
       index=to;
       draw();
     }
-    if(index===frames.length-1)stop();
+    if(index===through)stop();
     else request=requestAnimationFrame(run);
   }
   function seek(to){
@@ -42,6 +47,7 @@ export function replayDesk(root,{get,screen,course,paint,clock,pause,schedule,fo
   }
   function close(){
     if(!frames)return;
+    trim?.close();
     frames=null;
     stop();
     marks.replaceChildren();
@@ -65,15 +71,20 @@ export function replayDesk(root,{get,screen,course,paint,clock,pause,schedule,fo
     angle.value='chase';
     gates.checked=false;
     seek(0);
+    trim?.open(frames.length);
     play.focus({preventScroll:true});
   }
-  play.onclick=()=>{
-    if(playing)return stop();
-    if(index===frames.length-1)seek(0);
+  function preview(first,last){
+    seek(first);
+    through=last;
     start=performance.now()-index*1000/replayRate;
     playing=true;
     play.textContent='Pause replay';
     request=requestAnimationFrame(run);
+  }
+  play.onclick=()=>{
+    if(playing)return stop();
+    preview(index===frames.length-1?0:index,frames.length-1);
   };
   gates.onchange=angle.onchange=()=>seek(index);
   marks.onchange=()=>seek(Number(marks.value));
@@ -85,15 +96,19 @@ export function replayDesk(root,{get,screen,course,paint,clock,pause,schedule,fo
     screen.toBlob(blob=>{
       if(frames!==source)return;
       if(!blob){status.textContent='Could not save this picture.';return;}
-      const link=document.createElement('a');
-      link.download=name;
-      link.href=URL.createObjectURL(blob);
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      download(blob,name);
     });
   };
+  function download(blob,name){
+    const link=document.createElement('a');
+    link.download=name;
+    link.href=URL.createObjectURL(blob);
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  }
   function dispose(){
     close();
+    trim?.dispose();
     play.onclick=gates.onchange=angle.onchange=marks.onchange=bar.oninput=back.onclick=photo.onclick=null;
   }
   return {active:()=>!!frames,open,draw,stop,close,dispose};

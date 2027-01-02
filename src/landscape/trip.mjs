@@ -14,7 +14,7 @@ import {tripControls} from './trip-controls.mjs';
 import {cameraFrames,lenses as angles} from './shots.mjs';
 import {openingPlayer,arrivalView} from './opening-player.mjs';
 
-export function fieldTrip(root,recording){
+export function fieldTrip(root,recording,mountTrim){
   const el=key=>root.querySelector('[data-tr-'+key+']');
   const screen=el('screen'),map=el('map');
   const portable=!!root.dataset.tripData;
@@ -322,7 +322,7 @@ export function fieldTrip(root,recording){
     pause();
     const paint=(view,subject,second)=>scene.render({data,plan,grid,style:manifest.style,
       state:sampleEnvironment(plan.profile,second),view,subject});
-    race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast,
+    race=driveDesk(root,{mountTrim,scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast,
       crossing(name,result){
         if(!portable)return;
         reportMove(name==='rejoin'?'Return to gate':'Drive',result);

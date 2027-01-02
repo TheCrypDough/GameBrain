@@ -1,4 +1,6 @@
 import {test} from 'node:test';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
@@ -114,6 +116,73 @@ test('hold at most 720 pictures and take the short turn across north',()=>{
   assert.equal(kept.length,720);
   assert.equal(kept[0].elapsed,1480/24);
   assert.equal(kept.at(-1).elapsed,2199/24);
+});
+
+test('trim real driving, preview each boundary and encode a silent camera clip without an upload',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:100000},async t=>{
+  const {p,origin,accessKey}=await studio(t);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,
+    args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],posts=[],downloads=[];
+  let encoder=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('download',file=>downloads.push(file.suggestedFilename()));
+  page.on('request',r=>{
+    if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))posts.push(r.url());
+    if(r.url().endsWith('/landscape/replay-writer.mjs'))encoder++;
+  });
+  await page.goto(origin+'/studio/projects/'+p+'/landscape');
+  const button=name=>page.locator('[data-ride-'+name+']');
+  await page.locator('[data-ls-race]').tap();
+  await button('boost').tap();
+  await page.keyboard.down('w');
+  await button('target').filter({hasText:'Gate 3'}).waitFor();
+  await page.keyboard.up('w');
+  await button('try').tap();
+  await button('film').locator('summary').tap();
+  await button('seek').fill('21');
+  await button('in').tap();
+  await button('seek').fill('10');
+  await button('out').tap();
+  assert.equal(await button('print').isDisabled(),true);
+  await button('seek').fill('44');
+  await button('out').tap();
+  assert.match(await button('range').innerText(),/21 – 44 · 1.00 s/);
+  await button('angle').selectOption('front');
+  await button('watch').tap();
+  await button('play').filter({hasText:'Play replay'}).waitFor();
+  assert.equal(await button('seek').inputValue(),'44');
+  assert.equal(encoder,0);
+  await button('whole').tap();
+  await button('print').tap();
+  await button('cancel').tap();
+  await button('status').filter({hasText:'canceled'}).waitFor();
+  assert.deepEqual(downloads,[]);
+  assert.equal(await button('seek').inputValue(),'44');
+  await button('out').tap();
+  await button('seek').fill('21');
+  await button('in').tap();
+  const receipt=page.waitForEvent('download');
+  await button('print').tap();
+  const file=await receipt;
+  assert.match(file.suggestedFilename(),/^run-front-21-44\.(mp4|webm)$/u);
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFPROBE||'ffprobe',
+    ['-v','error','-count_frames','-show_entries','stream=codec_name,width,height,nb_read_frames,r_frame_rate','-of','json',await file.path()]);
+  const {streams}=JSON.parse(stdout);
+  assert.equal(streams.length,1);
+  const track=streams[0];
+  assert.ok(['h264','vp9','vp8'].includes(track.codec_name));
+  assert.deepEqual([track.width,track.height,track.nb_read_frames,track.r_frame_rate],[960,540,'24','24/1']);
+  await file.delete();
+  assert.equal(await button('seek').inputValue(),'21');
+  assert.ok(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await button('back').tap();
+  assert.match(await button('target').innerText(),/Gate 3/);
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
 });
 
 test('open the race from a private landscape and hand back the original walk without saving',

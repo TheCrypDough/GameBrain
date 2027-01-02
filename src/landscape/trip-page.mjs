@@ -70,6 +70,7 @@ function previewBar(){
 function rideControls(race){
   return `<section class="tr-ride-panel" aria-label="Time trial">
     <div data-ride-reel hidden>
+      <div data-ride-timeline>
       <div class="tr-line">
         <button type="button" data-ride-play>Play replay</button>
         <button type="button" data-ride-back>Back to race</button>
@@ -93,8 +94,27 @@ function rideControls(race){
         <label class="tr-gates"><input type="checkbox" data-ride-gates> Show gates</label>
         <button type="button" data-ride-still>Save PNG</button>
       </div>
-      <p id="ride-replay-help">Replay holds the last 30 seconds of driving at 24 frames per second. The clock here leaves out penalties and film breaks. Changing camera holds this frame.</p>
+      </div>
+      ${race?'':`<details class="tr-film-range" data-ride-film hidden>
+        <summary>Make a clip</summary>
+        <p>Mark In at the first frame, Out at the last. Both are included.</p>
+        <div class="tr-line">
+          <button type="button" data-ride-in>Mark In</button>
+          <button type="button" data-ride-out>Mark Out</button>
+          <button type="button" data-ride-whole>Full run</button>
+        </div>
+        <p data-ride-range></p>
+        <div class="tr-line">
+          <button type="button" data-ride-watch>Preview trim</button>
+          <button type="button" data-ride-print>Save video</button>
+        </div>
+        <p>Silent · 24 fps · MP4 or WebM. Uses this camera and gate setting. Save before leaving.</p>
+      </details>
+      <div data-ride-progress hidden>
+        <button type="button" data-ride-cancel>Cancel export</button>
+      </div>`}
       <p data-ride-status role="status"></p>
+      <p id="ride-replay-help">Last 30 seconds of driving at 24 fps. The clock leaves out penalties and film breaks. Changing camera holds this frame.</p>
     </div>
     <div class="tr-ride-pad" role="group" aria-label="Drive">
       <button type="button" data-ride-go="left" aria-label="Steer left">←</button>

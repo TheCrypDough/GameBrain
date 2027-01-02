@@ -51,8 +51,8 @@ export function rehearsal(root,path,request,issue){
       lines(el('rules'),rules);
       el('review').hidden=false;
       if(!play){
-        const {fieldTrip}=await import('../landscape/trip.mjs');
-        play=fieldTrip(dialog);
+        const {studioTrip}=await import('../landscape/studio-trip.mjs');
+        play=studioTrip(dialog);
       }
       play(game);
       save.dataset.stamp=stamp;

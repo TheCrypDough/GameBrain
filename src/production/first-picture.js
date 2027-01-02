@@ -95,12 +95,12 @@ test.onclick=async()=>{
     const {signal}=controller;
     test.disabled=true;
     try{
-      const {fieldTrip}=await import('../landscape/trip.mjs');
+      const {studioTrip}=await import('../landscape/studio-trip.mjs');
       if(signal.aborted)return;
       test.disabled=false;
       const world=document.querySelector('dialog[data-trip]');
       if(!explore){
-        explore=fieldTrip(world);
+        explore=studioTrip(world);
         world.querySelector('[data-tr-return]').onclick=()=>world.close();
       }
       status.textContent='';

@@ -6,7 +6,7 @@ import {cameraProposals} from './camera-proposals.mjs';
 import {movieControls} from './movie-client.mjs';
 import {mountShots} from './shot-desk.mjs';
 import {readShots,fps,totalFrames} from './shots.mjs';
-import {fieldTrip} from './trip.mjs';
+import {studioTrip} from './studio-trip.mjs';
 import {worldOpening} from './move-design.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
@@ -302,7 +302,7 @@ const moves=cameraProposals(root,ref.moves,()=>{
   stop();
   notice('Your camera plan changed. Use Frame this move to review it, then save a version to keep your setup.');
 });
-const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:list=>{
+const explore=studioTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:list=>{
   take(list);
   edited();
   notice('Unsaved camera changes. Save a project version or recipe to keep them.');
