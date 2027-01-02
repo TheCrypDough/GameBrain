@@ -1409,7 +1409,7 @@ async function attachPlayerFilms({ id, root, store, playerGames }, pairs) {
   const {assembleCinematics, cinematicSource} = await import('../src/game-cinematics.mjs');
   const {parseCaptions} = await import('../src/captions.mjs');
   const {webBuilds, libraryFiles} = playerGames;
-  const reel = 'private-shot.mp4';
+  const reel = 'private-shot-' + randomUUID() + '.mp4';
   await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', ['-v', 'error', '-nostdin',
     '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=330',
     '-c:v', 'libx264', '-c:a', 'aac', '-t', '1.4', '-threads', '1', join(root, reel)], {windowsHide:true, timeout:12000});
@@ -1473,6 +1473,16 @@ test('an owner builds and checks a saved game as a private Godot Web revision',
         sourceSha256:'1'.repeat(64), presetHash:'2'.repeat(64), settingsHash:'3'.repeat(64)};
     });
   const list = [[puzzle, 'desktop']];
+  const ruleChecks = new Set([puzzle]);
+  if (webGodot && process.env.GAMEBRAIN_TEST_STARTER_EXPORTS === 'all') {
+    for(const key of ['tactics','squad','survival','runmap','racing']) {
+      const {id: workflow} = store.workflows.rules.start(id, {key, fields:challenge(key).game.settings, request:randomUUID()});
+      await post(project + '/workspace/' + workflow + '/rules-build', {label:'Ready ' + key});
+      const revision = store.workflows.ruleGames.built(id,workflow);
+      ruleChecks.add(revision);
+      list.push([revision,'desktop']);
+    }
+  }
   let platformer;
   if (webGodot) {
     const level = store.levels.save(id,{id:randomUUID(),workflow:null,previous:null,copied:null,data:levelKind('scroll').initial,sources:[]});
@@ -1487,8 +1497,12 @@ test('an owner builds and checks a saved game as a private Godot Web revision',
     assert.equal(saved.status, 201);
     const [film] = await attachPlayerFilms({id, root, store, playerGames}, [[(await saved.json()).id, 'alert']]);
     list.push([film,'phone']);
+    if (webGodot) {
+      const [switchFilm] = await attachPlayerFilms({id, root, store, playerGames}, [[puzzle,'first-switch']]);
+      ruleChecks.add(switchFilm);
+    }
   }
-  if (webGodot) list.push([puzzle, 'phone']);
+  if (webGodot) for (const revision of ruleChecks) list.push([revision, 'phone']);
   for (const [revision, profile] of list) {
     const auto = profile === 'phone';
     if (auto) store.missions.saveScope(id, {...scope, mode:'yolo'});
@@ -1535,9 +1549,14 @@ test('an owner builds and checks a saved game as a private Godot Web revision',
     assert.equal(webBuildFingerprint(store.revisionWebBuild(id,revision).build),body.manifest);
     const report = store.browserQaJobs.get(id,latest.report);
     assert.equal(report.profile,profile);
-    if (revision !== puzzle) {
+    const original = store.revisionWebBuild(id,revision).build;
+    assert.equal(report.steps[1].operation, profile === 'phone' ? 'tap' : 'click');
+    if (ruleChecks.has(revision)) {
+      assert.equal(report.steps[2].value, 'First action accepted.');
+      assert.equal(report.steps.length, original.cinematic ? 3 : 5);
+      if (!original.cinematic) assert.equal(report.steps.at(-1).value, 'Opening restored.');
+    } else {
       assert.equal(report.steps.at(-1).value, revision === platformer ? 'Jump started.' : 'Decoy launched.');
-      assert.equal(report.steps[1].operation, profile === 'phone' ? 'tap' : 'click');
     }
     assert.ok(report.image);
     assert.ok((await preview(url)).includes(player(latest.revisionId)));
