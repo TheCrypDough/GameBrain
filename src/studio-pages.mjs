@@ -122,6 +122,7 @@ import { packageCheckLogLimit } from './godot-package-check.mjs';
 import { releaseDetailFields, releaseDetailLimit, releaseGenres, releasePlatforms } from './release-details.mjs';
 import { coverAltLimit } from './release-cover-store.mjs';
 import { gameDesignFields, gameDesignLenses } from './game-design-store.mjs';
+import { decisions as takeLabels } from './register/takes.mjs';
 import { maxStoryboardShots } from './storyboard-store.mjs';
 import { sorceressPromptLimit, sorceressRatios, sorceressSpecialist } from './sorceress-runner.mjs';
 import { googleImageModel, googleImagePromptLimit, googleImageRatios, googleImageSpecialist } from './google-image-runner.mjs';
@@ -6293,7 +6294,7 @@ function shotSource(base,source,clip,span,rate) {
   return `<div data-shot-source>
     <a href="${base}/content/storyboards/${board}/${version}#shot-${e(shot)}">Shot ${number} · <bdi>${e(title)}</bdi> · Board v${version}</a>
     ${take?` · <a href="${e(log)}#${review?'decision-'+review:'take-'+take}">${e(slate)}${revision?' · Decision '+revision:''}</a>
-      ${source.stage==='test'?' · Motion test':''}${latest>revision?' · Newer review available':''}`:''}
+      ${source.stage==='test'?' · Motion test':''}${source.decision?' · '+takeLabels[source.decision]:' · Unreviewed'}${latest>revision?' · Newer review available':''}`:''}
     ${set?` · <a href="${base}/content/references/${set}#review">Original references</a>`:''}
     ${timing||cue?`<br><small class="muted">${(timing+cue).slice(3)}</small>`:''}
   </div>`;

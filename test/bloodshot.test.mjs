@@ -2474,6 +2474,74 @@ test('collect trims and whole clips from Project footage, reopen a private draft
   assert.deepEqual(errors,[]);
 });
 
+test('collect a logged take into a new cut with its exact decision and clear its link when the source changes',
+  {skip:!ff||!chrome,timeout:50000},async t=>{
+  const {origin,accessKey,p,other,store,route,send,content,a,b}=await cut(t);
+  const home=route.split('/cuts/')[0],path=home+'/assembly';
+  const board=store.storyboards.create(p,{requestId:uuid(),title:'North pier',format:'landscape',intent:'Break eye contact.'});
+  const shot=uuid(),noop=()=>{};
+  store.storyboards.update(p,board,'add',shot,{expected:'1',title:'Wait',picture:'Hold still.'});
+  const anchor={board,shot,version:2};
+  const take=await store.takes.log(p,anchor,{request:uuid(),reference:'',file:a,
+    start:'1',end:'2',stage:'test',delta:'Pause.'},noop,noop);
+  const decision=expected=>store.takes.review(p,take.id,{request:uuid(),decision:'keep',expected,note:'Private.',mark:'0.5'});
+  const previous=decision('0').review_id;
+  const draft=(row,url=path)=>send(url+'?selection',{shots:JSON.stringify([row])});
+  const row=[a,1000,2000,take.id,previous];
+  const {asset_id}=store.library.videoSource(p,a);
+  store.library.pin(other,asset_id,a);
+  assert.equal((await draft(row,path.replace(p,other))).status,409);
+  assert.equal((await draft([b,...row.slice(1)])).status,409);
+  assert.equal((await draft(row.with(4,uuid()))).status,409);
+  assert.equal((await draft(row.with(1,900))).status,409);
+  assert.equal((await draft(row.with(4,'fake'))).status,400);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+  ctx.setDefaultTimeout(10000);
+  await ctx.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const page=await ctx.newPage();
+  await page.goto(origin+home+'/footage');
+  const get=k=>page.locator('[data-fp-'+k+']');
+  await get('search').fill(take.slate);
+  await get('list').getByText('Signal',{exact:true}).tap();
+  await page.getByRole('button',{name:new RegExp('Add trim.*'+take.slate)}).tap();
+  await get('total').tap();
+  assert.match(await get('order').innerText(),/S01-C01-T01/);
+  decision('1');
+  const [editor]=await Promise.all([ctx.waitForEvent('page'),get('choices').locator('[type=submit]').tap()]);
+  const ui=k=>editor.locator('[data-as-'+k+']');
+  await ui('order').locator('li').waitFor();
+  assert.match(await ui('order').innerText(),/S01-C01-T01.*Motion test.*Decision 1 · Keeper.*Newer review available/);
+  assert.doesNotMatch(await editor.locator('body').innerText(),/Private\./);
+  const edit=async start=>{
+    await editor.getByRole('button',{name:'Edit shot 1'}).tap();
+    await editor.waitForFunction(()=>!document.querySelector('[data-as-start]').disabled);
+    await ui('start').fill(start);
+  };
+  await edit('0.9');
+  assert.match(await ui('tip').innerText(),/remove the take link/);
+  await ui('add').tap();
+  assert.doesNotMatch(await ui('order').innerText(),/S01-C01-T01/);
+  await ui('undo').tap();
+  await edit('1.2');
+  await ui('add').tap();
+  assert.match(await ui('order').innerText(),/S01-C01-T01/);
+  assert.ok(await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const saved=editor.waitForRequest(r=>r.method()==='POST'&&r.url()===origin+path);
+  await ui('save').tap();
+  const payload=Object.fromEntries(new URLSearchParams((await saved).postData()));
+  await editor.waitForURL(url=>url.searchParams.has('cut'));
+  const cutId=new URL(editor.url()).searchParams.get('cut');
+  const [info]=content.clipSources(p,cutId).values();
+  assert.equal(info.take,take.id);
+  assert.equal(info.review,previous);
+  assert.equal(info.latest,2);
+  assert.equal(content.details(p,cutId).clips[0].start_ms,1200);
+  assert.equal((await send(path,payload)).status,200);
+  assert.equal((await send(path,{...payload,shots:JSON.stringify([[a,1200,2000]])})).status,409);
+});
+
 test('assemble pinned trims with a phone and review one silent pass before saving the new cut once',
   {skip:!chrome||!ff,timeout:50000},async t=>{
     const {origin,route,accessKey,send,a,b,p,other,store,content}=await cut(t);

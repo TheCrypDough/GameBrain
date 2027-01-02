@@ -43,8 +43,10 @@ export function projectVideos(db,p){
     t.start_ms AS start,t.end_ms AS end,
     json_extract(b.content,'$.title') AS sequence,
     (SELECT json_extract(value,'$.title') FROM json_each(b.content,'$.shots') WHERE json_extract(value,'$.id')=t.shot) AS shotTitle,
-    (SELECT decision FROM shot_take_review WHERE take_id=t.id ORDER BY revision DESC LIMIT 1) AS decision
-    FROM shot_take t JOIN storyboard_version b ON b.storyboard_id=t.board AND b.version=t.version WHERE t.project_id=? ORDER BY t.rowid DESC`).iterate(p)){
+    r.decision,r.id AS review,r.revision,t.stage
+    FROM shot_take t JOIN storyboard_version b ON b.storyboard_id=t.board AND b.version=t.version
+    LEFT JOIN shot_take_review r ON r.id=(SELECT id FROM shot_take_review WHERE take_id=t.id ORDER BY revision DESC LIMIT 1)
+    WHERE t.project_id=? ORDER BY t.rowid DESC`).iterate(p)){
     files.get(file)?.takes.push({...take,slate:code+'-T'+String(ordinal).padStart(2,'0'),
       decision:decision??'new',status:decisions[decision]??'Unreviewed'});
   }

@@ -211,6 +211,8 @@ In **Project footage**, choose **Add whole clip** after choosing a video. For ju
 
 Choose **Edit selection**. Studio verifies the original versions and timings and opens them in a new tab. Try **Watch sequence**, move or edit the shots and give the cut a title. Only **Create cut** saves a new cut. The original edits and take decisions stay intact. Your selection lasts only on the footage page. Keep that tab open until you are happy with the edit.
 
+Add a trim from **Logged takes** to keep the shot, slate and review you chose. If a newer review arrives, the editor shows the earlier decision number and flags the update. Shorten that trim or move it in the sequence without losing the link. Extending past the logged take or changing the file removes the link when you update the shot. Choose **Undo** to restore it. Adding a whole file or a cut trim does not assign a take by guesswork.
+
 #### Take a cut to review
 
 Select a cut in **Content Studio**. On a Studio host with preview storage, **Render for review** takes you to the output settings. Confirm the frame rate, draft the render mission and follow the approval setting you chose for the project.

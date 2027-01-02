@@ -106,7 +106,7 @@ function where(file){
     uses.append(section);
   }
   group('Cut placements',file.cuts,c=>[c.title,base+'/cuts/'+c.id,'Shot '+c.position+' · '+range(c)],true);
-  group('Logged takes',file.takes,t=>[t.slate+' · '+t.shotTitle,base+'/takes/'+t.board+'/'+t.version+'/'+t.shot+'#take-'+t.id,t.status+' · '+range(t)],true);
+  group('Logged takes',file.takes,t=>[t.slate+' · '+t.shotTitle,base+'/takes/'+t.board+'/'+t.version+'/'+t.shot+'#take-'+t.id,(t.stage==='test'?'Motion test':'Full take')+' · '+t.status+' · '+range(t)],true);
   group('Asset register',file.variants,v=>[v.code,base+'/register/'+v.id+'#selected',v.name]);
   if(!uses.childElementCount)uses.append(node('p','This version has no rough cut placements, take entries or asset codes in this project.'));
 }

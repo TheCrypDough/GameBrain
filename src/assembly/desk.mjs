@@ -11,11 +11,19 @@ const pass=get('pass'),status=get('status');
 const files=new Map(Array.from(select.options,o=>[o.value,{
   media:o.dataset.media,title:o.dataset.title,label:o.textContent,size:Number(o.dataset.size)
 }]));
+const labels=JSON.parse(room.dataset.logged||'{}');
+const logged=shot=>shot?.length===5?labels[shot.slice(3).join('/')]:null;
 const undo=[];
 let shots=[],editing=-1,active,viewing,stopPass,frame;
 const seconds=ms=>(ms/1000).toFixed(3);
 const read=input=>input.validity.valid?Math.round(input.valueAsNumber*1000):NaN;
-const point=()=>[select.value,read(start),read(end)];
+function point(){
+  const item=[select.value,read(start),read(end)];
+  const prior=shots[editing],record=logged(prior);
+  if(record&&prior[0]===item[0]&&item[1]>=record.start&&item[2]<=record.end)
+    item.push(prior[3],prior[4]);
+  return item;
+}
 const at=()=>Math.round(movie.currentTime*1000);
 const plan=list=>inspectAssembly(list,files,limits);
 const setStatus=value=>{status.textContent=value;};
@@ -39,6 +47,8 @@ function trim(){
   add.disabled=!ready||!!attempt.error;
   if(!ready)return;
   tip.textContent=attempt.error??seconds(cut.total)+' s selected'+(editing<0?'':' · Editing shot '+(editing+1));
+  if(!attempt.error&&logged(shots[editing])&&!logged(item))
+    tip.textContent+=' · Saving outside the logged take or changing the source will remove the take link.';
   start.setAttribute('aria-invalid',String(!Number.isInteger(item[1])||item[1]<0||item[1]>=item[2]));
   end.setAttribute('aria-invalid',String(!Number.isInteger(item[2])||item[2]>active.duration||item[2]-item[1]<100));
 }
@@ -168,7 +178,8 @@ function draw(){
     const item=document.createElement('li'),name=document.createElement('strong'),duration=document.createElement('span');
     const group=document.createElement('div');
     if(i===editing)item.setAttribute('aria-current','true');
-    name.textContent=(i+1)+'. '+files.get(id).label;
+    const record=logged(shots[i]);
+    name.textContent=(i+1)+'. '+files.get(id).label+(record?' · '+record.label:'');
     duration.textContent=seconds(a)+' → '+seconds(b)+' s';
     function button(text,description,disabled,action){
       const el=document.createElement('button');
@@ -219,7 +230,8 @@ add.onclick=()=>{
   if(plan(list).error)return trim();
   if(!title.value.trim()&&!shots.length)title.value=active.title.slice(0,100).toWellFormed();
   const n=editing<0?list.length:editing+1;
-  change(list,(editing<0?'Added':'Updated')+' shot '+n+'.');
+  const detached=logged(shots[editing])&&!logged(item);
+  change(list,(editing<0?'Added':'Updated')+' shot '+n+'.'+(detached?' Take link removed. Undo to restore it.':''));
   if(!add.disabled)add.focus();
 };
 get('cancel').onclick=()=>{stop();setStatus('');editing=-1;draw();select.focus();};
@@ -233,7 +245,8 @@ review.onclick=()=>{
   list.replaceChildren(...shots.map(([id,start,end],i)=>{
     const el=document.createElement('button'),file=files.get(id);
     el.type='button';el.textContent=i+1;
-    Object.assign(el.dataset,{csShot:'',start,end,name:file.title,media:file.media});
+    const record=logged(shots[i]);
+    Object.assign(el.dataset,{csShot:'',start,end,name:file.title+(record?' · '+record.label:''),media:file.media});
     el.setAttribute('aria-label','Shot '+(i+1)+' · '+file.title);
     return el;
   }));
