@@ -1,11 +1,12 @@
-import {fromDrawings,rail,edge,through} from './flights.mjs';
+import {fromDrawings,rail,edge,through,steps} from './flights.mjs';
 import {architecture,aperture} from './stair-mesh.mjs';
 import {sample} from './transfer.mjs';
 import {body,radius} from './navigation.mjs';
 import {degree} from './geometry.mjs';
 import {writeKit} from './kit.mjs';
 import {assembleMesh,objects,solids} from './kit-mesh.mjs';
-import {route} from './location-route.mjs';
+import {route,trail} from './location-route.mjs';
+import {lane} from './stair-walk.mjs';
 
 const prefix=i=>'level-'+(i+1)+'-';
 const lift=([x,y,z],base)=>[x,y+base,z];
@@ -95,7 +96,8 @@ export function locationFiles({location,fields,quality,stage=false}){
   const visual=assembleMesh(plan,quality,film,display(set,quality));
   const collision=assembleMesh(plan,'blockout',null,locationCollision(set));
   const record={format:'gamebrain.location.v1',metres:true,axes:['east','up','south'],quality,plan,
-    location:{levels,flights:set.flights.map(({center,heading,run,rise,base})=>({center,heading,run,rise,base}))},
-    walker:{radius,height:body,eye:1.63},film,fill:quality==='blockout'?[]:stairFill(set,fields.light)};
+    location:{levels,flights:set.flights.map(f=>({center:f.center,heading:f.heading,run:f.run,rise:f.rise,base:f.base,steps:steps(f)}))},
+    walker:{radius,height:body,eye:1.63,lane,edge},film,
+    marks:trail(frames).map(p=>frames.indexOf(p)),fill:quality==='blockout'?[]:stairFill(set,fields.light)};
   return writeKit(record,visual,collision,fields.light,stage);
 }

@@ -158,3 +158,101 @@ print("Checked native take", len(data["film"]["frames"]))
   assert.ok(check.stdout.includes('Checked geometry '+walk.frames.length+' frames'));
   assert.ok(check.stdout.includes('Checked collision '+walk.frames.length+' frames'));
 });
+
+const godot=process.env.GAMEBRAIN_TEST_GODOT;
+test('a playable Godot project includes the editable set, both controllers and only the matching route marks',async t=>{
+  const {download,walk}=await session(t);
+  const {files,kit}=await download('godot','blockout');
+  assert.match(files['layout.tscn'].toString(),/res:\/\/connected.gd/);
+  assert.match(files['README.md'].toString(),/Walk here/);
+  assert.ok(files['project.godot']&&files['connected.gd']&&files['layout.gd']);
+  assert.equal(kit.marks.at(-1),walk.frames.length-1);
+  assert.ok(kit.marks.length>1);
+  assert.equal(kit.fill.length,0);
+  assert.ok(!files['Unreal/Stage/Shot.usda']&&!files['native/layout.blend']);
+});
+
+for(const down of [true,false])test('Godot takes over a stair shot '+(down?'down':'up')+' and retraces the ending',
+  {skip:!godot,timeout:120000},async t=>{
+    const {download}=await session(t,{down,heading:down?-28:34});
+    const {files}=await download('godot');
+    const {root}=await extract(t,files);
+    const start=async args=>{
+      const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',root,...args],{
+        cwd:root,windowsHide:true,timeout:55000,maxBuffer:1024*1024});
+      assert.doesNotMatch(stderr+stdout,/SCRIPT ERROR|ERROR:|leaked at exit/);
+      return stdout;
+    };
+    await start(['--import']);
+    await writeFile(join(root,'check.gd'),`extends SceneTree
+
+func _initialize():
+    check.call_deferred()
+
+func check():
+    var game = load("res://layout.tscn").instantiate()
+    root.add_child(game)
+    game.set_physics_process(false)
+    await physics_frame
+    await physics_frame
+    var ok: bool = game.eye.current and game.has_node("Set") and game.has_node("Surfaces")
+    var f: Dictionary = game.data.location.flights[0]
+    var along := Vector2.DOWN.rotated(-deg_to_rad(f.heading))
+    var side := Vector2.RIGHT.rotated(-deg_to_rad(f.heading))
+    var direction := along if int(game.data.film.start.level) == 0 else -along
+    var size: int = game.data.film.frames.size()
+    var middle := int(size / 2.0)
+    var first := int(game.data.film.start.level)
+    var last := 1 - first
+    game.show_film()
+    for index in size:
+        game.show_frame(index)
+        var pose = game.data.film.frames[index]
+        ok = ok and game.eye.position.distance_to(game.vec(pose.eye)) < 0.00001
+        ok = ok and (-game.eye.global_basis.z).angle_to(game.vec(pose.forward)) < 0.00001
+        ok = ok and absf(game.eye.fov - pose.horizontalFov) < 0.00001
+        ok = ok and game.scrub.value == index + 1
+    game.scrub.value = middle + 1
+    var here: Vector3 = game.eye.position
+    game._physics_process(0.2)
+    ok = ok and game.paused and game.frame == middle
+    game.take_over()
+    game._physics_process(0.1)
+    ok = ok and game.flight == 0 and game.frame == -1 and here.distance_to(game.eye.position) < 0.00001
+    game.travel(side * 1.35)
+    game.follow_floor(0)
+    var drift: float = (game.eye.position - here).length()
+    ok = ok and absf(drift - float(game.data.walker.lane)) < 0.0001
+    game.travel(-side * drift)
+    game.travel(-direction * 3.25)
+    game.follow_floor(0)
+    ok = ok and game.flight == -1 and game.level == first
+    var a: float = game.eye.position.y
+    game.restart()
+    for i in 153:
+        game.travel(direction * 0.04)
+        game.follow_floor(0)
+    var b: float = game.eye.position.y
+    ok = ok and game.level == last and game.flight == -1 and absf(absf(a-b)-3.7) < 0.0001
+    game.eye.rotation.x = 0
+    game.follow_floor(0)
+    var done: bool = game.marker > 0 and game.marker == game.data.marks.size()
+    ok = ok and done
+    # Come around the outside of the stair and walk into the guard.
+    game.travel(side * 2)
+    game.travel(-direction * 3.06)
+    game.travel(-side * 3)
+    game.follow_floor(0)
+    var guard: float = Vector2(game.eye.position.x, -game.eye.position.z).dot(side)
+    ok = ok and game.flight == -1 and game.level == last and guard >= 1.029 and guard < 1.12
+    # The room walls stop motion before the edge even on the upper floor.
+    game.travel(Vector2(1, 0) * 15)
+    game.follow_floor(0)
+    var wall: float = game.eye.position.x
+    ok = ok and wall > 6 and wall < 6.72
+    print("checked=", ok, " direction=", first, " to ", last, " eye=", a, " -> ", b, " lane=", drift, " guard=", guard, " wall=", wall, " matched=", done)
+    game.free()
+    quit()
+`);
+    assert.match(await start(['--quit-after','65','--script','res://check.gd']),/checked=true/);
+  });

@@ -81,6 +81,7 @@ function kitPanel(base,take,exporter){
       <div class="fl-fields">
         <label>Package<select name="editor">
           <option value="glb">GLB models and camera</option>
+          <option value="godot">Playable Godot project</option>
           <option value="usd">OpenUSD stage for Unreal</option>
           ${exporter.canBlend?'<option value="blender">Editable Blender scene</option>':''}
         </select></label>

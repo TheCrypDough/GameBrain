@@ -1,9 +1,10 @@
 import {StudioError} from '../studio-fields.mjs';
 import {streamLibraryZip} from '../library-zip.mjs';
+import {connectedProject} from './package.mjs';
 
-const editorName={glb:'models',usd:'stage',blender:'blender'};
+const editorName={glb:'models',godot:'godot',usd:'stage',blender:'blender'};
 
-export function locationDocuments(kit,blender){
+export function locationDocuments(kit,blender,godot){
   const {location,film,geometry,collision,light,stage}=kit;
   const notes=[
     '# Walkthrough','',
@@ -24,6 +25,11 @@ export function locationDocuments(kit,blender){
     '',
     'These are virtual dimensions. Check scale, surfaces, emissive lights and the walk before production.'
   ];
+  if(godot)notes.splice(4,0,'','## Godot 4','',
+    'Import project.godot and press F5. Choose Film or press F. Hold and drag the slider to any picture, then choose Walk here or press Space. Use WASD or the four buttons and drag to look. Reset with R.',
+    ...(kit.marks.length?['Follow the numbered marks and match the final angle. Take over during the movie to finish from that picture.']:[]),
+    'Select Set in layout.tscn for the imported geometry. connected.gd reads layout.json for camera keys, elevations, openings and the walking path. A filmed frame keeps its original location when you edit the meshes.',
+    'The player uses collision layer 1 for solid objects and checks the floor outline and stair lane in code. Set other bodies to include layer 2 in their collision mask for the slab, ramp and rail shapes. Check both after any edit.');
   if(blender)notes.splice(4,0,'','## Blender '+blender,'',
     'Open native/layout.blend. Select Walkthrough and press Numpad 0 to use the camera. Frame 1 is the first picture.',
     'Expand Geometry for a separate collection per level and one for Stairs. Collision is hidden in both viewport and render. The scene uses metres, X east, Y north, Z up. The textures are packed.',
@@ -53,7 +59,8 @@ export async function sendLocationKit({p,id,key,fields,store,response,check},{bu
     const documents=await build({location:walk.clean,fields:walk.fields,quality,stage:editor==='usd'});
     recheck();
     const blender=editor==='blender'?await native(documents,recheck,{}):null;
-    Object.assign(documents,locationDocuments(JSON.parse(documents['layout.json']),blender));
+    if(editor==='godot')Object.assign(documents,await connectedProject());
+    Object.assign(documents,locationDocuments(JSON.parse(documents['layout.json']),blender,editor==='godot'));
     const filename='location-'+editorName[editor]+'-route-'+walk.version+'.zip';
     return await streamLibraryZip(response,libraryFiles,{filename,documents,files:[],timestamp:walk.created,recheck});
   }catch(error){
