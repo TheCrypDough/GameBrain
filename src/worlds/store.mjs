@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {worldReadings} from './reading.mjs';
 import {StudioError,required} from '../studio-fields.mjs';
 
 export const worldSchema=`
@@ -24,7 +25,8 @@ function text(raw,label,max){
   return value;
 }
 
-export function createWorlds(db,write,creators,catalog){
+export function createWorlds(db,write,creators,catalog,book){
+  const readings=worldReadings(db,book);
   // Sharing a world never publishes a project or redirects to a newer edition.
   // Use the same eligibility query as Discover, including its moderation holds.
   const allowed=`SELECT id,title,media,revision,coverAlt FROM (${catalog}) WHERE creator_id=?`;
@@ -32,7 +34,7 @@ export function createWorlds(db,write,creators,catalog){
   const part=db.prepare(allowed+' AND id=?');
   const page=db.prepare('SELECT * FROM story_world WHERE id=? AND creator=?');
   const version=db.prepare('SELECT * FROM story_world_version WHERE world=? AND number=?');
-  const visible=`SELECT w.id,w.creator,v.title,v.invitation,v.entries,c.name
+  const visible=`SELECT w.id,w.creator,v.title,v.invitation,v.entries,c.name,v.number
       FROM story_world w JOIN story_world_version v ON v.world=w.id AND v.number=w.live
       JOIN creator_profile c ON w.creator=c.id
       WHERE NOT EXISTS (SELECT 1 FROM json_each(v.entries) item WHERE NOT EXISTS (
@@ -72,9 +74,12 @@ export function createWorlds(db,write,creators,catalog){
       const row=id&&get(creator,id);
       if(row&&input.guard!==row.guard)throw new StudioError('This world changed. Reopen it before editing or publishing.',409);
       const guard=randomUUID();
-      if(input.intent==='save'){
-        const title=text(input.title,'World title',100),invitation=text(input.invitation,'Invitation',400);
-        const entries=selection(input);
+      const editing=input.intent==='save';
+      if(editing||(row&&['attach','remove'].includes(input.intent))){
+        const {title,invitation,entries}=editing?{
+          title:text(input.title,'World title',100),invitation:text(input.invitation,'Invitation',400),entries:selection(input)
+        }:version.get(id,row.latest);
+        if(input.intent==='remove'&&!readings.source(id,row.latest))throw new StudioError('No reading is attached.');
         requireCurrent(creator,{entries});
         const number=(row?.latest??0)+1;
         if(!row){
@@ -83,12 +88,15 @@ export function createWorlds(db,write,creators,catalog){
         }else db.prepare('UPDATE story_world SET latest=?,guard=? WHERE id=?').run(number,guard,id);
         db.prepare('INSERT INTO story_world_version(world,number,title,invitation,entries,created) VALUES (?,?,?,?,?,?)')
           .run(id,number,title,invitation,entries,new Date().toISOString());
+        readings.keep(creator,id,number,input);
         return id;
       }
       if(!row||!['publish','hide'].includes(input.intent))throw new StudioError('Choose a saved world to publish or hide.');
       const live=input.intent==='publish'?row.latest:null;
       if(live){
         if(input.confirm!==String(live))throw new StudioError('Review and confirm the exact version to publish.');
+        if(readings.source(id,live)&&input.allowReading!==String(live))
+          throw new StudioError('Confirm the reading from this version separately before publishing.');
         requireCurrent(creator,version.get(id,live));
       }
       db.prepare('UPDATE story_world SET live=?,guard=? WHERE id=?').run(live,guard,id);
@@ -97,10 +105,16 @@ export function createWorlds(db,write,creators,catalog){
   }
   return {
     change,
+    reading(creator,id,edition,revision){
+      const row=get(creator,id);
+      const saved=version.get(id,row.latest);
+      return {row,title:saved.title,...readings.browse(creator,edition,revision)};
+    },
     studio(creator,id){
       const profile=creators.get(creator);
       const row=id&&get(creator,id);
       const saved=row&&expand(creator,version.get(id,row.latest));
+      if(saved)saved.reading=readings.read(id,row.latest);
       const worlds=db.prepare(`SELECT w.id,w.latest,w.live,v.title FROM story_world w
         JOIN story_world_version v ON w.id=v.world AND w.latest=v.number WHERE w.creator=?
         ORDER BY v.created DESC,w.id`).all(creator);
@@ -112,6 +126,7 @@ export function createWorlds(db,write,creators,catalog){
       if(!row)throw missing();
       const current=expand(row.creator,row);
       if(!current.ready)throw missing();
+      current.reading=readings.read(id,row.number);
       return current;
     },
     links(creator,release=''){

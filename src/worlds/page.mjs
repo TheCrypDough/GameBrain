@@ -1,5 +1,6 @@
 import {e,layout} from '../studio-pages.mjs';
 import {slots} from './store.mjs';
+import {readingPreview} from './reading-page.mjs';
 
 const labels={game:'Game',film:'Film',content:'More'};
 const enter={game:'Explore game',film:'Explore film',content:'Explore release'};
@@ -9,7 +10,7 @@ export function worldLinks(worlds){
   return `<section class="world-links"><h2>${worlds.length===1?'Story world':'Story worlds'}</h2>
     <ul>${worlds.map(item=>`<li><a href="/worlds/${item.id}">${e(item.title)} <span aria-hidden="true">→</span></a></li>`).join('')}</ul></section>`;
 }
-function portal({title,invitation,entries},profile,preview=false){
+function portal({title,invitation,entries,reading},profile,preview=false){
   const heading=preview?'h2':'h1',sub=preview?'h3':'h2';
   return `<section class="world-portal">
     <header>
@@ -17,6 +18,7 @@ function portal({title,invitation,entries},profile,preview=false){
       <${heading}>${e(title)}</${heading}>
       <p>${e(invitation)}</p>
     </header>
+    ${readingPreview(reading,preview)}
     <ol>${entries.map(({work,note},i)=>{
       if(!work)return `<li class="world-missing">Part ${i+1} is unavailable. Choose a current release below.</li>`;
       const link='/releases/'+work.id;
@@ -72,15 +74,23 @@ function preview({profile,row,saved,live},path){
   return `<div class="world-draft">
     <div class="row"><strong>${updated&&visible?'Published':'Private preview'} · version ${row.latest}</strong>
       <a class="quiet" href="#edit">Edit selection</a>
+      ${saved.ready?`<a href="${path}/reading" class="quiet">${saved.reading?'Replace reading':'Add a reading'}</a>`:''}
+      ${saved.reading&&saved.ready?`<form action="${path}/reading" method="post">
+        <input type="hidden" name="guard" value="${row.guard}">
+        <button class="quiet" name="intent" value="remove">Remove from preview</button>
+      </form>`:''}
       ${visible?`<a class="quiet" href="/worlds/${row.id}">View public version ${row.live}</a>`:''}
     </div>
     ${row.live&&!visible?'<p role="status">The public page is paused. A selected release left Discover. Restoring the exact selection can make it visible again. Choose Hide to keep it private.</p>':''}
+    ${row.live&&visible&&saved.reading?'<p class="muted">Replacing or removing a reading changes the preview. Hide the public world or publish a new version to change what visitors can read.</p>':''}
     ${portal(saved,profile,true)}
     <div class="world-actions">
     ${!updated&&saved.ready?`<form method="post" action="${path}">
       <input type="hidden" name="guard" value="${row.guard}">
       <label><input type="checkbox" name="confirm" value="${row.latest}" required>
         Show version ${row.latest} to everyone who can reach Discover, including this text and all ${saved.entries.length} releases.</label>
+      ${saved.reading?`<label><input type="checkbox" name="allowReading" value="${row.latest}" required>
+        Include the exact reading, title and credit shown above. I can share these words publicly.</label>`:''}
       <button name="intent" value="publish" class="action">${row.live?'Replace public version':'Publish world'}</button>
     </form>`:''}
     ${row.live?`<form method="post" action="${path}">

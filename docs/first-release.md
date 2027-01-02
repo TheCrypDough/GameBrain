@@ -5429,6 +5429,14 @@ A replacement, withdrawal or moderation hold on a selected release pauses the wh
 
 Schema 281 keeps versioned invitations and a separate public selection. Studio still has one owner. [Story world checks](../test/story-world.test.mjs) cover migration, stale decisions, restart, release changes, independent creator credits and a phone visitor.
 
+#### Add a book passage
+
+In the world preview, choose **Add a reading**. Pick a saved [book edition](#make-a-private-reading-copy) with the same creator credit. Select one chapter and highlight a passage. Choose **Use selection**, try its opening paragraph or paste up to 4,000 characters exactly as written. Give this reading a title and an optional credit.
+
+**Save reading in preview** creates a private version. Read it beside the other releases. Only the passage, its new title, optional credit and reading language and direction go to visitors. Publishing requires confirming the reading separately. Later chapter edits leave those words untouched. If you revise the invitation while a reading is attached, the next preview keeps it and asks for confirmation again.
+
+**Remove from preview** takes the passage out of the next version. An existing public version keeps its passage until you publish the replacement or hide the world. Hiding cannot recall copies already read or saved. The original edition remains in Manuscript. Schema 282 stores the selected passage and its source with the world version.
+
 ### Release details and Discover filters
 
 Owners can save optional release details for a specific game, film or other revision. Genre and platform filters combine with format, search, and sort on Discover, profiles, and Following. The release page and hosted player show the saved instructions and disclosures, and the JSON export includes the same details. Schema 40 preserves existing listings with no details. Published details stay with their revision.
