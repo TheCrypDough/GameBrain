@@ -11,6 +11,11 @@
 .tk a:hover{color:#d9fffa}
 .tk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .tk-grid>*{min-width:0}
+.tk .tk-finish{border-left:3px solid var(--sea);background:#0e1513;padding:10px 14px;margin:14px 0}
+.tk .tk-finish p{margin:0}
+.tk .tk-finish small{max-width:62ch}
+.tk .tk-full,.tk .tk-finish a{display:inline-flex;align-items:center;min-height:44px}
+.tk .tk-full{margin:2px 0 10px}
 .tk-strip { margin-top:14px; padding-top:4px; border-top:1px solid var(--line) }
 .tk-strip summary { color:var(--sea); min-height:44px; padding:12px 0; cursor:pointer }
 .tk-strip [role=status] { display:block; padding:8px 0; max-width:68ch }

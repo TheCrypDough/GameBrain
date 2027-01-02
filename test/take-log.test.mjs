@@ -299,6 +299,47 @@ test('the same shot holds both trims across reorders, editor changes, retries an
   assert.equal(log.index(p).rows.length,3);
 });
 
+test('finishing retains one current test decision and reference, even if later reviews change',async t=>{
+  const {store,p,send,other}=await studio(t);
+  const {anchor,board,b,reverse,shot,pin,set,log}=slate(store,p);
+  const low=pin('Motion test'),high=pin('Full take');
+  const test=await log.log(p,anchor,input(low,{reference:set.id}),noop,noop);
+  const choice=log.review(p,test.id,decision({note:'Hold this motion.',mark:'0.56'}));
+  const fields=input(high,{stage:'finish',finish:choice.review_id,reference:set.id});
+  const path='/studio/projects/'+p+'/content/takes/'+board+'/3/'+shot+'?finish='+choice.review_id;
+  const finish=(edit={},verify=noop)=>log.log(p,anchor,{...fields,...edit},verify,noop);
+  assert.equal(log.open(p,anchor,null,fields.finish).selected,set.id);
+  for(const loc of [{...anchor,version:2},{...anchor,shot:reverse}])
+    assert.throws(()=>log.open(p,loc,null,fields.finish),/motion test/);
+  assert.equal((await send(path+'&reference='+set.id)).status,400);
+  assert.ok([404,409].includes((await send(path.replace(p,other))).status));
+  for(const change of [{stage:'test'},{file:low},{reference:''},{finish:id()},{finish:''}])
+    await assert.rejects(finish(change),e=>e.status===409);
+  const row=await finish();
+  assert.equal(row.test_review,choice.review_id);
+  assert.equal(row.reference_id,set.id);
+  assert.equal(row.test_take,test.id);
+  assert.equal(row.review,0);
+  const later=await finish({request:id(),delta:'Alternate lighting.'});
+  assert.notEqual(later.id,row.id);
+  assert.equal(later.test_review,row.test_review);
+  const otherTest=log.review(p,later.id,decision());
+  assert.throws(()=>log.open(p,anchor,null,otherTest.review_id),/motion test/);
+  await assert.rejects(finish({finish:undefined}),e=>e.status===409);
+  const change=()=>log.review(p,test.id,decision({expected:'1',decision:'hold',mark:'0.1'}));
+  await assert.rejects(finish({request:id()},change),/keeper decision/);
+  assert.equal((await send(path)).status,409);
+  assert.equal((await finish()).id,row.id);
+  assert.deepEqual(log.open(p,anchor).rows[1].motion,{id:test.id,slate:test.slate,pinned:1,
+    revision:1,mark:560,current:false});
+  assert.equal(b.get(p,board).version,3);
+  const next=log.review(p,test.id,decision({expected:'2'}));
+  await assert.rejects(finish({finish:next.review_id}),e=>e.status===409);
+  await assert.rejects(finish({request:id(),finish:next.review_id},()=>store.library.unpin(p,low)),/Pin that video/);
+  assert.equal(log.open(p,anchor).rows[0].motion.pinned,0);
+  assert.equal(log.open(p,anchor).rows.length,3);
+});
+
 test('a schema 266 storyboard can log, review, place and reopen the same decision after a relocated restore',async t=>{
   const root=await mkdtemp(join(tmpdir(),'gb-film-log-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
@@ -311,10 +352,19 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   await writeFile(join(host,'library',version),'One');
   app.close();
   const old=new DatabaseSync(db);
-  try{old.exec('DROP TABLE shot_take_use; DROP TABLE shot_take_review; DROP TABLE shot_take; PRAGMA user_version=266;')}finally{old.close()}
+  try{old.exec('DROP TABLE shot_take_finish; DROP TABLE shot_take_use; DROP TABLE shot_take_review; DROP TABLE shot_take; PRAGMA user_version=266;')}finally{old.close()}
   app=openStudio(db);
   const row=await app.takes.log(p,anchor,input(version,{reference:set.id}),noop,noop);
   const keeper=app.takes.review(p,row.id,decision());
+  const master=app.library.save(null,{title:'Full take',credit:'Author',label:'V2',rights:'Original'},
+    {id:id(),filename:'master.mp4',kind:'video',preview:'video/mp4',size:4,sha256:createHash('sha256').update('Full').digest('hex')});
+  app.library.pin(p,master.assetId,master.versionId);
+  await writeFile(join(host,'library',master.versionId),'Full');
+  app.close();
+  const before=new DatabaseSync(db);
+  try{before.exec('DROP TABLE shot_take_finish; PRAGMA user_version=274;')}finally{before.close()}
+  app=openStudio(db);
+  const full=await app.takes.log(p,anchor,input(master.versionId,{stage:'finish',finish:keeper.review_id,reference:set.id}),noop,noop);
   await app.takes.place(p,row.id,{request:id(),expected:'3',review:keeper.review_id},noop,noop);
   app.close();
   await backupStudio(host,backup);
@@ -322,6 +372,9 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   app=openStudio(join(other,'studio.sqlite'));
   try{
     assert.equal(app.takes.get(p,row.id).review_id,keeper.review_id);
+    assert.equal(app.takes.get(p,full.id).test_review,keeper.review_id);
+    assert.equal(app.takes.open(p,anchor).rows[0].motion.id,row.id);
+    assert.equal(await readFile(join(other,'library',master.versionId),'utf8'),'Full');
     assert.equal(app.takes.open(p,anchor).rows[0].reference_id,set.id);
     assert.equal(app.storyboards.get(p,anchor.board).shots[0].video.start,250);
     assert.equal(app.storyboards.get(p,anchor.board,3).shots[0].video,null);
@@ -570,9 +623,55 @@ test('a phone compares real trims, marks a moment and places the keeper without 
     assert.equal(await el('[data-tk-find]:visible').count(),1);
     assert.match(await el('[data-tk-find]:visible').innerText(),/S01-C01-T01/u);
     await fits();
+    const fullFile=pin('Finished gesture',bytes);
+    await writeFile(join(folder,fullFile),bytes);
+    await page.goto(origin+url+'#take-'+second.id);
+    await card.locator('.tk-full').tap();
+    const motion=log.get(p,second.id).review_id;
+    await page.waitForURL(origin+url+'?finish='+motion+'#log');
+    assert.equal(await record('stage').inputValue(),'finish');
+    assert.equal(await record('file').inputValue(),'');
+    assert.equal(await record('file').locator('option[value="'+file+'"]').count(),0);
+    await record('file').selectOption(fullFile);
+    await el('[data-measure]').tap();
+    await page.waitForFunction(()=>document.querySelector('[name=end]').value==='3');
+    await record('delta').fill('Keep the lantern in view.');
+    await fits();
+    await el('[data-tk-save] .action').tap();
+    await el('[data-finish-pair]').waitFor();
+    const full=log.open(p,anchor).rows[0];
+    assert.equal(full.test_review,motion);
+    assert.equal(full.review,0);
+    assert.equal(b.get(p,board).version,4);
+    const comparison=el('[data-finish-pair]');
+    await comparison.tap();
+    await settled();
+    assert.deepEqual(await position(),[500,0]);
+    const finishCard=el('#take-'+full.id);
+    await finishCard.locator('[name=mark]').fill('1.176');
+    await finishCard.getByText('Save decision',{exact:true}).tap();
+    await page.waitForURL(origin+url+'#take-'+full.id);
+    await card.locator('[data-note] summary').tap();
+    await card.locator('[name=decision]').selectOption('hold');
+    await card.locator('[name=mark]').fill('0.2');
+    await card.getByText('Save decision',{exact:true}).tap();
+    await page.waitForURL(origin+url+'#take-'+second.id);
+    assert.match(await el('#take-'+full.id+' .tk-finish').innerText(),/Later decision on test/);
+    await comparison.tap();
+    await settled();
+    assert.deepEqual(await position(),[1176,1176]);
+    await setTime(0);
+    await comparison.tap();
+    await settled();
+    assert.deepEqual(await position(),[1176,1176]);
+    await fits();
+    await el('#take-'+full.id+' .tk-finish a[href^="#decision-"]').tap();
+    await page.waitForURL(origin+url+'#decision-'+motion);
+    assert.ok(await el('#decision-'+motion).isVisible());
+    assert.equal(await el('[data-scrub]').inputValue(),'676');
     await writeFile(join(folder,file),Buffer.alloc(bytes.length));
     assert.equal((await send(url,input(file))).status,409);
-    assert.equal(log.open(p,anchor).rows.length,2);
+    assert.equal(log.open(p,anchor).rows.length,3);
     assert.deepEqual(errors,[]);
     assert.deepEqual(net,[]);
 });
