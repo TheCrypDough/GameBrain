@@ -1376,6 +1376,7 @@
     ['Keep alternatives', 'Add a variant for a change within the story. Use a new version for a correction. Earlier shots keep the exact version they used.', '.ar-focus, [data-ar-edit] [name=state]']]);
   if (find('[data-references]')) add('Match shot references', [
     ['Apply a directing rule', 'Open Directing rules and choose one accepted instruction. Check the exact words and where they belong. Edit the words to make this shot an exception.', '[data-sr-rules] summary'],
+    ['Check the codes', 'Mark the costume variant or voice with its register code in the picture or sound cue. Find codes in this shot shows matches and gaps. Check each version before adding a file.', '[data-reg-mentions] summary'],
     ['Use a registered asset', 'Select a code and variant, then Add to shot. Edit the cue for this shot. Changing the source file detaches the register entry.', '[data-reg-picker]'],
     ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
     ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],
@@ -1832,7 +1833,7 @@
     else if (titles) box.querySelector('[data-bt-close]').before(help);
     else box.prepend(help);
   }
-  const routeAreas = '[data-route-editor] :is(.fl-view, .lw-preview, #step-in, #cue, #instructions, #version, #earlier, #look-match, #location-team, #movie-status, .lw-confirm)';
+  const editorAreas = '[data-reg-mentions][open], [data-reg-hint], [data-route-editor] :is(.fl-view, .lw-preview, #step-in, #cue, #instructions, #version, #earlier, #look-match, #location-team, #movie-status, .lw-confirm)';
   const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker], [data-title-picker]';
   // Keep the launcher out of the way of editors, playback and focused controls.
   let frame, resized = false;
@@ -1862,7 +1863,7 @@
         reserved.push(part.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-fs-dressing][open], .tk [data-take]:target header, .tk .tk-transport, .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema, .lc-opening-copy, [data-choice-stage], [data-choice-checks], .lc-first-help'))
         reserved.push(part.getBoundingClientRect());
-      for (const part of main.querySelectorAll(routeAreas)) reserved.push(part.getBoundingClientRect());
+      for (const part of main.querySelectorAll(editorAreas)) reserved.push(part.getBoundingClientRect());
       if (lessonStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
@@ -1930,7 +1931,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const part of main.querySelectorAll(routeAreas)) games.observe(part);
+  for (const part of main.querySelectorAll(editorAreas)) games.observe(part);
   if (lessonStages.size) for (const part of main.querySelectorAll(printAreas + ', [data-su-package]'))
     games.observe(part);
   for (const node of main.querySelectorAll('[data-fs-captured], [data-fs-cover], .stage-monitor, [data-story-run], [data-path-form], [data-transition], .ms-aloud .na-desk, .ms-aloud .na-play, .ms-aloud [data-na-missing], .match-voice')) games.observe(node);

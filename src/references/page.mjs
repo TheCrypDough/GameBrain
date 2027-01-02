@@ -1,5 +1,6 @@
 import { methods,roles,recipes,shapes } from './plan.mjs';
 import { rates } from '../moves/path.mjs';
+import { assetCodes } from './codes.mjs';
 
 const option=(value,label,pick,e)=>`<option value="${e(String(value))}"${pick===value?' selected':''}>${e(label)}</option>`;
 const options=(items,pick,e)=>Object.entries(items).map(([k,v])=>option(k,v,pick,e)).join('');
@@ -106,7 +107,8 @@ export function referencePage(view,e) {
   const spec=motion?.spec??data;
   const title=data.title??shot?.title??motion?.title??'';
   const older=saved&&history[0].id!==saved.id;
-  const config={id:next,linked:view.linked??[],parent:older?null:saved?.id??null,anchor,rows:startingRows(view),focus:starter?.restored?.position,choices:view.choices,pins:fileChoices(view),register:view.register??[]};
+  const boardCodes=shot?[['Picture',assetCodes(shot.picture??'')],['Sound',assetCodes(shot.notes??'')]]:[];
+  const config={id:next,boardCodes,linked:view.linked??[],parent:older?null:saved?.id??null,anchor,rows:startingRows(view),focus:starter?.restored?.position,choices:view.choices,pins:fileChoices(view),register:view.register??[]};
   const query=anchor?'board='+anchor.board+'&amp;version='+anchor.version+'&amp;shot='+anchor.shot:'';
   const buttons=(items,copy=false)=>items.map(row=>`<a class="sr-set" href="${base}${copy?'?'+query+'&amp;copy=':'/'}${row.id}">
     ${copy?'Copy ':''}${e(row.title)} <span>v${row.version}${row.cleared?' · Reviewed':''}</span></a>`).join('');
@@ -168,6 +170,11 @@ export function referencePage(view,e) {
       </div>
       <div class="sr-workspace">
         <div class="sr-row"><h2>Reference order</h2><button type="button" class="quiet" data-add>Add reference</button></div>
+        <details class="sr-mentions" data-reg-mentions>
+          <summary>Find codes in this shot</summary>
+          <p>Use codes like WD01-2 or VO03 v2 in a picture or sound cue. Check the variant and voice before adding. Codes in Action and Keep stay in your exported directions.</p>
+          <div data-reg-candidates></div>
+        </details>
         <div class="sr-register">
           <label>From asset register<select data-reg-picker><option value="">Choose a code and variant</option></select></label>
           <button type="button" class="quiet" data-reg-add disabled>Add to shot</button>

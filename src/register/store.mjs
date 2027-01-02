@@ -1,5 +1,7 @@
 import {StudioError,choice,required} from '../studio-fields.mjs';
 import {roles,compatible} from '../references/plan.mjs';
+import {kinds} from '../references/codes.mjs';
+export {kinds};
 
 export const registerSchema=`
   CREATE TABLE IF NOT EXISTS asset_register (
@@ -25,12 +27,6 @@ export const registerSchema=`
 
 // A code names one variant for the entire project. A version of that
 // variant names exactly one set of directions and one optional file.
-export const kinds={
-  identity:['CH','Character'],outfit:['WD','Wardrobe'],place:['LO','Location'],prop:['PR','Prop'],
-  voice:['VO','Voice'],style:['ST','Style'],light:['LT','Lighting'],material:['TX','Texture'],
-  model:['MD','3D model'],scene:['BL','Blender scene'],motion:['MV','Movement'],plate:['PL','Footage'],
-  ambience:['FX','Sound effect'],music:['MU','Score'],script:['SC','Script']
-};
 const key=value=>typeof value==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u.test(value);
 const tidy=value=>value.normalize('NFKC').replace(/\s+/gu,' ').toLowerCase();
 const conflict=()=>new StudioError('The register changed. Open the latest entry before saving again.',409);
@@ -97,6 +93,13 @@ export function assetRegister(db,write,project,refs){
       return get(p,request);
     });
   }
+  function exact(p,id,revision){
+    const current=get(p,id);
+    const row=db.prepare(`SELECT * FROM asset_register WHERE project_id=? AND role=? AND number=? AND variant=? AND revision=?`)
+      .get(p,current.role,current.number,current.variant,revision);
+    if(!row)throw new StudioError('That version is missing for this code.',404);
+    return decorate(row);
+  }
   function history(p,id){
     const item=get(p,id);
     return db.prepare(`SELECT * FROM asset_register WHERE project_id=? AND role=? AND number=? AND variant=?
@@ -110,7 +113,7 @@ export function assetRegister(db,write,project,refs){
       WHERE r.project_id=? AND json_extract(s.use_case,'$.entry') IS NOT NULL
       ORDER BY r.rowid DESC`).all(p);
   }
-  return {get,list,save,history,uses};
+  return {get,list,save,history,uses,exact};
 }
 
 // Only this pair of public labels enters the prompt. IDs stay in private
