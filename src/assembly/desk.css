@@ -24,6 +24,21 @@
 .as-edit li button:focus-visible{outline-offset:-3px}
 .as-edit li button:last-child{margin-left:auto}
 .as-save{display:grid;gap:.8rem;padding-top:1.3rem;border-top:1px solid var(--rule);margin-top:1.3rem}
+.as-history ol{margin:1.2rem 0;padding:0;list-style:none}
+.as-history li{border-top:1px solid var(--rule);display:flex;align-items:center;gap:.3rem 1rem;flex-wrap:wrap}
+.as-history li [data-as-resume]{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem 1.1rem;align-items:baseline;
+  flex:1 1 22rem;min-width:0;padding:1rem .25rem;color:var(--ink);text-decoration:none}
+.as-history [data-as-resume]:is(:hover,:focus-visible){background:var(--cs-wash)}
+.as-history [data-as-resume] span{color:var(--cs-note);font-size:.88rem;min-width:4rem}
+.as-history [data-as-resume] b{overflow-wrap:anywhere;color:var(--accent)}
+.as-history [data-as-resume] small{grid-column:2;color:var(--muted);font-variant-numeric:tabular-nums}
+.as-history .as-from{display:inline-flex;padding:.65rem .25rem;align-items:center;min-height:44px}
+.as-desk [data-as-opened]{color:var(--cs-note)}
+.as-save .cs-actions button{flex:1}
+@media(max-width:520px){
+  .as-history li{display:block}
+  .as-history .as-from{padding-top:0}
+}
 .as-save p{font-size:.9rem}
 .cs-home [data-as-status]:not(:empty){padding:.8rem .95rem;background:#1d2c25;border-radius:.4rem;position:sticky;bottom:.5rem;color:#caffec;margin-right:6.2rem}
 .cs-home [data-as-tip]{color:#f8d498;margin-top:.9rem}

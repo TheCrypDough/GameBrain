@@ -3,6 +3,7 @@ import {required,choice,StudioError} from '../studio-fields.mjs';
 import {inspectAssembly} from './plan.mjs';
 import {collectedTakes,collectedOrder,linkCollectedClip} from './clip-source.mjs';
 import {projectVideos} from './footage.mjs';
+import {listDrafts,readDraft,recordDraft} from './drafts.mjs';
 import {footageBins} from './bins.mjs';
 
 const expired=()=>new StudioError('These shots changed. Check the saved cut before starting another.',409);
@@ -48,6 +49,9 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
   // and media again when the creator chooses to save a cut.
   async function draft(projectId,input,checkFootage,current){
     const {shots,confirm,takes}=await verifyShots(projectId,input,checkFootage,current);
+    return prepared(confirm(),shots,takes);
+  }
+  function prepared(model,shots,takes){
     const labels=Object.fromEntries(takes.flatMap((t,i)=>{
       if(!t)return [];
       const kind=stages[t.stage];
@@ -55,14 +59,40 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       const label=t.slate+' · '+kind+' · '+choice+(t.latest>t.revision?' · Newer review available':'');
       return [[shots[i].slice(3).join('/'),{label,start:t.start,end:t.end}]];
     }));
-    return {...confirm(),draft:shots,labels,first:shots[0][0]};
+    return {...model,draft:shots,labels,first:shots[0][0]};
   }
 
-  async function assemble(projectId,input,checkFootage,current){
+  async function saveDraft(p,input,checkFootage,current){
+    const {request,title,format}=cutFields(input);
+    if(typeof input.parent!=='string'||input.parent!==''&&!requestId.test(input.parent))throw expired();
+    const {shots,confirm}=await verifyShots(p,input,checkFootage,current);
+    return write(()=>{
+      confirm();
+      return recordDraft(db,p,request,input.parent||null,title,format,shots);
+    });
+  }
+  function history(p,before){
+    project(p);
+    return {history:listDrafts(db,p,before)};
+  }
+  function resume(p,id){
+    project(p);
+    if(typeof id!=='string'||!requestId.test(id))throw new StudioError('Choose a saved draft.');
+    const {shots:json,...saved}=readDraft(db,p,id);
+    const shots=JSON.parse(json),model=view(p);
+    const plan=inspectAssembly(shots,new Map(model.files.map(file=>[file.id,file])),limits);
+    if(plan.error)throw new StudioError(plan.error+' The draft is still saved.',409);
+    return {...prepared(model,shots,collectedTakes(db,p,shots)),saved};
+  }
+  function cutFields(input){
     const {request}=input;
     if(typeof request!=='string'||!requestId.test(request))throw expired();
     const title=required(input.title,'Cut title',100),format=choice(input.format,formats,'cut format');
     if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Give this cut a one-line title.');
+    return {request,title,format};
+  }
+  async function assemble(projectId,input,checkFootage,current){
+    const {request,title,format}=cutFields(input);
     const {shots,confirm,takes}=await verifyShots(projectId,input,checkFootage,current);
     return write(()=>{
       confirm();
@@ -102,5 +132,5 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const fps=n/d;
     return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
   }
-  return {view,assemble,measure,draft,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
+  return {view,assemble,measure,draft,saveDraft,history,resume,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
 }

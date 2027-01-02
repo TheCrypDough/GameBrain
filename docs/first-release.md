@@ -238,11 +238,17 @@ Choose **Hold as A**, then search for another clip, even in a different bin. Cho
 
 If both versions have a supported review frame, **Match review frames** lines up those two moments. The clocks now show the separate source times. **Align starts** returns to the beginning. Use **File A** or **File B** to keep a candidate in a bin. This changes no cut or keeper decision. Close the comparison to try another B. **Release A** clears the held clip in this tab.
 
+#### Keep an unfinished edit
+
+In **Make a rough cut**, give the sequence a title and choose **Save draft**. Open **Saved drafts** from Project footage or the rough cut editor to resume it later. It preserves order, repeated clips, in and out points, frame format and any logged take decisions. A newer decision is labeled separately. If you unpin a source, pin that exact version again to reopen the sequence.
+
+Try changing the ending. Save the new draft, then open its earlier draft and try another ending. Both versions remain available. **Create cut** is a separate choice. Your shots stay private until you decide what to release.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.
 
-Choose **Edit selection**. Studio verifies the original versions and timings and opens them in a new tab. Try **Watch sequence**, move or edit the shots and give the cut a title. Only **Create cut** saves a new cut. The original edits and take decisions stay intact. Your selection lasts only on the footage page. Keep that tab open until you are happy with the edit.
+Choose **Edit selection**. Studio verifies the original versions and timings and opens them in a new tab. Try **Watch sequence**, move or edit the shots and give the cut a title. **Save draft** keeps the sequence for another session. **Create cut** starts a new timeline. The original edits and take decisions stay intact. The selection in the footage tab is temporary until you save it in the editor.
 
 Add a trim from **Logged takes** to keep the shot, slate and review you chose. If a newer review arrives, the editor shows the earlier decision number and flags the update. Shorten that trim or move it in the sequence without losing the link. Extending past the logged take or changing the file removes the link when you update the shot. Choose **Undo** to restore it. Adding a whole file or a cut trim does not assign a take by guesswork.
 

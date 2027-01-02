@@ -7969,6 +7969,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(method==='GET'||selection)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
             "; media-src 'self'; script-src 'self'; connect-src 'self'");
           if(method==='GET'){
+            const query=url.searchParams;
+            if(query.has('draft')||query.has('drafts')){
+              if(query.size!==1)throw new StudioError('Choose one draft.');
+              back+='/assembly?drafts';
+              const model=query.has('draft')?assembly.resume(projectId,query.get('draft')):assembly.history(projectId,query.get('drafts'));
+              return page(response,roughCutPage(store.project(projectId),model));
+            }
             const model=assembly.view(projectId);
             if(url.searchParams.has('clip')){
               const clip=url.searchParams.get('clip');
@@ -7980,8 +7987,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if(method!=='POST')throw new StudioError('Use the rough cut editor.',405);
           const measure=url.search==='?measure';
-          if(!selection&&!measure&&url.search)throw new StudioError('Use the rough cut editor.');
-          const fields=await formData(request,8192,selection?['shots']:measure?['id']:['request','title','format','shots']);
+          const saveDraft=url.search==='?draft';
+          if(!selection&&!measure&&!saveDraft&&url.search)throw new StudioError('Use the rough cut editor.');
+          const fields=await formData(request,8192,selection?['shots']:measure?['id']:
+            ['request','title','format','shots',...(saveDraft?['parent']:[])]);
           const current=()=>{
             if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
               throw new StudioError('Sign in again before saving the cut.',401);
@@ -7992,6 +8001,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const model=await assembly.draft(projectId,fields,probe,current);
             return page(response,roughCutPage(store.project(projectId),model));
           }
+          if(saveDraft)return canvasReply(response,await assembly.saveDraft(projectId,fields,probe,current));
           if(measure)return canvasReply(response,await assembly.measure(projectId,fields.id,probe,current));
           const id=await assembly.assemble(projectId,fields,probe,current);
           return canvasReply(response,{id});

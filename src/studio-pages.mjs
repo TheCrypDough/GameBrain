@@ -5453,7 +5453,7 @@ export function projectFootagePage(project,files,access){
 }
 
 export function roughCutPage(project,model){
-  return layout('Make a rough cut',assemblyPage(projectPath(project.id),model,e,options(cutFormats)),'studio');
+  return layout('Make a rough cut',assemblyPage(projectPath(project.id),model,e,options(cutFormats,model.saved?.format)),'studio');
 }
 
 export function contentPage(project,shelf,access) {
