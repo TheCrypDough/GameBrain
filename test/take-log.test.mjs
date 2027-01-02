@@ -1369,6 +1369,7 @@ test('the opening crew proposes new first words on just one saved version and le
       'Keep this secret','The signal was for me','Another draft','Do not share','Private book'])assert.ok(!body.includes(key),key);
     assert.equal(Object.values(review.selectedParts.asks).filter(ask=>body.includes(ask)).length,1);
     assert.ok(body.includes(start));
+    assert.doesNotMatch(body,/train switch puzzle|opening characters|2\.5 s film/u);
     assert.deepEqual(JSON.parse(body).wordsToKeep,['last light','copper sky']);
   }
   assert.equal(v.open(p,a.id,null).replies.length,0);
@@ -1405,7 +1406,11 @@ test('the opening crew proposes new first words on just one saved version and le
     [...review.crew].sort());
   assert.equal(store.missions.list(p,4).length,1);
   await canvas.close();
-  assert.equal(await el('.story-replies article').count(),4);
+  assert.equal(await el('.story-reason strong').count(),4);
+  if(!process.env.GAMEBRAIN_TEST_TAKE_OPENBOT){
+    assert.equal(await el('.story-replies article').count(),1);
+    assert.equal(await el('[data-try-line]').count(),1);
+  }
   assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
   const changes=el('.opening-edits').first();
   await changes.locator('summary').tap();
@@ -1413,11 +1418,13 @@ test('the opening crew proposes new first words on just one saved version and le
   assert.ok(await changes.locator('del,ins').count()>0);
   await el('[name=consent]').check();
   await tryIt.tap();
+  assert.equal(await tryIt.getAttribute('aria-pressed'),'true');
   const changed=await text.inputValue();
   assert.notEqual(changed,source.passage);
   assert.equal(changed,(await tryIt.getAttribute('data-try-line'))+tail);
   assert.ok(!await el('[name=consent]').isChecked());
   await el('[data-original-line]').tap();
+  assert.equal(await tryIt.getAttribute('aria-pressed'),'false');
   assert.equal(await text.inputValue(),source.passage);
   await tryIt.tap();
   await text.fill(changed+' My edit.');

@@ -13,7 +13,12 @@ function openings(form,text){
     const clean=text.value===original;
     if(clean)last=original;
     const changed=text.value!==last||!original.startsWith(first);
-    for(const button of buttons)button.disabled=changed;
+    for(const button of buttons){
+      button.disabled=changed;
+      const active=!changed&&!clean&&text.value===button.dataset.tryLine+original.slice(first.length);
+      button.setAttribute('aria-pressed',String(active));
+      button.textContent=active?'In the draft':'Try this opening';
+    }
     restore.hidden=clean||changed;
     label.textContent=changed?'Your opening has edits. Save a new version to ask about them.':
       clean?'Try a suggestion here before deciding what to keep.':'Trying a suggestion. Save a new version to keep it.';

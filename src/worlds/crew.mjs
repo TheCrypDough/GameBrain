@@ -3,11 +3,11 @@ import {hasPhrases} from '../bloodshot/word-lock.mjs';
 import {options} from '../skill-choices.mjs';
 
 const seats={
-  'prose-writer':['Prose Writer','stay close to the narrator’s point of view'],
-  'film-director':['Film Director','give the eye a detail to follow into the clip'],
-  'narrative-continuity-specialist':['Narrative Continuity Specialist','make the order of events easy to follow even if the clip is skipped'],
-  'gameplay-designer':['Gameplay Designer','make a possible action easy to spot without prescribing a choice'],
-  'editor':['Editor','set a rhythm that carries across the cut to the first picture']
+  'prose-writer':['Prose Writer','stay close to the narrator’s point of view','replace one verb with a more precise motion or sensation. Keep the narrator’s distance'],
+  'film-director':['Film Director','give the eye a detail to follow into the clip','start on a detail already present in the background. Bring the subject into focus last'],
+  'narrative-continuity-specialist':['Narrative Continuity Specialist','make the order of events easy to follow even if the clip is skipped','put the actor or changing object first. Keep the sequence unmistakable without adding causes'],
+  'gameplay-designer':['Gameplay Designer','make a possible action easy to spot without prescribing a choice','make an existing action stand out. Leave its outcome exactly as written'],
+  'editor':['Editor','set a rhythm that carries across the cut to the first picture','break the line into two short beats. Build a pause just before the change']
 };
 
 export function firstPhrase(passage){
@@ -33,11 +33,11 @@ export const openingReview={
       row.choice?'Play lets the reader choose between two paths.':'Play leads to a train switch puzzle.'
     ];
     function draft(opening){
-      const shared=['Read, watch or skip, then play. You have no footage or sound.',...assembly];
-      if(opening)shared.push('First words to rewrite as fiction only:',opening);
+      const shared=opening?['Rewrite only these first words. Keep all the facts.',opening]:
+        ['Read, watch or skip, then play. You have no footage or sound.',...assembly];
       const jobs=Object.fromEntries(crew.map(role=>{
-        const [name,goal]=seats[role];
-        return [role,name+', '+(opening?'offer a new opening to ':'give a test to ')+goal+'. Explain why.'];
+        const [name,goal,edit]=seats[role];
+        return [role,name+', '+(opening?edit:'give a test to '+goal)+'. Explain why.'];
       }));
       const result=reviewQuestions(shared,jobs);
       result.parts.preview={words:!!opening};
@@ -48,7 +48,7 @@ export const openingReview={
     return {title:'Private story',version:row.number,assembly,...draft(),
       ...(words&&{firstWords:first,direction:words.question,selectedParts:words.parts,selectionLabel:'Include my first words for rewrites'}),
       link:'/content/takes/'+row.take+'/story?draft='+row.id+'#crew',reopen:'Return to this opening',
-      disclosure:'The crew gets length, clip duration and play format. Your title, credit, ending and media stay out. '+
+      disclosure:'Ask about timing and play format, or share the first words alone. Your title, credit, ending and media stay out. '+
         (words?'Inspect the optional excerpt before sending. With the original questions and separate replies you can try a suggestion on this version.':
           'To ask for rewrites, start with one sentence of 280 characters or fewer on its own line.')};
   }
@@ -60,7 +60,7 @@ export function openingExercise(role,spec){
   const terms=spec.terms??[];
   const protect=terms.length?' Use all the phrases in wordsToKeep in the opening field. Do not replace any of them with synonyms.':'';
   const prompt=spec.words?
-    'Offer a different opening in the same language, tense and point of view. Preserve the facts. Give just the proposed prose, with no instructions, labels, quotation wrapper or new plot events.':
+    'Apply the specific change in missionGoal. Offer a different opening in the same language, tense and point of view. Preserve the facts. Give just the proposed prose, with no instructions, labels, quotation wrapper or new plot events.':
     'Give a specific test the creator can try in one sentence. You have no excerpt. Do not invent story details.';
   return options({[field]:null,why:null},prompt+protect+
     ' Explain the effect to look for in a second short sentence. Keep each field to one line under 180 characters.',

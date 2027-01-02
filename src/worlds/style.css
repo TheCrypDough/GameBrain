@@ -59,6 +59,10 @@
 .story-replies {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
 .story-replies article {padding:12px 0;min-width:0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
 .story-replies p {white-space:pre-wrap;margin:8px 0}
+.story-replies .story-rewrite {font:1.18rem/1.45 Georgia,serif;margin:0 0 6px;white-space:pre-wrap}
+.story-replies .story-reason {margin-top:14px;font-size:.925rem}
+.story-replies .story-reason p {margin:5px 0}
+.story-replies button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .opening-edits {margin-bottom:8px}
 .opening-edits summary {cursor:pointer;color:var(--accent);padding:8px 0}
 .opening-edits bdi {white-space:pre-wrap}
