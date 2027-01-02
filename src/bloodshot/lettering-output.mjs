@@ -60,7 +60,7 @@ export function titleOutput(get,snapshot){
   const status=get('report'),button=get('render'),cancel=get('cancel'),ready=get('ready'),bar=get('progress');
   let job,url,timer,printed;
   const kit=titleArchive(get,snapshot,()=>printed);
-  const library=printLibrary(get,true);
+  const library=printLibrary(get,'titles');
   function finish(){
     clearTimeout(timer);
     job?.terminate();

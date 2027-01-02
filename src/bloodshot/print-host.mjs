@@ -1,14 +1,15 @@
 // The project ZIP, texture, tracking grid, question and endings stay here.
-export async function printedUpload(file,clock,titles=false){
+export async function printedUpload(file,clock,kind='pin'){
   const body=new FormData();
   const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
   body.set('digest',Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''));
   body.set('clock',clock.join('/'));
-  body.set('media',file,titles?'captioned.mp4':'printed.mp4');
+  const replay=file.type==='video/webm'?'replay.webm':'replay.mp4';
+  body.set('media',file,kind==='replay'?replay:kind==='titles'?'captioned.mp4':'printed.mp4');
   return body;
 }
 
-export function printLibrary(get,titles=false){
+export function printLibrary(get,kind='pin'){
   const root=location.pathname.match(/^\/studio\/projects\/[a-f0-9-]{36}\//u)?.[0];
   const panel=get('library'),button=get('retain'),title=get('name'),note=get('kept');
   const next=['assembly','link','film','play'];
@@ -36,10 +37,10 @@ export function printLibrary(get,titles=false){
     title.disabled=button.disabled=true;
     note.textContent='Checking and pinning the finished movie…';
     try{
-      const body=await printedUpload(movie,clock,titles);
+      const body=await printedUpload(movie,clock,kind);
       if(task!==job)return;
       body.set('title',name);
-      const response=await fetch(root+'content/prints/'+(titles?'titles':'pin'),{method:'POST',body,signal:task.signal,
+      const response=await fetch(root+'content/prints/'+kind,{method:'POST',body,signal:task.signal,
         headers:{Accept:'application/json'},redirect:'error'});
       const {saved,error}=await response.json();
       if(task!==job)return;
@@ -53,7 +54,7 @@ export function printLibrary(get,titles=false){
       get('open-'+(saved.assembly?'assembly':'link')).focus();
       note.textContent='Pinned “'+name+'”. These links open in a new tab.'+
         (clock[1]/clock[0]<.1?' A rough cut needs at least 0.1 seconds.':'')+
-        (titles&&![24,30].includes(clock[0])?' Reframe and Follow a detail open on an exact frame at 24 or 30 fps.':'');
+        (kind==='titles'&&![24,30].includes(clock[0])?' Reframe and Follow a detail open on an exact frame at 24 or 30 fps.':'');
     }catch(error){
       if(task!==job)return;
       job=null;

@@ -3006,6 +3006,87 @@ test('the Library checks printed footage, rejects mismatched copies and reopens 
     assert.deepEqual(await readdir(scratchRoot),[]);
   });
 
+test('keep the exact replay frames and return to the selected frame on mobile',{skip:!ff||!chrome,timeout:95000},async t=>{
+  const {origin,accessKey,p,other,send,dir,store,scratchRoot}=await cut(t);
+  const base='/studio/projects/'+p,route=base+'/content/prints/replay';
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  await page.goto(origin+base+'/landscape');
+  const get=k=>page.locator('[data-ride-'+k+']');
+  await page.locator('[data-ls-race]').tap();
+  await get('boost').tap();
+  await page.keyboard.down('w');
+  await get('target').filter({hasText:'Gate 2'}).waitFor();
+  await page.keyboard.up('w');
+  await get('try').tap();
+  await get('film').locator('summary').tap();
+  await get('seek').fill('9');
+  await get('in').tap();
+  await get('seek').fill('32');
+  await get('out').tap();
+  await get('seek').fill('17');
+  const pending=page.waitForEvent('download');
+  await get('print').tap();
+  const movie=await pending;
+  const bytes=await readFile(await movie.path());
+  await movie.delete();
+  assert.deepEqual(posts,[]);
+  await get('library').locator('summary').tap();
+  assert.match(await get('receipt').innerText(),/review frame 9 of 24/);
+  await get('seek').fill('45');
+  await get('name').fill('Over the ridge');
+  await get('retain').tap();
+  await get('open-assembly').waitFor();
+  const url=await get('open-assembly').getAttribute('href'),film=await get('open-film').getAttribute('href');
+  const version=new URL(url,origin).searchParams.get('clip');
+  assert.deepEqual(await readFile(join(dir,version)),bytes);
+  assert.match(film,/at=8&fps=24/u);
+  assert.equal((await send(film)).status,200);
+  assert.equal((await send(url)).status,200);
+  assert.notEqual((await send(film.replace(p,other))).status,200);
+  assert.equal(store.library.videoSource(p,version).sha256,hash(bytes));
+  assert.deepEqual(posts,[origin+route]);
+  assert.ok(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('replay intake checks digest, clock and container before pinning once',{skip:!ff},async t=>{
+  const {send,origin,accessKey,p,dir,scratchRoot,store}=await cut(t);
+  const url='/studio/projects/'+p+'/content/prints/replay';
+  assert.equal((await send(url,{},false)).status,401);
+  assert.equal((await send(url,{},true,'https://invalid.test')).status,403);
+  assert.equal((await send(url)).status,405);
+  const login=await fetch(origin+'/studio/sign-in',{method:'POST',headers:{origin},body:new URLSearchParams({key:accessKey}),redirect:'manual'});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  for(const [ext,codec] of [['mp4','libx264'],['webm','libvpx-vp9']]){
+    const path=join(dir,'replay.'+ext);
+    await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=size=960x540:color=blue:rate=24',
+      '-frames:v','24','-c:v',codec,'-threads','2',path]);
+    const file=await readFile(path);
+    async function pin(clock='24/24/8',digest=hash(file)){
+      const body=new FormData();
+      for(const [key,value] of Object.entries({title:'A camera move',clock,digest}))body.append(key,value);
+      body.append('media',new Blob([file],{type:'video/'+ext}),'replay.'+ext);
+      return fetch(origin+url,{method:'POST',body,headers:{origin,cookie,Accept:'application/json'}});
+    }
+    for(const clock of ['30/24/0','24/22/1','24/720/720','24/721/2'])assert.equal((await pin(clock)).status,400);
+    assert.equal((await pin(undefined,'0'.repeat(64))).status,409);
+    const one=await pin();
+    assert.equal(one.status,200);
+    const body=await one.json();
+    assert.deepEqual(await (await pin()).json(),body);
+    assert.match(body.saved.play,/at=8&fps=24/u);
+  }
+  assert.equal(store.library.videoSources(p).length,4);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
 test('captioned Library shots keep the full Studio clock and reject a different movie or range',{skip:!ff},async t=>{
   const {send,origin,accessKey,p,other,dir,scratchRoot,store}=await cut(t);
   const base='/studio/projects/'+p+'/content/prints/';

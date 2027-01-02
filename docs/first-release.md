@@ -4223,6 +4223,15 @@ A hovercraft follows the terrain and mean water level, with vertical suspension,
 
 On a saved version, open **Take the race offline**. **Download race** starts on the line. **Download race with opening** first plays the saved shots, with Skip and Replay opening available. Both files contain the landscape, its look and the drivable course. They leave behind the cast, visit, notes and project identifiers. Open either file directly in a WebGL 2 browser.
 
+For a private playable film, use **Make v1 a playable film** (using your saved version number) and select **Race now** or **Opening → race**. On Canvas, ask the racing and controls specialists to compare recoveries. In **Add a film scene** you can cut away at the first gate, halfway, when the player returns to a gate or at the finish. Waiting and skipping both preserve progress. Save a copy before changing a walk into a race or changing the opening.
+
+#### Cut a movie from your run
+
+1. Drive, then select **Review run**. Replay keeps up to 30 seconds of motion at 24 fps on this device. It leaves out penalties, pauses and the time spent watching cutaways. Jump to a gate, frame the craft from four angles, toggle **Show gates** and save a PNG.
+2. In **Edit angles**, choose **Suggest cuts** for a run at least a second long. Or switch on **Use cuts** and change cameras where each shot should begin. Jump between shots to retime the edit by removing and replacing individual cuts. **Undo** steps back through changes. Turn cuts off to try one camera. The editable sequence lasts until you leave review.
+3. In Studio, open **Make a clip**, mark In and Out, then preview. Both ends count. Frames 140 through 211 give exactly three seconds. Choose a moment within the trim for your review, then **Save video**. The browser renders locally. It tries silent MP4, then WebM. The offline game supports camera editing and stills.
+4. To reuse the last export, choose **Keep this export in Studio**. Give it a title and select **Pin to Library**. Only then are the video, title, timing and checksum sent to the Studio host. A saved copy can start a rough cut. When the host has camera tracking, open **Reframe** or **Follow a detail** at the selected frame. If the playhead was outside the trim, review starts at the first frame.
+
 ### Play a saved performer in a landscape
 
 In **Performance Studio**, save a take, then choose **Play outdoors**.

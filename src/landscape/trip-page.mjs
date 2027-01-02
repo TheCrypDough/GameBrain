@@ -124,11 +124,27 @@ function rideControls(race){
           <button type="button" data-ride-watch>Preview trim</button>
           <button type="button" data-ride-print>Save video</button>
         </div>
-        <p>Silent · 24 fps · MP4 or WebM. Uses your camera choices and gate setting. Save before leaving.</p>
+        <p>Silent · 24 fps · MP4 or WebM. Uses your cameras and gate setting. Pause on a frame inside the trim before saving to review it in Studio. Otherwise review starts at the first frame.</p>
       </details>
       <div data-ride-progress hidden>
         <button type="button" data-ride-cancel>Cancel export</button>
-      </div>`}
+      </div>
+      <details class="tr-film-range" data-ride-library hidden>
+        <summary>Keep this export in Studio</summary>
+        <p data-ride-receipt></p>
+        <div data-ride-pin-fields>
+          <label>Shot title<input type="text" data-ride-name maxlength="80" autocomplete="off" placeholder="Across the water"></label>
+          <button type="button" data-ride-retain>Pin to Library</button>
+          <p>Send the last exported movie, title, timing and checksum to your Studio host. The driving inputs and editable replay stay here.</p>
+        </div>
+        <p data-ride-kept role="status"></p>
+        <div class="tr-line">
+          <a hidden target="_blank" rel="noopener" data-ride-open-assembly>Start a cut ↗</a>
+          <a hidden target="_blank" rel="noopener" data-ride-open-film>Reframe ↗</a>
+          <a hidden target="_blank" rel="noopener" data-ride-open-play>Follow a detail ↗</a>
+          <a hidden target="_blank" rel="noopener" data-ride-open-link>Library ↗</a>
+        </div>
+      </details>`}
       <p data-ride-status role="status"></p>
       <p id="ride-replay-help">Last 30 seconds of driving at 24 fps. The clock leaves out penalties and film breaks. Changing camera holds this frame.</p>
     </div>
