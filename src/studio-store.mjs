@@ -96,6 +96,7 @@ import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
 import { responsibilitySchema } from './responsibilities/store.mjs';
+import { roughDraftSchema } from './assembly/drafts.mjs';
 import { binSchema } from './assembly/bins.mjs';
 import { crewInbox, crewInboxSchema, discussionColumns, visibleReply } from './floor/inbox-store.mjs';
 import { projectActivity, studioFloor } from './floor/store.mjs';
@@ -434,7 +435,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
-export const studioSchemaVersion = 286;
+export const studioSchemaVersion = 287;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -767,6 +768,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 283) db.exec(clipSourceSchema);
       if (version <= 284) db.exec(crewInboxSchema);
       if (version <= 285) db.exec(binSchema);
+      if (version <= 286) db.exec(roughDraftSchema);
     });
   } catch (error) {
     db.close();

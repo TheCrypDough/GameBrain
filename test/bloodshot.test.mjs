@@ -2410,6 +2410,59 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     assert.deepEqual(errors,[]);
   });
 
+test('save alternate rough cut drafts from the same sequence and reopen without making a cut',
+  {skip:!ff||!chrome,timeout:45000},async t=>{
+  const {origin,accessKey,p,other,route,send,content,a,b}=await cut(t);
+  const base=route.split('/cuts/')[0]+'/assembly';
+  const order=[[a,2000,3500],[b,0,4000],[a,0,2000]];
+  const request=uuid(),payload={request,parent:'',title:'Harbor <img>',format:'portrait',shots:JSON.stringify(order)};
+  const path=base+'?draft',first=base+'?draft='+request;
+  assert.equal((await send(path,payload,true,'https://outside.invalid')).status,403);
+  assert.equal((await send(path.replace(p,other),payload)).status,400);
+  assert.equal((await send(path,{...payload,shots:JSON.stringify([[a,0,8000]])})).status,409);
+  assert.equal((await send(path,{...payload,parent:uuid()})).status,409);
+  assert.equal((await send(path,{...payload,notes:'not accepted'})).status,400);
+  for(let i=0;i<2;i++)assert.deepEqual(await (await send(path,payload)).json(),{id:request,number:1});
+  assert.equal((await send(path,{...payload,title:'Different'})).status,409);
+  assert.equal((await send(first+'&clip='+a)).status,400);
+  assert.equal((await send(base+'?drafts=0')).status,400);
+  assert.equal((await send(first.replace(p,other))).status,404);
+  assert.doesNotMatch(await (await send(base.replace(p,other)+'?drafts')).text(),/Harbor/);
+  assert.doesNotMatch(await (await send(base+'?drafts')).text(),/Harbor <img>/);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:320,height:740},hasTouch:true});
+  ctx.setDefaultTimeout(7500);
+  await ctx.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[];
+  ctx.on('weberror',e=>errors.push(e.error().message));
+  const page=await ctx.newPage();
+  const as=k=>page.locator('[data-as-'+k+']');
+  const savedOrder=async()=>JSON.parse(await as('room').getAttribute('data-selection'));
+  for(const [i,title] of ['Start on shore','Hold on the signal'].entries()){
+    await page.goto(origin+base+'?drafts');
+    await as('resume').last().tap();
+    await as('opened').waitFor();
+    assert.equal(await as('format').inputValue(),'portrait');
+    assert.equal(await as('title').inputValue(),payload.title);
+    assert.deepEqual(await savedOrder(),order);
+    assert.ok(await as('draft').isDisabled());
+    await as('title').fill(title);
+    await as('order').getByRole('button',{name:'Move up shot '+(i+2)}).tap();
+    await as('draft').tap();
+    await as('opened').filter({hasText:'Draft '+(i+2)}).waitFor();
+    assert.match(await as('opened').innerText(),/From draft 1/);
+    assert.deepEqual(await savedOrder(),i?[order[0],order[2],order[1]]:[order[1],order[0],order[2]]);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.goto(origin+base+'?drafts');
+  assert.equal(await as('resume').count(),3);
+  assert.match(await as('resume').first().innerText(),/Hold on the signal/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(content.list(p).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('collect trims and whole clips from Project footage, reopen a private draft and save just the new cut',
   {skip:!ff||!chrome,timeout:60000},async t=>{
   const {origin,accessKey,p,other,route,send,content,a,b,id}=await cut(t);
@@ -2527,6 +2580,10 @@ test('collect a logged take into a new cut with its exact decision and clear its
   await edit('1.2');
   await ui('add').tap();
   assert.match(await ui('order').innerText(),/S01-C01-T01/);
+  await ui('draft').tap();
+  await ui('opened').waitFor();
+  await editor.reload();
+  assert.match(await ui('order').innerText(),/S01-C01-T01.*Motion test.*Decision 1 · Keeper.*Newer review available/);
   assert.ok(await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const saved=editor.waitForRequest(r=>r.method()==='POST'&&r.url()===origin+path);
   await ui('save').tap();

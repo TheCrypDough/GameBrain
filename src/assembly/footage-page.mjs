@@ -44,7 +44,7 @@ export function footagePage(path,files,access,e){
   const base=path+'/content';
   const header=`<header>
     <div><a class="back" href="${base}">← Content Studio</a><h1>Project footage</h1></div>
-    <nav aria-label="Footage"><a href="${base}/register">Asset register</a>
+    <nav aria-label="Footage">${access.assembly?`<a href="${base}/assembly?drafts" target="_blank" rel="noopener">Saved drafts ↗</a>`:''}<a href="${base}/register">Asset register</a>
       <a href="${base}/takes">Take log</a><a href="/studio/library">Library</a></nav>
   </header>`;
   if(!files.length)return `<article class="cs-home">${header}
@@ -81,7 +81,7 @@ export function footagePage(path,files,access,e){
         </details>
         <button type="submit" class="action">Edit selection ↗</button>
       </div>
-      <small>Only in this tab. Open a draft to reorder and trim. Your cuts stay intact.</small>
+      <small>This selection lives in this tab. Choose Edit selection to trim, reorder and save a draft.</small>
     </form>`:''}
     ${access.library&&files.length>1?compareFootage():''}
     <div class="fp-view">

@@ -156,8 +156,11 @@ function closePass(){
   pass.hidden=true;
   review.textContent='Watch sequence';
 }
+const fingerprint=()=>JSON.stringify([shots,title.value.trim(),get('format').value]);
+let baseline;
 function controls(){
   save.disabled=editing>=0||!shots.length||!title.value.trim();
+  get('draft').disabled=save.disabled||fingerprint()===baseline;
   get('undo').disabled=editing>=0||!undo.length;
   review.disabled=editing>=0||!shots.length;
   get('cancel').hidden=editing<0;
@@ -235,7 +238,7 @@ add.onclick=()=>{
   if(!add.disabled)add.focus();
 };
 get('cancel').onclick=()=>{stop();setStatus('');editing=-1;draw();select.focus();};
-title.oninput=controls;
+title.oninput=get('format').onchange=controls;
 
 get('back').onclick=()=>{closePass();select.focus();};
 review.onclick=()=>{
@@ -260,28 +263,37 @@ review.onclick=()=>{
   play.focus();
   play.scrollIntoView({block:'center'});
 };
-save.onclick=async()=>{
+get('draft').onclick=()=>send(true);
+save.onclick=()=>send(false);
+async function send(draft){
   stop();
   closePass();
-  const body=new URLSearchParams({request:room.dataset.request,format:get('format').value,title:title.value,shots:JSON.stringify(shots)});
+  const request=draft?room.dataset.draftRequest:room.dataset.request;
+  const body=new URLSearchParams({request,format:get('format').value,title:title.value,shots:JSON.stringify(shots)});
+  if(draft)body.set('parent',room.dataset.parent??'');
   get('desk').disabled=true;
   setStatus('Checking the selected videos…');
   try{
-    const response=await fetch(room.dataset.home+'/assembly',{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
+    const response=await fetch(room.dataset.home+'/assembly'+(draft?'?draft':''),{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
     const result=await response.json();
-    if(!response.ok||result.id!==room.dataset.request)throw Error(result.error||'Review this cut before saving.');
+    if(!response.ok||result.id!==request)throw Error(result.error||'Review this sequence before saving.');
+    if(draft){
+      location.replace(room.dataset.home+'/assembly?draft='+request);
+      return;
+    }
     location.assign(room.dataset.home+'?cut='+result.id+'#current-cut');
   }catch(error){
     get('desk').disabled=false;
     setStatus(error instanceof TypeError||error instanceof SyntaxError?
-      'Check your connection. Retrying the same shots will reopen the same cut.':error.message);
+      'Check your connection. Retry with the same title and shots to reopen this '+(draft?'draft.':'cut.'):error.message);
   }
-};
+}
 window.addEventListener('pagehide',()=>{stop();closePass();});
 window.addEventListener('pageshow',()=>{get('desk').disabled=false;});
 if(room.dataset.selection){
   shots=JSON.parse(room.dataset.selection);
-  title.value=files.get(shots[0][0]).title.slice(0,100).toWellFormed();
+  if(room.dataset.parent)baseline=fingerprint();
+  else title.value=files.get(shots[0][0]).title.slice(0,100).toWellFormed();
 }
 draw();
 source(select.value,shots[0],room.hasAttribute('data-whole'));

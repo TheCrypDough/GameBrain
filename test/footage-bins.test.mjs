@@ -71,23 +71,53 @@ test('bins upgrade with a populated project and recover with the original video 
     ({file}=pin(store,p,'Fog'));
     await writeFile(join(host,'library',file),bytes);
   }finally{store.close()}
+  const request=id();
   const old=new DatabaseSync(database);
-  try{old.exec('DROP TABLE footage_bin_member; DROP TABLE footage_bin; PRAGMA user_version=285;')}finally{old.close()}
+  try{old.exec('DROP TABLE assembly_draft; DROP TABLE footage_bin_member; DROP TABLE footage_bin; PRAGMA user_version=285;')}finally{old.close()}
   store=openStudio(database);
   try{
     assert.equal(store.content.assembly.footage(p)[0].id,file);
     store.content.assembly.bins.change(p,create('Water',file));
+    await store.content.assembly.saveDraft(p,{request,title:'Scene',format:'landscape',parent:'',
+      shots:JSON.stringify([[file,0,1000],[file,1500,3000]])},async()=>{},()=>{});
   }finally{store.close()}
   const backup=join(root,'backup'),target=join(root,'restore');
-  assert.ok((await backupStudio(host,backup)).schema>=286);
+  assert.ok((await backupStudio(host,backup)).schema>=287);
   await restoreStudioBackup(backup,target);
   store=openStudio(join(target,'studio.sqlite'));
   try{
     const [bin]=store.content.assembly.bins.list(p);
+    assert.deepEqual(store.content.assembly.resume(p,request).draft,[[file,0,1000],[file,1500,3000]]);
     assert.equal(bin.name,'Water');
     assert.deepEqual(bin.files,[file]);
     assert.deepEqual(await readFile(join(target,'library',file)),bytes);
   }finally{store.close()}
+});
+
+test('paginated drafts keep repeated trims, skip newer saves and require exact pins',async t=>{
+  const {store,p,other}=await studio(t);
+  const assembly=store.content.assembly;
+  const {file,assetId}=pin(store,p,'Out to sea');
+  const shots=[[file,100,1100],[file,0,500]];
+  const fields={request:id(),parent:'',title:'Waves',format:'portrait',shots:JSON.stringify(shots)};
+  const save=input=>assembly.saveDraft(p,input,async()=>{},()=>{});
+  await save(fields);
+  for(let i=0;i<26;i++)await save({...fields,parent:fields.request,request:id()});
+  const first=assembly.history(p,'').history;
+  assert.ok(first.more);
+  assert.equal(first.rows.length,24);
+  assert.equal(first.rows[0].duration,1500);
+  assert.equal(first.rows[0].earlier,1);
+  await save({...fields,request:id()});
+  const next=assembly.history(p,String(first.rows.at(-1).number)).history;
+  assert.deepEqual(next.rows.map(r=>r.number),[3,2,1]);
+  assert.equal(next.more,false);
+  assert.deepEqual(assembly.history(other,'').history.rows,[]);
+  store.library.unpin(p,file);
+  pin(store,p,'Out to sea',assetId,'Version B');
+  assert.throws(()=>assembly.resume(p,fields.request),/Pin the original/);
+  store.library.pin(p,assetId,file);
+  assert.deepEqual(assembly.resume(p,fields.request).draft,shots);
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
