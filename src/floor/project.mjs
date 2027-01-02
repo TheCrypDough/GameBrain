@@ -95,6 +95,7 @@ export function projectEntrance(data,e){
   return `<section class="pj-home" data-media="${e(project.media)}" aria-labelledby="pj-name">
     <div class="pj-bread"><a href="/studio">← Studio</a><a href="${home}">Studio floor</a>
       ${productionOrigin?link('/studio/projects/'+productionOrigin.owner+'#pieces','Production home'):''}
+      ${activity.inbox?.total?`<a class="pj-inbox" href="${path}/inbox">Crew inbox${activity.inbox.active?` <b>${activity.inbox.active}</b>`:''}</a>`:''}
       ${dispatch?'':'<span>Mission dispatch held</span>'}</div>
     <div class="pj-lead${picture?' pj-illustrated':''}">
       <div class="pj-head"><p>${e(pieces.heading)} · ${e(project.creator)}</p><h1 id="pj-name">${e(heading)}</h1>

@@ -1,3 +1,4 @@
+import {crewCounts} from './inbox-store.mjs';
 import {producerPrompt} from './production.mjs';
 import {shootDesks,shootLink} from './shoot.mjs';
 import { recipe } from '../titles/motion.mjs';
@@ -147,7 +148,7 @@ export function projectActivity(db,id,services){
     coach=row.incomplete?'unfinished_rehearsal':row.talk?'conversation_rehearsal':undefined;
   }
   return {
-    recent,coach,prompt:producerPrompt(db,id,rows[0],services),
+    recent,coach,inbox:crewCounts(db,id),prompt:producerPrompt(db,id,rows[0],services),
     lastCrew:db.prepare('SELECT id FROM crew_call WHERE project_id=? ORDER BY rowid DESC LIMIT 1').get(id)?.id,
     alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
     tasks:db.prepare(jobs).all(id,visibleTasks).map(task),

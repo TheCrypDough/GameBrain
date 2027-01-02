@@ -159,6 +159,12 @@ Open **Shoot progress** on a storyboard. Read down the shots in edit order. The 
 
 Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.
 
+### Find the crew’s replies
+
+On Project home, open **Crew inbox**. The number counts active conversations with replies shared on Canvas. A private answer appears only after you share it. Open a conversation to see each person’s reply and original task. For example, **First pass** takes you back to the settings the crew discussed. **Lead comparison** returns to the specific comparison.
+
+**File conversation** puts that group under **Filed**. A new reply brings the conversation back. You can also choose **Return to inbox**. Filing changes no creative decision, approval or task.
+
 ### Return to your last save
 
 - For a saved Rule Lab game, Project home suggests one check for that genre. **Play the challenge** uses the saved rules. Hold a move and save the assignment. **Replay the move** then opens the exact sequence you chose to share. **Resume work** opens the assignment.
