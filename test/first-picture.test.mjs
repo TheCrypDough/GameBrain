@@ -549,6 +549,61 @@ test('downloaded scene, animation and race open with the network disconnected',
   assert.deepEqual(errors,[]);
 });
 
+test('trim an idea, cancel and render the exact frames without changing the monitor or uploading',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:80000},async t=>{
+  const {promisify}=await import('node:util');
+  const {execFile}=await import('node:child_process');
+  const {store,origin,accessKey}=await studio(t);
+  const p=make(store,'A playable film in a signal room at night. Choose between a barred door and a tall window.');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(26000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const writes=[],errors=[];
+  page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method())});
+  page.on('pageerror',e=>errors.push(e.message));
+  const {promise,resolve}=Promise.withResolvers();
+  t.after(resolve);
+  await page.route('**/landscape/replay-writer.mjs',async route=>{await promise;await route.continue()});
+  await page.goto(origin+base(p)+'/idea');
+  const el=name=>page.locator('[data-ip-'+name+']');
+  await el('movie').locator('summary').tap();
+  const frame=n=>el('scrub').evaluate((e,n)=>{e.value=n;e.dispatchEvent(new Event('input'))},n);
+  await frame(2);
+  await el('movie-first').tap();
+  await frame(3);
+  await el('movie-last').tap();
+  assert.match(await el('movie-note').innerText(),/at least three frames/u);
+  await frame(24);
+  await el('movie-last').tap();
+  const cut='Frames 3 – 25 · 0.96 s · 24 fps';
+  assert.equal(await el('movie-cut').innerText(),cut);
+  await el('movie-make').tap();
+  await el('movie-stop').tap();
+  resolve();
+  assert.ok(await el('movie-file').isHidden());
+  assert.equal(await el('movie-cut').innerText(),cut);
+  await el('movie-make').tap();
+  await el('movie-file').waitFor();
+  assert.match(await el('movie-file').getAttribute('download'),/^GameBrain-scene-3-25\.(mp4|webm)$/u);
+  const [file]=await Promise.all([page.waitForEvent('download'),el('movie-file').tap()]);
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFPROBE||'ffprobe',
+    ['-v','error','-count_frames','-show_entries','stream=codec_type,width,height,r_frame_rate,nb_read_frames','-of','json',await file.path()]);
+  assert.deepEqual(JSON.parse(stdout).streams,[{codec_type:'video',width:1280,height:720,r_frame_rate:'24/1',nb_read_frames:'23'}]);
+  await file.delete();
+  assert.equal(await el('clock').innerText(),'25 / 120');
+  assert.ok(await el('movie').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await el('choice').selectOption({label:'Cel Studio'});
+  await el('movie').locator('summary').tap();
+  assert.ok(await el('movie-file').isHidden());
+  assert.equal(await el('movie-file').getAttribute('href'),null);
+  assert.match(await el('movie-cut').innerText(),/^Frames 1 – 32 /u);
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(errors,[]);
+  assert.ok(!store.production.latest(p));
+});
+
 test('a temporary shared preview is private, scoped to one visible piece and expires at save',async t=>{
   const {store,send}=await studio(t);
   const p=make(store,'A book. A film with two guards on a rooftop. A stealth game in the forest. Private phrase 441.');

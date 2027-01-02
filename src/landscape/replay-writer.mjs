@@ -11,8 +11,8 @@ const formats=[
   ['webm','vp9',WebMOutputFormat],
   ['webm','vp8',WebMOutputFormat]
 ];
-export async function encodeRun({canvas,signal,count,draw,progress}){
-  if(!Number.isInteger(count)||count<3||count>30*replayRate)throw new Error('Check the selected frames.');
+export async function encodeRun({canvas,signal,count,draw,progress,rate=replayRate}){
+  if(!Number.isInteger(rate)||rate<1||rate>60||!Number.isInteger(count)||count<3||count>30*rate)throw new Error('Check the selected frames.');
   const {width,height}=canvas;
   if(!width||!height||width*height>1920*1080)throw new Error('Check the canvas.');
   for(const [ext,codec,Writer] of formats){
@@ -22,13 +22,13 @@ export async function encodeRun({canvas,signal,count,draw,progress}){
     target.onwrite=(_start,end)=>{if(end>limit)throw new Error('Choose a shorter selection.');};
     const output=new Output({target,format:new Writer()});
     const source=new CanvasSource(canvas,{codec,bitrate,keyFrameInterval:1});
-    output.addVideoTrack(source,{frameRate:replayRate});
+    output.addVideoTrack(source,{frameRate:rate});
     try{
       await output.start();
       for(let i=0;i<count;i++){
         signal.throwIfAborted();
         draw(i);
-        await source.add(i/replayRate,1/replayRate);
+        await source.add(i/rate,1/rate);
         if(i%4===0||i===count-1){
           progress(i+1);
           await new Promise(resolve=>setTimeout(resolve,0));
@@ -46,7 +46,7 @@ export async function encodeRun({canvas,signal,count,draw,progress}){
     const file=new Input({formats:[MP4,WEBM],source:new BufferSource(buffer)});
     try{
       const track=await file.getPrimaryVideoTrack();
-      if(!track||Math.abs(await track.computeDuration()-count/replayRate)>.01||
+      if(!track||Math.abs(await track.computeDuration()-count/rate)>.01||
         await track.getDisplayWidth()!==width||await track.getDisplayHeight()!==height||
         await file.getPrimaryAudioTrack())throw new Error('Incomplete replay.');
     }finally{file.dispose();}

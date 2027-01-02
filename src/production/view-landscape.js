@@ -6,15 +6,15 @@ import {survey} from '../landscape/traversal.mjs';
 import {cameraFrames,fps} from '../landscape/shots.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
 
-export function landscapeView(file,canvas,signal,opening=null){
+export function landscapeView(file,canvas,signal,opening=null,width=800){
   signal.throwIfAborted();
   const starter=opening&&starterLand(opening);
   if(starter)file=starter.file;
   const data=starter?.data??readLand(file),plan=starter?.plan??landSettings(data),{position,clock}=readView(file);
   const grid=starter?.grid??createGrid(plan),plants=starter?.plants??landscapePlants(grid,plan);
   const film=cameraFrames(file,survey(grid,plan,plants));
-  canvas.width=800;
-  canvas.height=450;
+  canvas.width=width;
+  canvas.height=width*9/16;
   const scene=landscapeScene(canvas);
   signal.addEventListener('abort',()=>scene.dispose(),{once:true});
   scene.setGrid(grid);
