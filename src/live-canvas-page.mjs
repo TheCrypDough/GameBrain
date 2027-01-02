@@ -1229,6 +1229,10 @@ export function liveCanvasPage(project, settings) {
             <button type="button" data-channel="review" aria-pressed="true">${handoff ? 'Scene discussion' : 'Team review'}</button>
             <button type="button" data-channel="chat" aria-pressed="false">Project chat</button>
           </div>${handoff || comparisonPanel(base, trial)}` : ''}
+          ${settings.combine?`<div class="lc-inbox">
+            <a href="${base}/inbox/${e(settings.inboxId)}">← Crew inbox</a>
+            <button class="quiet" type="button" data-inbox-combine="${e(settings.combine)}" aria-haspopup="dialog">Combine replies</button>
+          </div>`:''}
           <div data-release-step>${settings.releaseStep ?? ''}</div>
           <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
           <button data-unread type="button" hidden>Show new messages ↓</button>

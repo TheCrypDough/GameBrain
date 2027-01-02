@@ -163,6 +163,8 @@ Check and repair links follow the selected reference sets. Use **Compare selecte
 
 On Project home, open **Crew inbox**. The number counts active conversations with replies shared on Canvas. A private answer appears only after you share it. Open a conversation to see each person’s reply and original task. For example, **First pass** takes you back to the settings the crew discussed. **Lead comparison** returns to the specific comparison.
 
+**Combine replies** opens an eligible group of specialist answers in Canvas even after newer messages have filled the chat. Pick one line each from two or three specialists. Rehearse a short film, a playable scene, a level or a shot. You can also prepare a follow-up for a lead. Check the selected lines, recipients and model before sending.
+
 **File conversation** puts that group under **Filed**. A new reply brings the conversation back. You can also choose **Return to inbox**. Filing changes no creative decision, approval or task.
 
 ### Return to your last save

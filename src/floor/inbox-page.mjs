@@ -30,7 +30,7 @@ function list({rows,more,page,filed},base){
       ${more?`<a href="${at(page+1)}">Older →</a>`:''}</nav>`:''}`;
 }
 
-function detail({id,context,rows,filed,stamp},base){
+function detail({id,context,rows,filed,stamp,combine},base){
   const link=base+'/missions/'+e(id);
   return `<div class="ci-heading">
     <div><a href="${base}/inbox${filed?'?filed=1':''}">← ${filed?'Filed':'Crew inbox'}</a>
@@ -44,6 +44,7 @@ function detail({id,context,rows,filed,stamp},base){
   ${context.question?`<details class="ci-brief"><summary>Original request</summary>
     <p class="ci-ask" dir="auto">${e(context.question)}</p></details>`:''}
   <nav class="ci-links" aria-label="Open related work">
+    ${combine?`<a href="${base}/canvas?combine=${e(id)}">Combine replies</a>`:''}
     ${context.studio_work?questionContext(base,context):''}
     <a href="${link}">View assignment</a>
   </nav>

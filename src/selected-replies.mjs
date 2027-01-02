@@ -47,20 +47,33 @@ export function selectionKeys(value){
   return keys;
 }
 
-// The browser specifies positions, never authors or text. Re-read completed,
-// shared specialist answers under the mission write lock. Keep their links
-// inside Studio. The next specialist receives only the attributed passages.
-export function selectedReplies(db,projectId,keys){
-  const query=db.prepare(`SELECT t.id,m.id AS mission_id,t.specialist AS author,m.goal AS reply_goal,
+// The inbox can outlive the current Canvas page. Apply the same eligibility
+// checks when offering an older group and when preparing the next question.
+function eligible(db,group){
+  return db.prepare(`SELECT t.id,m.id AS mission_id,t.specialist AS author,m.goal AS reply_goal,
       first.input ->> '$.canvasQuestion.catchUp.root' AS catch_root,
       t.input ->> '$.specialistWork.roleId' AS reply_role,r.answer AS body
     FROM mission_task t JOIN mission m ON t.mission_id=m.id
     JOIN mission_task first ON first.mission_id=m.id AND first.position=1
     JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
-    WHERE m.project_id=? AND t.id=? AND t.agent_id=?
+    WHERE m.project_id=? AND ${group?'m':'t'}.id=? AND t.agent_id=?
       AND json_type(t.input,'$.canvasQuestion')='object'
       AND t.input ->> '$.specialistWork.suggestCrew' IS NOT 1
-      AND NOT EXISTS (SELECT 1 FROM specialist_message s WHERE s.mission_id=m.id)`);
+      AND NOT EXISTS (SELECT 1 FROM specialist_message s WHERE s.mission_id=m.id)
+    ORDER BY t.position`);
+}
+
+export function inboxCombination(db,p,id){
+  const rows=eligible(db,true).all(p,id,specialistConsultant.id)
+    .map(row=>({...row,kind:'handoff',canvas_question_mission:id}));
+  return replyOffers(rows).values().next().value;
+}
+
+// The browser specifies positions, never authors or text. Re-read completed,
+// shared specialist answers under the mission write lock. Keep their links
+// inside Studio. The next specialist receives only the attributed passages.
+export function selectedReplies(db,projectId,keys){
+  const query=eligible(db,false);
   const roles=new Set();
   let missionId;
   const trial=Object.hasOwn(keys,'trial');

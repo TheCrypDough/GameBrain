@@ -587,6 +587,69 @@ test('try one line privately and pass only that suggestion and edited observatio
   assert.deepEqual(errors,[]);
 });
 
+test('an older filed conversation combines two specialists without the new revision or recent chat',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {store,p,other,seed,path,scope,missions,origin,accessKey,run,send,packets}=await start(t);
+  const choices=await seed();
+  const {id,stamp}=store.crewInbox.open(p,missions.list(p)[0].id);
+  store.crewInbox.change(p,id,'file',stamp);
+  for(let i=0;i<32;i++)store.postBrief(p,{id:randomUUID(),brief:'Different pitch '+i});
+  const revision=store.addRevision(p,{label:'Unrelated result',notes:'Do not combine.',destination:'browser',url:'https://example.org/other'});
+  assert.ok(store.conversation(p).recent.every(row=>row.mission_id!==id));
+  const base=path.slice(0,-'/canvas'.length),link=path+'?combine='+id;
+  for(const extra of ['&revision='+revision,'&combine='+id,'&note='+randomUUID()])
+    assert.equal((await send(link+extra)).status,400);
+  assert.equal((await send(link,{})).status,400);
+  assert.equal((await send(link,undefined,false)).status,303);
+  assert.equal((await send(path+'/feed?combine='+id)).status,400);
+  store.missions.saveScope(other,scope('mission'));
+  assert.equal((await send(link.replace(p,other))).status,404);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(7500);
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin}});
+  page.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==origin)writes.push(r.url());});
+  await page.goto(origin+base+'/inbox/'+id);
+  await page.getByRole('link',{name:'Combine replies'}).tap();
+  await page.waitForURL(origin+link);
+  const box=page.getByRole('dialog',{name:'Combine replies'});
+  await box.waitFor();
+  const launch=page.locator('[data-inbox-combine]');
+  assert.equal(await page.locator('.lc').getAttribute('data-revision'),'');
+  await box.getByRole('button',{name:'Cancel'}).tap();
+  assert.ok(await launch.evaluate(el=>document.activeElement===el));
+  await launch.tap();
+  const lines=box.locator('fieldset');
+  assert.equal(await lines.count(),3);
+  for(const i of [0,1])await lines.nth(i).getByRole('checkbox').first().check();
+  await box.locator('[data-use]').tap();
+  const text=page.locator('#lc-text');
+  const question=await text.inputValue();
+  assert.match(question,/tradeoff/);
+  await launch.tap();
+  assert.equal(await box.count(),0);
+  assert.equal(await text.inputValue(),question);
+  assert.deepEqual(writes,[]);
+  await page.locator('[data-send]').tap();
+  await page.getByText('Selected from 2 replies').first().waitFor();
+  const follow=missions.list(p)[0].id;
+  const draft=missions.details(p,follow);
+  assert.equal(draft.state,'draft');
+  const source=draft.canvasQuestion.source;
+  assert.deepEqual(source.selection.quotes.map(q=>q.postId),choices.slice(0,2).map(k=>k[0]));
+  assert.equal(source.selection.missionId,id);
+  assert.equal(writes.length,1);
+  assert.equal(packets.length,3);
+  await run(follow);
+  assert.doesNotMatch(JSON.stringify(packets.at(-1)),/Unrelated result|Different pitch|Unchosen|Secret ending|Private first direction/);
+  assert.ok(store.crewInbox.open(p,id).filed);
+  assert.deepEqual(errors,[]);
+});
+
 test('combine on a phone, preserve the draft and confirm the new scope', {skip:!chrome},async t=>{
   const {chromium}=await import('playwright-core');
   const {seed,origin,accessKey,path,missions,scope,p}=await start(t);

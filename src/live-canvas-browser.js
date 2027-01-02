@@ -757,17 +757,24 @@ function teamComposer(picker) {
     text.focus();
   });
   find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
+  function openCombination(data){
+    if (compose.getAttribute('aria-busy') === 'true') return;
+    if (!targets.hidden || text.value || compose.elements.positionMs?.value) {
+      notice(result, 'Finish or clear the current draft, recipients and marked time before combining replies.');
+      text.focus();
+      return;
+    }
+    showCombination(JSON.parse(data));
+  }
+  const inbox=find('[data-inbox-combine]');
+  if(inbox){
+    inbox.addEventListener('click',()=>openCombination(inbox.dataset.inboxCombine));
+    inbox.focus();
+    openCombination(inbox.dataset.inboxCombine);
+  }
   posts.addEventListener('click', event => {
     const combine = event.target.closest('[data-combine]');
-    if (combine) {
-      if (compose.getAttribute('aria-busy') === 'true') return;
-      if (!targets.hidden || text.value || compose.elements.positionMs?.value) {
-        notice(result, 'Finish or clear the current draft, recipients and marked time before combining replies.');
-        text.focus();
-        return;
-      }
-      return showCombination(JSON.parse(combine.dataset.combine));
-    }
+    if (combine) return openCombination(combine.dataset.combine);
     if (firstLook && event.target.closest('[data-observe],[data-recommendation],[data-reply]')) {
       notice(result,'Finish your rehearsal question or clear the text before starting a different reply.');
       return;

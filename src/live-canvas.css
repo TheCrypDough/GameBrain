@@ -74,6 +74,8 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-channels button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; min-height: 44px; color: var(--muted); font-weight: 600; cursor: pointer; }
 .lc-channels button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); background: #20312b; }
 .lc-thread[data-channel=review] > .lc-discussion ~ *, .lc-thread[data-channel=chat] > .lc-discussion { display: none; }
+.lc-inbox {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;padding:4px 14px;border-bottom:1px solid var(--rule)}
+.lc-inbox a,.lc-inbox button {min-height:44px;display:inline-flex;align-items:center}
 .lc-thread > .lc-discussion { border: none; overflow-y: auto; scroll-padding-block: 14px; }
 .lc-discussion .replay-decision { padding-block: 8px; margin: 10px 0; }
 .lc-discussion .replay-decision p, .lc-discussion .replay-decision dd { font-size: .92rem; }

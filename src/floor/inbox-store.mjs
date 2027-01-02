@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {inboxCombination} from '../selected-replies.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // Filing is personal organization only. The mission, its answers and every
@@ -107,5 +108,5 @@ export function crewInbox(db,write,project){
         .run(id,row.revision+1,action==='file'?row.contents:null,request);
     });
   }
-  return {list,open,change};
+  return {list,open,change,combination:(p,id)=>inboxCombination(db,p,id)};
 }
