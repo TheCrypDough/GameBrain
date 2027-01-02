@@ -98,7 +98,10 @@ function copyThought(host, label, read, destination) {
   status.setAttribute('role', 'status');
   button.addEventListener('click', () => {
     const note = document.querySelector(destination);
-    if (!note) return;
+    if (!note||note.readOnly||note.disabled||note.closest('[inert]')) {
+      status.textContent='The note is unavailable. Keep your wording here and check the team.';
+      return;
+    }
     const thought = read();
     const next = withThought(note.value, thought);
     status.textContent = '';
@@ -161,6 +164,18 @@ function compareVoices(report, destination) {
   show();
   history.before(details);
 }
+
+function rehearsalNotes(){
+  const holder=document.querySelector('[data-ip-copy]');
+  if(!holder)return;
+  holder.replaceChildren();
+  const read=()=>document.querySelector('[data-ip-for-note]').textContent;
+  const direction='[name=directionNote]',team='[data-invite] [name=emphasis]';
+  if(document.querySelector(direction))copyThought(holder,'Add to my direction',read,direction);
+  if(document.querySelector(team))copyThought(holder,'Add to team note',read,team);
+}
+rehearsalNotes();
+document.addEventListener('gamebrain:guest',rehearsalNotes);
 
 function offerSuggestions() {
   const rule=document.querySelector('[data-shared-rule]');
@@ -505,6 +520,7 @@ function bindInvite() {
       const inside = form.contains(document.activeElement) || document.activeElement === document.body;
       document.querySelector('.idea-room > nav').replaceWith(page.querySelector('.idea-room > nav'));
       document.querySelector('#idea-discussion').replaceWith(discussion);
+      rehearsalNotes();
       document.querySelector('[data-copy-rule]')?.remove();
       const goToTeam=document.querySelector('[data-shared-plan] a[href="#idea-discussion"]');
       if(goToTeam)goToTeam.textContent='See discussion';

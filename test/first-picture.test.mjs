@@ -382,8 +382,12 @@ test('a shared rule preserves the distinct settings of the film and game and rou
 
 test('step inside a first shot, take either path and return to the same frame without a save',
   {skip:!chrome,timeout:52000},async t=>{
-  const {store,origin,accessKey}=await studio(t);
+  const {studioLead}=await import('../src/lead-review.mjs');
+  const {specialistConsultant}=await import('../src/specialist-roster.mjs');
+  const {tmpdir}=await import('node:os');
+  const {store,origin,accessKey}=await studio(t,{runner:{localTextConfigured:true,validateTask(){}}});
   const p=make(store,'A playable film in a signal room at night. Choose between a barred door and a tall window.');
+  store.missions.saveScope(p,{mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id,studioLead.id],workspace:tmpdir()});
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
@@ -424,6 +428,36 @@ test('step inside a first shot, take either path and return to the same frame wi
   await page.keyboard.press('Escape');
   await monitor.waitFor();
   assert.equal(await el('[data-ip-clock]').innerText(),end);
+  const report=el('[data-ip-report]');
+  assert.equal(await el('[name=emphasis]').inputValue(),'');
+  assert.match(await report.locator('summary').innerText(),/2 of 2 endings/u);
+  await report.locator('summary').tap();
+  const draft=await report.locator('[data-ip-for-note]').textContent();
+  assert.match(draft,/Watched · Lift the bar/u);
+  assert.match(draft,/Took control early · Look through the window/u);
+  assert.equal(await el('[name=directionNote]').inputValue(),'');
+  await el('[name=directionNote]').fill('Only for me.');
+  const team=report.getByRole('button',{name:'Add to team note'});
+  await team.tap();
+  const note=el('[name=emphasis]');
+  assert.equal(await note.inputValue(),draft);
+  assert.equal(await el('[name=directionNote]').inputValue(),'Only for me.');
+  await team.tap();
+  assert.equal(await note.inputValue(),draft);
+  await note.fill('Focus on the clue.');
+  await team.tap();
+  assert.equal(await note.inputValue(),'Focus on the clue.\n'+draft);
+  await report.getByRole('button',{name:'Add to my direction'}).tap();
+  assert.equal(await el('[name=directionNote]').inputValue(),'Only for me.\n'+draft);
+  await el('[data-ip-choice]').selectOption({label:'Cel Studio'});
+  assert.ok(await report.isHidden());
+  await el('[data-ip-choice]').selectOption({label:'Film stage'});
+  await report.locator('summary').tap();
+  assert.equal(await report.locator('[data-ip-for-note]').textContent(),draft);
+  await report.locator('[data-ip-clear]').tap();
+  assert.ok(await report.isHidden());
+  assert.equal(await note.inputValue(),'Focus on the clue.\n'+draft);
+  assert.equal(store.missions.list(p,5).length,0);
   await el('[data-ip-play]').tap();
   await page.waitForFunction(()=>document.querySelector('[data-ip-play]').textContent==='Pause');
   assert.ok(!store.production.latest(p));
