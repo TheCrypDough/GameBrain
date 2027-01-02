@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {formats,suggestOutputs,playKinds} from './plan.mjs';
+import {ideaProduction} from './opening.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {tips as challenges} from '../rule-lab/pitch.mjs';
@@ -101,7 +102,33 @@ function currentDraft(store,p,{id,revision,option}){
 
 // Regenerate a starter from the current proposal. The frame never accepts
 // level data, a named player script, a creator's title, or a saved game.
-export function playPicture(p,{store,query,response,check}){
+// Rebuild a single visual piece from the current suggestion. A URL cannot
+// supply a pitch, editor settings, or the ID of another project's piece.
+function tryProposal(p,{store,query,response,check}){
+  const play=query.has('option');
+  if(query.size!==2+Number(play)||!query.has('piece')||!(/^(0|[1-9]\d?)$/u.test(query.get('piece'))))
+    throw new StudioError('Choose one of the suggested pieces.');
+  function read(){
+    check();
+    const idea=store.studioIdea(p);
+    const draft=ideaProduction(idea);
+    if(!draft||idea.intro_mission||store.production.latest(p)||draft.seed!==query.get('proposal'))
+      throw new StudioError('Reopen the current idea to see its latest plan.',409);
+    const row=draft.outputs[Number(query.get('piece'))];
+    if(!row||['book','other'].includes(row.kind))throw new StudioError('Choose a visual piece.',404);
+    const choices=preparedChoices({vision:idea.body,outputs:draft.outputs},{...row,id:'preview'});
+    return play?selected(query.get('option'),choices):{row,choices};
+  }
+  const result=read();
+  if(play)return tryGame(result,response,read);
+  const rows=settings(store,result.choices);
+  response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});
+  return response.end(JSON.stringify({title:formats[result.row.kind],rows}));
+}
+
+export function playPicture(p,tools){
+  const {store,query,response,check}=tools;
+  if(query.has('proposal'))return tryProposal(p,tools);
   if(query.size!==2||!query.has('revision')||!query.has('option'))
     throw new StudioError('Choose one preview from this idea.');
   const fields=Object.fromEntries(query);
@@ -122,9 +149,10 @@ export function startPicture(store,p,fields){
   return '/studio/projects/'+target+preparedChoices(saved,piece)[option].path;
 }
 
-export function sharedPictures(outputs){
-  if(!outputs?.some(row=>!['book','other'].includes(row.kind)))return;
-  return {shared:true,levels:outputs.some(row=>playKinds.includes(row.kind))};
+export function sharedPictures(outputs,proposal){
+  const pieces=outputs?.flatMap((row,index)=>['book','other'].includes(row.kind)?[]:[{index,label:formats[row.kind]}]);
+  if(!pieces?.length)return;
+  return {shared:true,levels:outputs.some(row=>playKinds.includes(row.kind)),proposal,pieces};
 }
 
 export function picturePlayers(pass,e){
@@ -140,6 +168,9 @@ export function picturePlayers(pass,e){
 export function picturePanel(base,pass,e){
   if(!pass)return '';
   const {rows=[],id,revision,title='',shared}=pass;
+  const picks=pass.proposal?`<label data-ip-trial${pass.pieces.length===1?' hidden':''}><span>Preview a piece</span>
+      <select data-ip-pick>${pass.pieces.map(({label,index})=>`<option value="${index}" data-ip-url="${base}/production/first?proposal=${pass.proposal}&amp;piece=${index}">${e(label)}</option>`).join('')}</select>
+    </label>`:'';
   const content=`<div class="ip-monitor" data-guide-clear>
       <div class="ip-picture" data-ip-frame hidden></div>
       <div class="ip-controls" data-ip-controls hidden>
@@ -152,6 +183,7 @@ export function picturePanel(base,pass,e){
       <p data-ip-message role="status"></p>
     </div>
     <div class="ip-next" data-guide-clear>
+      ${picks}
       <label><span data-ip-title>${e(title)} · Start in</span>
         <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}"${entry.picture?.kind==='landscape'?' data-ip-landscape':''} data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
       </label>
@@ -159,6 +191,10 @@ export function picturePanel(base,pass,e){
         <p data-ip-summary></p>
         <p data-ip-tip></p>
       </div>
+      ${pass.proposal?`<div class="ip-decide" data-ip-trial>
+        <a class="action" href="#shared-plan">Review the plan ↓</a>
+        <small>Try a starter here. Save the plan below to edit it. Nothing goes to the crew.</small>
+      </div>`:''}
       ${shared?'':'<button type="submit" class="action">Save plan and open editor →</button><small>Private draft. Previewing here leaves the plan and crew untouched.</small>'}
     </div>`;
   if(shared)return `<div class="ip-start" data-saved-picture hidden>${content}</div>`;

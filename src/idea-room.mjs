@@ -436,7 +436,7 @@ export function ideaRoom(project, idea, options) {
   const resume = chosen || options.saved;
   const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e,options.draftId):'';
   const first=!resume&&!current&&!idea.direction&&!together?options.firstPictures?.():null;
-  const pictures=first??sharedPictures(together?.outputs);
+  const pictures=first??sharedPictures(together?.outputs,!resume&&!current?together?.seed:undefined);
   if(pictures?.levels||first?.rows.some(r=>r.picture.kind==='level'))options.allowPlayer?.();
   const pictureFirst=preview&&!together?.saved&&together?.outputs.some(r=>['animation','feature','stopmotion'].includes(r.kind));
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;

@@ -290,7 +290,7 @@ function passagePreview(section){
 
 // Each link still jumps to its own editor panel without script. Enhance
 // just this control so a different piece never resets a pitch or rule.
-function choosePiece(section){
+function choosePiece(section,index){
   const picker=section?.querySelector('[data-piece-picker]');
   if(!picker)return;
   const tabs=[...picker.querySelectorAll('[data-choose-piece]')];
@@ -329,7 +329,7 @@ function choosePiece(section){
       tabs[index].focus();
     });
   });
-  activate(tabs.find(tab=>tab.hash===location.hash)??tabs.find(tab=>tab.hash==='#make-'+picker.dataset.piecePicker)??tabs[0]);
+  activate(tabs[index]??tabs.find(tab=>tab.hash===location.hash)??tabs.find(tab=>tab.hash==='#make-'+picker.dataset.piecePicker)??tabs[0]);
   // Once there is a plan, keep the alternate starts accessible without
   // competing with it. Move the original nodes with their controls intact.
   const team=document.querySelector('.idea-room > :is([data-idea-choices],[data-idea-team])');
@@ -365,7 +365,8 @@ shared?.addEventListener('submit',async event=>{
     if(!saved||saved.querySelector('form'))throw new Error();
     const inside=shared.contains(document.activeElement)||document.activeElement===document.body;
     shared.closest('[data-shared-plan]').replaceWith(saved);
-    choosePiece(saved);
+    const trial=document.querySelector('[data-ip-pick][data-engaged]');
+    choosePiece(saved,trial?.value);
     if(document.querySelector('#idea-discussion [data-meeting]'))
       saved.querySelector('a[href="#idea-discussion"]').textContent='See discussion';
     offerSuggestions();
