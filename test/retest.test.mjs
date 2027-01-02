@@ -1,9 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {randomUUID as id} from 'node:crypto';
+import {createHash,randomUUID as id} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {openStudio} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
@@ -16,11 +19,11 @@ import {initial} from '../src/levels/track.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const text='I lost sight of the lantern.\r\nWait for me. <b>Private words</b>';
-async function fixture(t,mode='game'){
+async function fixture(t,mode='game',database){
   const dir=await mkdtemp(join(tmpdir(),'gb-retest-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const webBuilds=createWebBuilds({storageDirectory:join(dir,'builds')});
-  const ctx=await studio(t,{webBuilds,runner:{validateTask(){},async listAgents(){return [specialistConsultant]}}});
+  const ctx=await studio(t,{webBuilds,runner:{validateTask(){},async listAgents(){return [specialistConsultant]}}},database);
   const {store,send}=ctx;
   const p=store.createProject({title:'Private project',creator:'Director',media:mode==='game'?'game':'film',description:'Secret premise.'});
   const base='/studio/projects/'+p;
@@ -89,6 +92,125 @@ for(const [mode,team] of Object.entries({
   assert.deepEqual(studioWorkReview(store,p,subject),draft);
   assert.equal(store.canvasNote(p,note).revision_id,revision);
   store.postBrief(p,{id:id(),brief:draft.question},undefined,undefined,{studioWork:subject});
+});
+
+test('a private check belongs to one note and can open exactly one finding only after reproduction',async t=>{
+  const {store,p,revision,note,base,other,send,origin}=await fixture(t);
+  const path=base+'/checks/'+note;
+  const duplicate=store.postBrief(p,{id:id(),brief:'Same version.'},{revisionId:revision,source:'web'});
+  const otherPath='/studio/projects/'+other+'/checks/'+note;
+  const plain=store.postBrief(p,{id:id(),brief:'No game.'},{revisionId:revision,source:'revision'});
+  const fields={id:id(),result:'unsure',method:'own',observed:'The prompt stayed visible. <b>One try.</b>'};
+  const input={title:'Turn prompt',expected:'Clear the prompt after reaching the gate.'};
+  const go=(key,patch)=>send(path+'/'+key+'/finding',patch);
+  assert.equal((await send(otherPath)).status,404);
+  assert.equal((await send(base+'/checks/'+plain)).status,404);
+  assert.ok((await send(path,fields,false)).status>=300);
+  assert.equal((await send(path,fields,true,origin+'.other')).status,403);
+  for(const patch of [{id:'broken'},{method:'never'},{result:'pass'},{observed:' '},{observed:'☺'.repeat(1301)},{title:'skip'}]){
+    const r=await send(path,{...fields,...patch});
+    assert.ok([400,409].includes(r.status));
+  }
+  assert.equal(store.noteChecks.get(p,note).count,0);
+  for(let n=0;n<2;n++)assert.equal((await send(path,fields)).headers.get('location'),path+'?show='+fields.id+'#result-'+fields.id);
+  assert.equal((await send(path,{...fields,observed:'A different observation.'})).status,409);
+  assert.equal((await send(base+'/checks/'+duplicate,fields)).status,409);
+  assert.equal((await go(fields.id,input)).status,409);
+  assert.equal((await send(path+'?page=2')).status,400);
+  assert.equal((await send(path+'?page=1&page=1')).status,400);
+  assert.equal((await send(path+'?show='+id())).status,404);
+  assert.equal(store.noteChecks.get(p,note).count,1);
+  for(let i=0;i<6;i++){
+    const key=store.noteChecks.save(p,note,{...fields,id:id(),result:'clear'});
+    assert.throws(()=>store.noteChecks.openFinding(p,note,key,input),e=>e.status===409);
+  }
+  assert.deepEqual(store.noteChecks.get(p,note,{show:fields.id}).history.map(r=>r.id),[fields.id]);
+  const markup=await (await send(path+'?show='+fields.id)).text();
+  assert.ok(markup.includes('Newer checks')&&!markup.includes('<b>One try.</b>'));
+  const check=store.noteChecks.save(p,note,{...fields,id:id(),observed:'The prompt is still there.',result:'reproduced'});
+  assert.equal((await go(check,{...input,expected:' '})).status,400);
+  assert.equal((await go(check,{...input,observed:'Invented.'})).status,400);
+  assert.equal((await send(base+'/checks/'+duplicate+'/'+check+'/finding',input)).status,404);
+  assert.equal((await send(otherPath+'/'+check+'/finding',input)).status,404);
+  assert.equal(store.workbench.list(p,revision,1).rows.length,0);
+  const out=await go(check,input);
+  const [finding]=store.workbench.list(p,revision,1).rows;
+  assert.equal(out.headers.get('location'),base+'/workbench/'+finding.id);
+  assert.equal((await go(check,input)).headers.get('location'),out.headers.get('location'));
+  assert.equal((await go(check,{...input,title:'Different.'})).status,409);
+  assert.equal(store.workbench.list(p,revision,1).rows.length,1);
+  assert.equal(store.noteChecks.forFinding(other,finding.id),undefined);
+  assert.equal(store.noteChecks.forFinding(p,finding.id).id,check);
+  assert.equal(store.noteChecks.get(p,duplicate).count,0);
+  assert.equal(store.missions.list(p,1).length,0);
+});
+
+test('only a completed shared suggestion for the exact note can be credited, even when a reply changes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-method-'));
+  const filename=join(dir,'studio.sqlite');
+  const {store,p,revision,note,subject,draft}=await fixture(t,'film',filename);
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const scopeId=store.missions.saveScope(p,{workspace:dir,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  const mission=store.missions.draftCanvasQuestion(p,{kind:'direct',requestId:id(),scopeId,roleIds:draft.crew,
+    studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  const [task]=store.missions.details(p,mission).tasks;
+  const duplicate=store.postBrief(p,{id:id(),brief:'Same mark.'},{revisionId:revision,source:'preview',positionMs:'875'});
+  assert.equal(store.noteChecks.get(p,note).methods.length,0);
+  const db=new DatabaseSync(filename);
+  try{
+    db.prepare(`INSERT INTO mission_run (task_id,state,answer,updated_at) VALUES (?,'completed','Try once in silence.',0)
+      ON CONFLICT(task_id) DO UPDATE SET state=excluded.state,answer=excluded.answer`).run(task.id);
+    const [offer]=store.noteChecks.get(p,note).methods;
+    assert.equal(offer.task,task.id);
+    assert.equal(store.noteChecks.get(p,duplicate).methods.length,0);
+    const input={id:id(),method:offer.key,observed:'The gesture reads clearly.',result:'clear'};
+    const denied=()=>assert.throws(()=>store.noteChecks.save(p,note,{...input,id:id()}),e=>e.status===409);
+    assert.throws(()=>store.noteChecks.save(p,duplicate,input),e=>e.status===409);
+    db.prepare('INSERT INTO specialist_message VALUES(?,?,?,?,?,?,NULL)').run(id(),p,draft.crew[0],'Unshared.',mission,'now');
+    denied();
+    assert.equal(store.noteChecks.get(p,note).methods.length,0);
+    db.prepare('UPDATE specialist_message SET shared_at=1 WHERE mission_id=?').run(mission);
+    store.noteChecks.save(p,note,input);
+    assert.equal(store.noteChecks.get(p,note).history[0].advice.body,offer.body);
+    db.prepare("UPDATE mission_run SET answer='Try a different check.' WHERE task_id=?").run(task.id);
+    denied();
+    const recorded=store.noteChecks.get(p,note).history[0];
+    assert.equal(recorded.advice,undefined);
+    assert.equal(recorded.observed,input.observed);
+  }finally{db.close()}
+});
+
+test('a marked gameplay check on schema 269 survives upgrade, finding and relocated restore with its clip',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-check-link-'));
+  let app;
+  t.after(async()=>{try{app?.close()}catch{}await rm(dir,{recursive:true,force:true,maxRetries:3})});
+  const host=join(dir,'from'),db=join(host,'studio.sqlite'),archive=join(dir,'archive'),target=join(dir,'restored');
+  await mkdir(join(host,'library'),{recursive:true});
+  app=openStudio(db);
+  const p=app.createProject({media:'game',title:'Barn doors',creator:'Maker',description:'A double door.'});
+  const revision=app.addRevision(p,{label:'Door one',destination:'external',url:'https://example.test/',notes:'First passage.'});
+  const clipId=id(),bytes='Synthetic clip attachment',sha256=createHash('sha256').update(bytes).digest('hex');
+  app.library.saveGameplayFootage(p,revision,{id:clipId,kind:'video',filename:'clip.mp4',preview:'video/mp4',size:bytes.length,sha256},
+    {inputSha256:sha256,durationSeconds:2});
+  await writeFile(join(host,'library',clipId),bytes);
+  const note=app.postBrief(p,{id:id(),brief:'The door looks closed.'},{revisionId:revision,source:'clip',positionMs:'0',clipId});
+  app.close();
+  const old=new DatabaseSync(db);
+  try{old.exec('DROP TABLE note_check; PRAGMA user_version=269;')}finally{old.close()}
+  app=openStudio(db);
+  const check=app.noteChecks.save(p,note,{id:id(),result:'reproduced',method:'own',observed:'Black at the start.'});
+  const finding=app.noteChecks.openFinding(p,note,check,{title:'Missing first frame',expected:'See the door.'});
+  app.close();
+  await backupStudio(host,archive);
+  await restoreStudioBackup(archive,target);
+  app=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.equal(app.noteChecks.get(p,note).history[0].finding_id,finding);
+    assert.equal(app.noteChecks.forFinding(p,finding).position_ms,0);
+    assert.equal(app.workbench.details(p,finding).item.clip_id,clipId);
+    assert.equal(app.workbench.details(p,finding).item.frame_ms,null);
+    assert.equal(await readFile(join(target,'library',clipId),'utf8'),bytes);
+  }finally{app.close()}
 });
 
 test('long creator notes stay unedited, share only a visible excerpt and keep unsupported reports out',async t=>{

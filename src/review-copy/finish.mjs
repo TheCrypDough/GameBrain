@@ -56,6 +56,7 @@ function notes(base,id,{count,page,start,rows}){
       <p dir="auto" class="prose">${e(body)}</p>
       <div class="finish-line"><a href="${base}/canvas?note=${id}">Open original</a>
       <a href="${base}/canvas?studioWork=retest.${id}">Plan a retest</a>
+      <a href="${base}/checks/${id}">Check this note</a>
       ${mission?`<a href="${base}/missions/${mission}">Latest crew question</a>`:''}</div>
     </article>`).join('')}
     <div class="finish-line">${page>1?`<a href="${open(page-1)}">Newer notes</a>`:''}

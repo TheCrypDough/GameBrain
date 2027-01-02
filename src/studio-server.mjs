@@ -354,6 +354,7 @@ import { defaultEditRate } from './joins/timing.mjs';
 import { measuredFilm, reviewRoute } from './review-copy/route.mjs';
 import { reviewKind } from './review-copy/game.mjs';
 import { finishRoute } from './review-copy/finish.mjs';
+import {noteCheckRoute} from './review-copy/check-page.mjs';
 import { editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -796,6 +797,7 @@ const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const finishDesk = new RegExp(`^/studio/projects/(${uuid})/finish(?:/(find))?$`);
+const checkPath = new RegExp(`^/studio/projects/(${uuid})/checks/(${uuid})(?:/(${uuid})/finding)?$`);
 const copyRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/(review-copy|play-copy)(?:/(download|read|save))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
@@ -5562,15 +5564,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             startup: { platform: runner.desktopStartupPlatform, scope, runs: store.missions.comparisonStartupChecks(projectId, id) }
           }));
         }
-        const copyMatch = path.match(copyRoute), finish = path.match(finishDesk);
-        if(copyMatch||finish){
-          back=finish?'/studio/projects/'+finish[1]+'/finish'
+        const copyMatch = path.match(copyRoute), finish = path.match(finishDesk), noteCheck = path.match(checkPath);
+        if(copyMatch||finish||noteCheck){
+          back=noteCheck?'/studio/projects/'+noteCheck[1]+'/checks/'+noteCheck[2]
+            :finish?'/studio/projects/'+finish[1]+'/finish'
             :'/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/'+copyMatch[3];
           if(copyMatch&&url.search)throw new StudioError('Open the selected review copy.');
           const check=()=>{
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           };
           const tools={store,request,response,reviewMedia,webBuilds,formData,page,redirect,check};
+          if(noteCheck)return await noteCheckRoute(noteCheck,{...tools,query:url.searchParams});
           if(finish)return await finishRoute(finish,{...tools,query:url.searchParams,runner});
           return await reviewRoute(copyMatch,tools);
         }
@@ -6160,6 +6164,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && id && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
+            details.noteCheck=store.noteChecks.forFinding(projectId,id);
             const canReproduce = details.item.feedback_id && !details.baseline && Boolean(workbench.reportedBuild(projectId, id));
             const reply = details.item.feedback_id && store.feedbackFollowups.forFinding(projectId, details.item.feedback_id);
             const reporter = details.item.feedback_id && workbench.reporterNote(projectId, id);

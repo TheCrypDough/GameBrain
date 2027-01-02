@@ -1178,6 +1178,7 @@ export function liveCanvasPage(project, settings) {
             : note ? `<blockquote data-viewer-note>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
           ${note?.brief_id&&['preview','clip','web'].includes(note.source)?`<div class="row" data-retest-links>
             <a class="quiet" href="${base}/canvas?studioWork=retest.${e(note.brief_id)}">Plan a retest with the crew</a>
+            <a href="${base}/checks/${e(note.brief_id)}">Check this note</a>
             <a href="${base}/finish?revision=${e(note.revision_id)}">Finish &amp; share</a>
           </div>`:''}
           ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}

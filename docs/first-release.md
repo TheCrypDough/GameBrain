@@ -3378,6 +3378,10 @@ On **Finish & share**, open **Canvas notes on this version**. This list includes
 
 The default question gives the type of work, any time mark and recognized settings or point in play. To include the comment, open the disclosure, read the excerpt and check **Use this text for the draft** before drafting. A previous draft stays intact until you clear it. Each specialist gets a separate assignment when you use the unchanged draft with separate replies. Edited questions and handoffs use the whole message. On the local structured path each specialist chooses a test and what to record. Try the suggestion on the original version. The suggestion itself cannot pass QA or approve a release.
 
+**Check this note** is available from the saved note on Canvas and on Finish & share. Reopen the same build or footage in another tab. Choose your own check or a recent shared crew suggestion. Save what you tried and saw, even if you couldn’t reproduce the issue. These observations belong to this note and stay in the private project.
+
+If you reproduced a problem, **Send to Workbench** lets you add a title and the result you expected. The finding contains your observation and stays on the original version. The team can use that information. The viewer’s mark leads back to the original note and is separate from any evidence you capture. Use Workbench to test a later version. Your original check stays available even after a fix.
+
 ### Offline playtest
 
 Open **Play** on the private revision and choose **Offline playtest**. Download the permanent copy only if you can share the entire build, including the art, media, hidden branches and credits.
