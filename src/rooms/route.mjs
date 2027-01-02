@@ -181,6 +181,8 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   if(request.method!=='GET')throw new StudioError('Open a room plan.',405);
   if(id)return data(rooms.latest(p,key,id));
   const draft=scanDraft(store,p,key,query);
+  if(query.has('floor')&&(query.size!==1||!query.get('floor')))throw new StudioError('Choose the saved floor to edit.');
+  const floor=query.has('floor')?rooms.latest(p,key,query.get('floor')):null;
   if(draft)response.setHeader('Cache-Control','private, no-store');
   const version=rooms.latest(p,key),entries=photoEntries(store,p,key,version,query);
   const skies=daylightMeter&&libraryFiles?store.library.skySources(p).map(row=>({
@@ -190,5 +192,5 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
   secure();
   return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,canFilm:!!filmPrinter?.ready,films:store.roomMovies.list(p,key),back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),blocks:store.blocks.history(p,key),
-    state:{pictures,skies,...(draft&&{draft}),canMatch:!!cameraFit,version,entries,history:rooms.history(p,key),practice:!site}}));
+    state:{pictures,skies,...(draft&&{draft}),...(floor&&{floor}),canMatch:!!cameraFit,version,entries,history:rooms.history(p,key),practice:!site}}));
 }

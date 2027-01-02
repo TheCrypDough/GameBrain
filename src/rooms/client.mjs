@@ -20,8 +20,8 @@ import { button,node,numeric,inspector,cameraControls,proposal } from './control
 const root=document.querySelector('[data-rooms]');
 const $=s=>root.querySelector('[data-'+s+']');
 const all=s=>[...root.querySelectorAll('[data-'+s+']')];
-const {pictures,version,history,practice,entries,draft:scan,skies=null}=JSON.parse($('state').value);
-const path=root.dataset.path;
+const {pictures,version,history,practice,entries,floor,draft:scan,skies=null}=JSON.parse($('state').value);
+const path=root.dataset.path,locationPath=$('location').getAttribute('href');
 const map=mapView($('map')),board=$('world');
 const keys=new Set(),requested=new Map();
 let saved=version,plan=layout(version?.plan??(practice?observatory():empty()));
@@ -221,6 +221,9 @@ function status(){
   syncLight();
   dirty=JSON.stringify(plan)!==(saved?JSON.stringify(saved.plan):initial);
   if(scan)$('from-scan').hidden=!converting();
+  const available=saved&&!dirty&&plan.floors.length;
+  $('location').href=locationPath+(available?'?plan='+saved.id:'');
+  $('location').textContent=available?'Connect floors · v'+saved.revision:'Connect floors';
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
@@ -671,7 +674,7 @@ async function savePlan(){
     const json=await res.json();
     if(!res.ok)throw new Error(json.error||'Plan could not be saved.');
     saved=json.version;revisions(json.history);
-    if(scan&&location.search)window.history.replaceState(null,'',path);
+    if((scan||floor)&&location.search)window.history.replaceState(null,'',path);
     // A visit belongs to the saved layout that opened it. Don't try to
     // replay the old arrival against a newly saved layout on reload.
     if(saved.id!==version?.id&&new URLSearchParams(location.search).has('at'))
@@ -760,7 +763,9 @@ if(firstShot){
   $('sun').value='sunset';
   $('view').after($('message'));
 }
-if(scan){
+if(floor&&floor.id!==version?.id){
+  replace(floor.plan,'Editing floor v'+floor.revision+'. Save a new plan, then choose it in Connect floors.');
+}else if(scan){
   replace(scan.plan,'Walk the route before saving.');
   if(!converting())note('This layout already matches the scan.');
 }else{

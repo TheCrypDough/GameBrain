@@ -3697,6 +3697,18 @@ For a real location, open **Draw a layout & walk through** from a saved place. T
 
 This editor works on one level. Its outdoor set, light, quality and photo overlay are temporary viewing choices. WebGL 2 powers the 3D view. Above 64 furnishings the preview simplifies furniture. The plan, marks and revisions still work without a GPU preview. Run `node --test test/room.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` for the drawing, saved version, mobile browser, 3D walk, shot and geometry checks.
 
+### Connect floors in an editable location
+
+From **Build a place**, choose **Connect floors**. In Rooms you can start from the current saved plan. For your first test, draw an 8 × 10 m room with the Room tool and choose **Save plan**. Use it twice, or choose two different saved floors. You can also start with layouts converted from different floors of a scan.
+
+1. Pick a lower and an upper plan. **Fit stairs** looks for a clear strip on both. Tap either drawing to move the gold centre. The two centres will be directly above one another. The arrow points upstairs. Use the same centre for plans that already share coordinates.
+2. Set floor spacing, length and bearing in metres and degrees. The spacing includes any ceiling and space for the next slab. **Find a clear spot** keeps those measurements. The dashed area includes both landings. A redrawn wall, low ceiling or furnishing may need attention in Rooms.
+3. Choose **Walk in 3D**. Move with W A S D or the thumb pad. Drag to look. Q and E turn. Try **Watch climb**, take control partway up and walk back down. **Start upstairs** reverses the shot. Reset brings you back to the selected landing.
+4. Add up to five floors. Each additional flight needs a separate clear strip on the middle plan. Walk between flights to check the route. A successful fit only checks the stairs and their landings.
+5. Name the location and save. Use **Edit this plan** to change one of the floors in Rooms. After saving that plan, refresh the list and choose the new revision. **Save as new** keeps an alternate layout separate. Reopen any saved location by its private link.
+
+The stairwell cuts through the upper slab and any lower ceiling in the connected view. Source drawings, scans and photo references stay separate. Stairs and guardrails are for a virtual set. Keep track of which dimensions were measured and which were inferred.
+
 ### Play the layout offline
 
 Open **Layout & walk → Play offline or take to an engine** in a game or a film. Choose **Playable page**. Set a title for this copy or leave it blank. Choose **Walk** to change lighting, detail and surroundings before export. The page uses the saved geometry and camera marks. In a registered layout, turn on the model only if you can distribute that view and provide the credit for this copy. Switching the download format clears the model choice.
@@ -4008,7 +4020,7 @@ Approve a saved camera pass with player walls. Open **Build an editable room** a
 
 Walk between the marks. Try a door, move a wall and check the frame in Film. The conversion lays the selected visit flat, keeping local wall coordinates, stop positions, lenses, eye heights and timing. A rectangular stone slab, 2.4 m walls and 2.1 m door heights are estimates. Two successive wall segments aligned across a standard traced gap (0.9, 1.1 or 1.6 m) become one wall with a door you can edit. Check every gap. Short segments, stops or structures outside Rooms limits need adjustment in the scan.
 
-**Save plan** checks the scan approval and pinned source again, then creates a separate layout revision. Earlier plans stay in history. The point cloud, notes, other floors, lift, stairs and per-frame camera edits stay in the scan. Changes in Rooms stay there. Try the layout in a game kit or open it in Blender. A walk through the inferred set checks clearances in the model only.
+**Save plan** checks the scan approval and pinned source again, then creates a separate layout revision. Earlier plans stay in history. The point cloud, notes, other floors, lift, stairs and per-frame camera edits stay in the scan. To join two saved layouts, open [Connect floors](#connect-floors-in-an-editable-location) and fit a new staircase. Changes in Rooms stay there. Try the layout in a game kit or open it in Blender. A walk through the inferred set checks clearances in the model only.
 
 #### Connect floors in a scan
 

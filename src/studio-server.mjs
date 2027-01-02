@@ -185,6 +185,7 @@ import { sheets as markerSheets } from './survey/target-sheets.mjs';
 import { reconstructionRoute,serveReconstruction } from './reconstruction/route.mjs';
 import { reconstructionWorker as createReconstructionWorker } from './reconstruction/worker.mjs';
 import { roomRoute,serveRoom } from './rooms/route.mjs';
+import {locationRoute,serveLocation} from './rooms/location-page.mjs';
 import { blockRoute,serveBlocks } from './blocks/route.mjs';
 import { createLayoutExporter } from './rooms/export.mjs';
 import { placeRoute,servePlace } from './places/route.mjs';
@@ -611,6 +612,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/first-controls.mjs','story-lab/first-file.mjs','story-lab/first-desk.mjs',
   'story-lab/first-cut.mjs','story-lab/first-download.mjs','story-lab/film-times.mjs',
   'story-lab/what-if.mjs','story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/join-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
+  'rooms/flights.mjs','rooms/stair-walk.mjs','rooms/stair-mesh.mjs','rooms/landing-map.mjs','rooms/location-view.mjs','rooms/location-client.mjs','rooms/location.css',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'screenplay/sequence-client.mjs','screenplay/sequence-plan.mjs',
   'bloodshot/word-lock.mjs','bloodshot/detail-team.mjs','bloodshot/detail-desk.mjs','bloodshot/detail-editor.mjs','bloodshot/detail-path.mjs','bloodshot/detail-window.mjs','bloodshot/detail-export.mjs','bloodshot/detail-player.mjs','bloodshot/follow-window.mjs',
@@ -2378,6 +2380,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             filmPrinter,libraryFiles,webBuilds,cutExporter,render:storyLabPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
+        }
+        const locationMatch=path.match(locationRoute);
+        if(locationMatch){
+          back='/studio/projects/'+locationMatch[1]+'/places';
+          return await serveLocation(locationMatch,{store,formData,request,response,page,query:url.searchParams,check(){
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          }});
         }
         const blockMatch=path.match(blockRoute);
         const roomMatch=blockMatch??path.match(roomRoute);

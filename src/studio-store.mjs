@@ -423,8 +423,9 @@ import {assetRegister,registerSchema} from './register/store.mjs';
 import {takeSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
+import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 270;
+export const studioSchemaVersion = 271;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -742,6 +743,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 267) db.exec(matchSchema);
       if (version <= 268) db.exec(shotDecisionSchema);
       if (version <= 269) db.exec(checkSchema);
+      if (version <= 270) db.exec(connectedPlaceSchema);
     });
   } catch (error) {
     db.close();
@@ -1761,6 +1763,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     canvasNote: canvas.note,
     canvasNotes: canvas.notes,
     noteChecks:createNoteChecks(db,write,canvas,revision,workbench),
+    connectedPlaces:locationBook(db,write,project,library.places.rooms),
     filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,

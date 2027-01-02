@@ -33,9 +33,9 @@ function material(name,maps,quality){
   };
   return material;
 }
-function build(scene,plan,quality,maps,highlight){
+function build(scene,plan,quality,maps,highlight,geometry){
   const lookup=new Map();
-  for(const item of meshes(T,plan,quality)){
+  for(const item of meshes(T,plan,quality,geometry)){
     const {pos,normal,color,uv,index,spans,name}=item,g=new T.BufferGeometry();
     if(highlight)for(const span of spans)if(span.id===highlight){
       for(let i=span.begin;i<span.begin+span.vertices;i++)color.set([1.8,.33,.025],i*3);
@@ -138,7 +138,7 @@ function lighting(scene,plan,bounds,profile,quality){
     for(const v of hits.slice(0,quality==='full'?5:2)){
       const orb=v.kind==='model';
       const glow=new T.PointLight(orb?0xffb55e:0xffb159,orb?7.8:4.5,orb?6:4,1.8);
-      glow.position.set(v.at[0],v.height*(orb?.64:.876),-v.at[1]);scene.add(glow);
+      glow.position.set(v.at[0],(v.levelBase??0)+v.height*(orb?.64:.876),-v.at[1]);scene.add(glow);
     }
   }
 }
@@ -166,20 +166,20 @@ function contact(scene,plan){
   const shade=new T.MeshBasicMaterial({map,color:0x140f09,transparent:true,opacity:.58,depthWrite:false});
   const geometry=new T.PlaneGeometry(1,1);
   const entries=[];
-  for(const p of plan.props)entries.push([p.at,p.angle,p.width*1.9+.32,p.depth*1.75+.32]);
+  for(const p of plan.props)entries.push([p.at,p.angle,p.width*1.9+.32,p.depth*1.75+.32,p.levelBase]);
   for(const w of plan.walls){
     let edge=0;
     const a=bearing(w.a,w.b)*degree;
     function segment(end){
       const t=(end+edge)/2;
-      entries.push([[w.a[0]+t*Math.cos(a),w.a[1]+t*Math.sin(a)],a/degree,(end-edge)*1.43,w.thickness+.73]);
+      entries.push([[w.a[0]+t*Math.cos(a),w.a[1]+t*Math.sin(a)],a/degree,(end-edge)*1.43,w.thickness+.73,w.levelBase]);
     }
     for(const o of w.openings)if(o.kind==='door'){segment(o.center-o.width/2);edge=o.center+o.width/2;}
     segment(range(w.a,w.b));
   }
   const mesh=new T.InstancedMesh(geometry,shade,entries.length),dummy=new T.Object3D();
-  entries.forEach(([[x,n],angle,w,d],i)=>{
-    dummy.position.set(x,.004,-n);dummy.rotation.set(-Math.PI/2,angle*degree,0,'YXZ');
+  entries.forEach(([[x,n],angle,w,d,base=0],i)=>{
+    dummy.position.set(x,base+.004,-n);dummy.rotation.set(-Math.PI/2,angle*degree,0,'YXZ');
     dummy.scale.set(w,d,1);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
   });
   if(entries.length)scene.add(mesh);
@@ -201,7 +201,7 @@ function surveyCards(scene,cards){
   }
 }
 
-export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null,action=null}={}){
+export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null,action=null,geometry}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
   const profile=roomLight(plan,time,profiles);
@@ -213,7 +213,7 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   scene.fog=new T.FogExp2(profile.air,.0063);
-  const lookup=build(scene,plan,quality,maps,highlight);
+  const lookup=build(scene,plan,quality,maps,highlight,geometry);
   if(cards.length)surveyCards(scene,cards);
   const sky=horizon(scene,profile,bounds,coast);
   const animate=action?.(scene);
