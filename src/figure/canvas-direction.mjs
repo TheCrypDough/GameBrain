@@ -1,22 +1,24 @@
 import {optionContext} from '../option-rehearsal.mjs';
 import {stageSuggestions} from './pitch.mjs';
 import {setCues,movementIdea} from './set-direction.mjs';
-import {sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
+import {formats,sizes,heights,moves,focusModes,sets,lights} from './stage.mjs';
 import {stageStyles} from './stage-style.mjs';
 
-const names={size:sizes,height:heights,move:moves,focus:focusModes,style:stageStyles,light:lights,set:sets};
+const names={format:Object.fromEntries(Object.entries(formats).map(([id,[label]])=>[id,label])),
+  finish:stageStyles,size:sizes,height:heights,move:moves,focus:focusModes,style:stageStyles,light:lights,set:sets};
 
 // Only fixed controls enter the preview. Never interpolate a model's words
 // into a selector, a camera value, a saved stage or a provider request.
-export function canvasDirection({lines,frame,option,take},e){
+export function canvasDirection({lines,frame,option,take,settings},e){
   const pages=lines.map((line,index)=>{
-    const choices=stageSuggestions(line);
-    const cues=setCues(line),movement=movementIdea(line);
+    const exact=settings?.[index];
+    const choices=exact?[[exact.field==='style'?'finish':exact.field,exact.value]]:stageSuggestions(line);
+    const cues=exact?null:setCues(line),movement=!exact&&movementIdea(line);
     // An option is already staged with its whole set. Do not offer to
     // apply its changes again as if they were fresh suggestions.
-    const set=!option&&(cues.layout||cues.edits.length);
+    const set=!exact&&!option&&(cues.layout||cues.edits.length);
     function options(scene){
-      const buttons=choices.filter(([key])=>['set','light'].includes(key)===scene).map(([key,value])=>
+      const buttons=choices.filter(([key])=>['set','light','finish','format'].includes(key)===scene).map(([key,value])=>
         `<button type="button" data-fs-try="${key}" data-option="${value}" aria-pressed="false">${e(key==='lens'?value+' mm':names[key][value])}</button>`);
       return !buttons.length?'':`<div class="fs-try-options"><small>${scene?'Whole scene':'Current shot'}</small>${buttons.join('')}</div>`;
     }
@@ -51,7 +53,7 @@ export function canvasDirection({lines,frame,option,take},e){
     </article>`;
   });
   return `<details class="fs-advice" data-fs-advice open>
-    <summary>${option?'Team rehearsal':frame===undefined?'From Canvas':'Rehearsal from frame '+(frame+1)} · <span data-fs-for-shot></span></summary>
+    <summary>${option?'Team rehearsal':settings?'First pass':frame===undefined?'From Canvas':'Rehearsal from frame '+(frame+1)} · <span data-fs-for-shot></span></summary>
     ${optionContext(option,'film-stage',e)}
     ${option?`<p>Starting setup · ${e(take.labels.join(' / '))}</p>`:''}
     <div class="fs-try-nav">

@@ -1,5 +1,5 @@
 import {tryLens} from './stage-optics.mjs';
-import {shotStyle} from './stage-style.mjs';
+import {finishKey,shotStyle,stageProfile} from './stage-style.mjs';
 import {setCues,stageDirection,movementIdea,motionParts,motionDraft} from './set-direction.mjs';
 import {props,responseTriggers,responses} from './stage-dressing.mjs';
 
@@ -113,8 +113,8 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject,
     };
   });
   for(const box of all('motion-trial'))trials.push(tryMovement(box,{el,change,pause,refresh,frameObject,timeline,hint}));
-  const scene=key=>key==='light'||key==='set';
-  const field=key=>key==='style'?el('style'):el((scene(key)?'plan':'shot')+'="'+key+'"');
+  const scene=key=>['light','set','format','finish'].includes(key);
+  const field=key=>key==='style'||key==='finish'?el('style'):el((scene(key)?'plan':'shot')+'="'+key+'"');
   const lensMode=button=>button.closest('article').querySelector('[data-fs-lens-trial]').value;
   for(const node of all('lens-trial'))node.onchange=()=>{
     refresh();
@@ -139,7 +139,12 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject,
       return;
     }
     if(key==='lens')change((n,s)=>tryLens(s,lensMode(button),Number(button.dataset.option),shotOffset()));
-    else{
+    else if(key==='finish'){
+      // A first-pass style is a whole scene change. Preserve its pose rate
+      // and any later per-shot overrides, just as in the comparison.
+      el('scene-look').click();
+      change(n=>{n.plan.style={...stageProfile(button.dataset.option),step:n.plan.style?.step??1};});
+    }else{
       if(key==='style')el('shot-look').click();
       control.value=button.dataset.option;
       control.dispatchEvent(new Event(key==='style'?'change':'input'));
@@ -163,12 +168,13 @@ export function stageAdvice({el,all,change,refresh,pause,shotOffset,frameObject,
     for(const button of choices){
       const key=button.dataset.fsTry;
       let current=key==='style'?shotStyle(plan,shot)?.source:(scene(key)?plan:shot)[key];
+      if(key==='finish'&&finishKey(plan.style)===finishKey(stageProfile(button.dataset.option)))current=button.dataset.option;
       if(key==='lens'){
         const mode=lensMode(button);
         const held=mode==='distance'||mode==='zoom',zoom=mode==='zoom'||mode==='dolly';
         current=held===!!shot.distanceLens&&zoom===!!shot.endLens?(zoom?shot.endLens:shot.lens):null;
       }
-      const masked=plan.set==='key'&&(key==='focus'||key==='style');
+      const masked=plan.set==='key'&&(key==='focus'||key==='style'||key==='finish');
       const locked=shot.track&&key!=='style'&&!scene(key);
       button.disabled=blocked||!!locked||masked||field(key).disabled;
       button.setAttribute('aria-pressed',String(String(current)===button.dataset.option&&!masked));

@@ -17,6 +17,7 @@ import {pitchRoles} from './production/audience-choices.mjs';
 import { reviewPart } from './review-questions.mjs';
 import {continuityGuide} from './register/continuity-exercise.mjs';
 import {landingGuide} from './landscape/landing-exercise.mjs';
+import {starterSettings} from './production/starter-crew.mjs';
 import {variantGuide} from './production/choice-exercise.mjs';
 import { attachStudioWork, isReviewPost } from './creative-review.mjs';
 import { readIdea } from './idea-paths.mjs';
@@ -3845,13 +3846,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasQuestionSource,
     // Re-open only the lines the creator chose, including the exact answer
     // and its position. A rehearsal never needs a new message or a model.
-    canvasLines(projectId,raw) {
+    canvasLines(projectId,raw,editor) {
       if(typeof raw!=='string'||raw.length>800)throw new StudioError('Reopen your selection on Canvas.',409);
       const option=optionRehearsal(db,projectId,raw);
       if(option)return option;
       const {selection}=selectedReplies(db,projectId,selectionKeys(raw));
       const take=replyTake(db,projectId,selection.missionId);
-      return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line),...(take&&{take})};
+      const first=!take&&['level','scene'].includes(editor)&&starterSettings(db,projectId,selection,editor);
+      return {keys:selection.keys,lines:selection.quotes.map(quote=>quote.line),...(take&&{take}),...first};
     },
     canvasTeamSource,
     canvasOption,

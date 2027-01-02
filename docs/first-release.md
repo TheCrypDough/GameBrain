@@ -165,6 +165,8 @@ On Project home, open **Crew inbox**. The number counts active conversations wit
 
 **Combine replies** opens an eligible group of specialist answers in Canvas even after newer messages have filled the chat. Pick one line each from two or three specialists. Rehearse a short film, a playable scene, a level or a shot. You can also prepare a follow-up for a lead. Check the selected lines, recipients and model before sending.
 
+For a First pass team, select the **Try** line from each reply and open its matching editor. Level Studio starts on the same game with the original settings. Film Stage starts on the same set with its actors, light and shot order. Tap a proposed setting to try it and undo to compare. A scene look keeps the original pose rate. Only an exact match to a saved team exercise gets this shortcut.
+
 **File conversation** puts that group under **Filed**. A new reply brings the conversation back. You can also choose **Return to inbox**. Filing changes no creative decision, approval or task.
 
 ### Return to your last save

@@ -134,6 +134,38 @@ export function starterDiscussion(db,owner,subject,reply=null){
   return {review,post,suggestions,subject,choice};
 }
 
+// Resolve only a selected Try line from an actual first-pass exercise.
+// The project, menu digest, role, submitted answer and task must all agree.
+// Notes and exercises stay ordinary passages. Neither the author nor the
+// model can provide raw control names or a replacement editor document.
+export function starterSettings(db,p,{missionId,quotes},kind){
+  const link=db.prepare(`SELECT subject,version FROM creative_discussion
+    WHERE project_id=? AND mission_id=? AND subject GLOB 'starter.*'`).get(p,missionId);
+  if(!link)return;
+  let source;
+  try{source=starterDiscussion(db,p,link.subject,'mission.'+missionId);}
+  catch(error){
+    // A retired template can still be read as a conversation.
+    if(error instanceof StudioError)return;
+    throw error;
+  }
+  const {preview}=source.choice;
+  if(preview.kind!==kind||source.review.version!==link.version)return;
+  const menu=variations(preview);
+  const settings=quotes.map(q=>{
+    const row=source.suggestions.find(r=>r.sourceTask===q.postId&&r.key);
+    if(!row||q.index!==0||q.line!=='Try · '+row.side)return null;
+    const change=menu.find(entry=>entry.key===row.key);
+    if(!change)return null;
+    const {field,patch}=change;
+    return {field,value:field==='style'?patch.style.source:patch[field]};
+  });
+  if(!settings.some(Boolean))return;
+  const take=kind==='level'?{type:'game',genre:preview.genre,data:preview.data,labels:[]}:
+    {type:'film',frame:0,plan:preview.plan,a:preview.a,b:preview.b};
+  return {take,settings};
+}
+
 export const starterReview={
   label:'First pass',
   reference:resolve,
