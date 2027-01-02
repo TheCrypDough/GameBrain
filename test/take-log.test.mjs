@@ -149,6 +149,65 @@ test('search project footage offline in the tab and load only the chosen marked 
   assert.deepEqual(errors,[]);
 });
 
+test('contact sheet reads one visible page, distinguishes the saved frame from the midpoint and forgets old pictures',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:36000},async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-frames-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:root});
+  const {p,store,origin,accessKey}=await studio(t,{libraryFiles});
+  const movie=join(root,'color.mp4');
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=blue:r=24:s=1280x720:d=1',
+    '-vf','drawbox=color=red:t=fill:enable=lt(n\\,8)','-threads','2','-c:v','libx264',movie]);
+  const data=await readFile(movie),hash=createHash('sha256').update(data).digest('hex');
+  const add=async(title,mark=false)=>{
+    const file=id();
+    await writeFile(join(root,file),data);
+    const meta={title,label:'24 frames · 24 fps · silent',tool:'GameBrain · First pass upload',
+      credit:'First pass · Reference f3 · MP4 '+hash,rights:'Original'};
+    store.library.pinReviewedMovie(p,meta,{id:file,filename:mark?'first-pass.mp4':'preview.mp4',kind:'video',
+      preview:'video/mp4',size:data.length,sha256:hash},noop);
+    return file;
+  };
+  const last=await add('Oldest');
+  for(let i=0;i<8;i++)await add('Angle '+i);
+  const mid=await add('Dawn'),mark=await add('Sky',true);
+  const browser=await (await import('playwright-core')).chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:720},hasTouch:true});
+  page.setDefaultTimeout(6500);
+  const get=k=>page.locator('[data-fp-'+k+']'),pictures=get('list').locator('canvas');
+  const errors=[],views=new Set();
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.url().endsWith('/preview'))views.add(r.url().split('/').at(-2))});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+'/studio/projects/'+p+'/content/footage');
+  await get('count').filter({hasText:'11 clips'}).waitFor();
+  assert.equal(views.size,0);
+  await get('frames').tap();
+  await pictures.nth(9).waitFor();
+  assert.deepEqual([...views].slice(0,2),[mark,mid]);
+  assert.equal(views.size,10);
+  assert.ok(!views.has(last));
+  const colors=await pictures.evaluateAll(list=>list.map(c=>{
+    const [r,,b]=c.getContext('2d').getImageData(10,10,1,1).data;
+    return r>200?'red':b>200?'blue':'other';
+  }));
+  assert.deepEqual(colors,['red',...Array(9).fill('blue')]);
+  assert.ok(await page.evaluate(()=>innerWidth>=document.documentElement.scrollWidth));
+  await get('next').tap();
+  await pictures.first().waitFor();
+  assert.equal(await pictures.count(),1);
+  assert.ok(views.has(last));
+  await get('prev').tap();
+  await get('search').fill('Dawn');
+  await pictures.first().waitFor();
+  assert.equal(await pictures.count(),1);
+  assert.equal(await get('list').locator('button').count(),1);
+  await get('frames').tap();
+  assert.equal(await pictures.count(),0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a selected pin can start a shot once and suggests a time only inside the chosen trim',async t=>{
   const {p,other,store,send}=await studio(t,{libraryFiles:{checkFootage:async()=>{}}});
   const {pin}=slate(store,p),video=pin('Camera take'),another=pin('Other');
