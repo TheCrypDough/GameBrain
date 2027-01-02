@@ -1099,6 +1099,8 @@
     ['Bring the camera', 'In Earth Studio, export 3D Tracking Data with the camera and track points. Choose Global if you are unsure where the local axes start. Pick the JSON to see the path on this device.', '[data-earth-file]'],
     ['Find the moment', 'Move the frame slider to follow the flight. Choose a landmark and try Best framing. Check the real shot for walls or hills between the camera and your point.', '[data-earth-best], [data-earth-frame], [data-earth-file]'],
     ['Build the set', 'With Blender connected, keep the scene and its tracking file in Library. Use independent elevation and building data for the set.', '[data-earth-preview] .action, [data-earth-file]']]);
+  if (find('[data-splats] [data-link-survey]')) add('Build from a scan', [
+    ['Use all the levels', 'In Build an editable room, choose Connect the floors. Check where the lift stops appear on the plans. A new staircase is a design choice.', '[data-to-room] summary']]);
   if (find('[data-splats] [data-trail]')) add('Make a scan playable', [
     ['Walk every leg', 'Make a pass at player height, draw any walls and check each turn. A wall crossing or a path beyond the walking area needs an edit. Approve the picture after watching it.', '[data-verdict]'],
     ['Clue the next angle', 'Under Find the shot, write a clue for each camera mark after the first. Play in a new tab. Face mark aims you toward the spot. Match angle helps with the last turn.', '[data-trail]'],
@@ -1152,7 +1154,10 @@
     ['Keep a working scene', 'Open this set in another editor saves one ZIP. Use Film in the Godot project and choose Walk here on any picture. You can also edit levels in Blender or take the models to your engine.', '[data-set-kit]'],
     ['Give someone the camera', 'Use a saved route for a game on Canvas. The player can follow the marks, match the last shot or take control while watching. Review all the geometry before making a copy.', '[data-walk-game]']]);
   if (find('[data-location-editor]')&&!find('[data-route-editor]')) add('Connect floors', [
-    ['Pick your floors', 'Use a saved plan on both levels or choose two different ones. To start from scratch, open Rooms and save a large rectangle with the Room tool. Refresh plans when you return.', '[data-location-editor] [data-refresh]'],
+    ...(find('[data-survey-draft]') ? [
+      ['Keep the same position', 'The scan supplies the spacing. Tap a plan to move the gold stairs on both levels. Blue rings show where the scan used a lift.', '[data-survey]'],
+      ['Check the copy', 'Use Walk in 3D to test each flight. Saving makes one private room per level. You can then edit the estimates in Rooms.', '[data-survey-draft] [data-agree]']
+    ] : [['Pick your floors', 'Use a saved plan on both levels or choose two different ones. To start from scratch, open Rooms and save a large rectangle with the Room tool. Refresh plans when you return.', '[data-location-editor] [data-refresh]']]),
     ['Line up the stairs', 'Tap a clear area on each plan. The gold centres meet. Keep both dashed landing areas inside their rooms. Fit stairs tries a few lengths and directions.', '.fl-drawings'],
     ['Measure a floor', 'Floor spacing includes walls and any ceiling. The length runs along the floor. If the flight is too steep, make it longer or find a larger room.', '.fl-main [data-section]'],
     ['Walk both ways', 'Choose Walk in 3D. Try the steps, then turn around or start at the top. Take control during a moving shot to check the view. A third floor needs space for a different flight.', '.fl-tools [data-walk]'],

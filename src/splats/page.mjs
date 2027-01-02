@@ -1,5 +1,6 @@
 import { trailForm } from './trail-form.mjs';
-import { landings } from './storeys.mjs';
+import { landings,levelOf } from './storeys.mjs';
+import { surveyFloors } from './building.mjs';
 import { floorRuns,roomFromScan } from './room.mjs';
 import { photoForm,photoPanel } from './photo-page.mjs';
 import { axes } from './align.mjs';
@@ -184,11 +185,21 @@ function roomOffer({project,take,notes},e){
     }catch(error){return `<li>${e(row.label)} · ${e(error.message)}</li>`;}
   });
   if(!rows.length)return '';
+  const count=new Set(take.plan.stops.map(levelOf)).size;
+  let reason='';
+  if(count>1){
+    try{surveyFloors(take.plan,take.version);}
+    catch(error){reason=error.message;}
+  }
+  const survey='/studio/projects/'+project.id+'/places/floors?scan='+take.id+'&amp;review='+notes[0].id;
   return `<details class="gs-more sp-trail" data-to-room>
     <summary>Build an editable room</summary>
     <p>Open a private draft for one floor. Walk it, change the architecture or download a playable kit. Your existing layout stays in history.</p>
     <ul>${rows.join('')}</ul>
     <p>Brings the walls and camera stops on that visit. The floor outline, heights and doors are estimates. The scan itself, other levels, climbs, dense camera keys and notes stay here.</p>
+    ${count>1?`<h3>Keep the floors together</h3>
+      ${reason?`<p>${e(reason)}</p>`:`<p>Preview all levels at their original coordinates. Try a new stairwell before saving.</p>
+      <a data-link-survey href="${survey}" target="_blank" rel="noopener noreferrer">Connect the ${count} floors ↗</a>`}`:''}
   </details>`;
 }
 

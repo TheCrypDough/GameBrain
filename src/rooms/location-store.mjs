@@ -1,3 +1,4 @@
+import {surveyPreview,checkSurvey} from '../splats/building.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {connect,specification} from './flights.mjs';
 
@@ -15,7 +16,8 @@ export const connectedPlaceSchema=`
   PRAGMA user_version=271;
 `;
 
-export function locationBook(db,write,project,rooms){
+export function locationBook(db,write,project,places,captures){
+  const {rooms}=places;
   function source(p,id){
     const {plan,space,revision}=rooms.forCrew(p,id);
     const saved=rooms.latest(p,space,id);
@@ -54,7 +56,34 @@ export function locationBook(db,write,project,rooms){
   function open(p,id){
     const {series,version,parent,created,record}=row(p,id);
     const saved=assemble(p,record).saved;
-    return {id,series,version,parent,created,saved};
+    const first=JSON.parse(series===id?record:row(p,series).record);
+    const same=first.origin&&first.levels.length===saved.levels.length&&
+      saved.levels.every((key,i)=>key===first.levels[i])&&
+      saved.stairs.every((s,i)=>s.rise===first.stairs[i].rise&&s.from.every((n,j)=>n===s.to[j]));
+    return {id,series,version,parent,created,saved,...(first.origin&&{origin:{...first.origin,same}})};
+  }
+  function saveSurvey(p,fields){
+    const {id}=fields;
+    if(typeof id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))
+      throw new StudioError('Reopen the scan preview.');
+    return write(()=>{
+      const {origin,spec,floors}=checkSurvey(captures,p,fields);
+      const old=db.prepare('SELECT * FROM connected_place WHERE id=?').get(id);
+      if(old){
+        const first=JSON.parse(old.record);
+        if(old.project_id!==p||old.parent||JSON.stringify(first.origin)!==JSON.stringify(origin)||
+           JSON.stringify({...spec,levels:first.levels})!==JSON.stringify(specification(first)))
+          throw new StudioError('This save already belongs to another edit.',409);
+        return open(p,id);
+      }
+      // Keep each floor independently editable. Do not advance Design, a
+      // previously imported floor or another place's current revision.
+      const levels=floors.map(({plan})=>places.insertFloor(p,plan));
+      const saved=assemble(p,JSON.stringify({...spec,levels})).saved;
+      db.prepare('INSERT INTO connected_place VALUES(?,?,?,?,?,?,?)')
+        .run(id,p,id,1,null,JSON.stringify({...saved,origin}),new Date().toISOString());
+      return open(p,id);
+    });
   }
   function save(p,{id,parent,record}){
     if(typeof id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)||typeof parent!=='string')
@@ -69,7 +98,7 @@ export function locationBook(db,write,project,rooms){
           throw new StudioError('This save already belongs to another edit.',409);
         return open(p,id);
       }
-      if(before?.record===json)return open(p,parent);
+      if(before&&JSON.stringify(specification(JSON.parse(before.record)))===json)return open(p,parent);
       if(before&&db.prepare('SELECT 1 FROM connected_place WHERE project_id=? AND series=? AND version>?')
         .get(p,before.series,before.version))throw new StudioError('A newer version exists. Save a separate location or open the latest.',409);
       db.prepare('INSERT INTO connected_place VALUES(?,?,?,?,?,?,?)')
@@ -77,5 +106,6 @@ export function locationBook(db,write,project,rooms){
       return open(p,id);
     });
   }
-  return {source,options,history,open,save,stage:(p,id)=>assemble(p,row(p,id).record)};
+  return {source,options,history,open,save,saveSurvey,survey:(p,id,review)=>surveyPreview(captures,p,id,review),
+    stage:(p,id)=>assemble(p,row(p,id).record)};
 }

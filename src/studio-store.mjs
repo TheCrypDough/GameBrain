@@ -1038,7 +1038,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
-  const connectedPlaces=locationBook(db,write,project,library.places.rooms);
+  const walks=captures(db,write,project);
+  const connectedPlaces=locationBook(db,write,project,library.places,walks);
   const locationWalks=routeBook(db,write,connectedPlaces,library.places.rooms,insertRevision);
   const references=createReferences(db,write,project,storyboards,library.moves);
   const register=assetRegister(db,write,project,references);
@@ -1050,7 +1051,6 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);
   const locations=scouts(db,write,project,library);
-  const walks=captures(db,write,project);
   const manuscript=createManuscript(db,write,project,insertProject);
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library,manuscript);
   const storyPaths=createStoryPaths(db,write,storyLab,insertRevision);

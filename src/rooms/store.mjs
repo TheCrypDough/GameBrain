@@ -113,6 +113,10 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     const plan=parse(raw);
     return write(()=>commit(p,key,parent,plan));
   }
+  function firstFloor(p,key,plan){
+    if(!db.isTransaction||key==='design'||latest(p,key))throw new StudioError('Create a new place for this floor.',409);
+    return commit(p,key,'',parse(JSON.stringify(plan))).id;
+  }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,cameraRooms,partners,shapes,forCrew,pair,changes,marks:markBook(db,write,changes)};
+  return {latest,history,sources,save,firstFloor,scope,cameraRooms,partners,shapes,forCrew,pair,changes,marks:markBook(db,write,changes)};
 }
