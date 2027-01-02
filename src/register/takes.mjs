@@ -1,6 +1,8 @@
 import {isDeepStrictEqual} from 'node:util';
 import {choice,required,StudioError} from '../studio-fields.mjs';
 import {clipTimes} from '../content-store.mjs';
+import {reviewAnswers} from '../review-answers.mjs';
+import {takeCheck} from './takes-exercise.mjs';
 import {kinds} from './store.mjs';
 
 export const takeSchema=`
@@ -277,5 +279,15 @@ export function takeStore(db,write,{storyboards,library,refs}){
     const references=[...counts].map(([role,n])=>kinds[role][1]+' × '+n);
     return {row:{board,version,shot,slate,stage,start_ms,end_ms},review,references};
   }
-  return {index,open,get,log,review,decision,place};
+  function replies(p,anchor,id){
+    const {row,review}=decision(p,id);
+    if(row.board!==anchor.board||row.version!==anchor.version||row.shot!==anchor.shot)throw missing();
+    const take=get(p,review.take_id),mark=review.mark_ms;
+    const rows=reviewAnswers(db,p,'slate.'+id,review.revision).map(({author,body,role,kind})=>{
+      const check=kind==='slate'?takeCheck(role,mark,body):undefined;
+      return {author,body,check};
+    });
+    return {id,take:take.id,mark,rows,pinned:!!take.pinned};
+  }
+  return {index,open,get,log,review,decision,place,replies};
 }

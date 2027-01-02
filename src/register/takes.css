@@ -83,6 +83,20 @@
 .tk-saved:target{background:#343021;border-left-color:var(--accent)}
 .tk-saved>a{display:inline-flex;align-items:center;min-height:44px}
 .tk-saved p{white-space:pre-wrap}
+.tk-saved [data-tk-replies]{margin-top:8px}
+.tk-answers section{margin:10px 0;padding:14px 0 6px;border-top:1px solid var(--line)}
+.tk-answers b{color:var(--sea)}
+.tk-answers figure{margin:12px 0 0}
+.tk-answers figure canvas{display:block;width:100%;max-height:250px;object-fit:contain;background:#111}
+.tk-answers figcaption{font-size:.88rem;color:#dee0de;margin:6px 0}
+.tk-answers a{display:inline-flex;align-items:center;min-height:44px}
+.tk-answers .tk-beat{grid-template-columns:repeat(auto-fit,minmax(min(62px,100%),1fr))}
+.tk .tk-answers .tk-beat button{padding:2px;border-color:var(--line)}
+.tk .tk-answers .tk-beat button:is([aria-pressed=true],:hover,:focus-visible){border-color:var(--accent)}
+.tk .tk-answers .tk-beat span{font-size:.72rem}
+.tk .tk-answers .tk-beat button[aria-pressed=true] span{color:inherit}
+.tk .tk-answers .tk-beat b{font-size:.82rem;color:inherit}
+.tk-answers button[aria-expanded=true]{color:var(--accent)}
 .tk-direction{white-space:pre-wrap;max-height:13em;overflow:auto}
 .tk-monitors{background:#202523;padding:16px 18px;border-top:2px solid var(--sea)}
 .tk-monitors [data-sides="1"]{grid-template-columns:minmax(0,700px);justify-content:center}

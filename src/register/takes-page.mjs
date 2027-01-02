@@ -258,17 +258,19 @@ function takeCard({root,base,available,current,suggestion},row,video,e){
       <small>${decisions[h.decision]} · Decision ${h.revision} · ${h.saved.slice(0,10)}</small>
       <p dir="auto">${mark?(row.pinned&&available?`<button type="button" class="quiet" data-jump="${h.mark_ms}">${mark} s ↑</button> `:mark+' s · '):''}${e(h.note)}</p>
       <div class="tk-line"><a href="${root}/canvas?studioWork=slate.${h.id}">Ask the crew about this decision →</a>
+        <button class="quiet" type="button" aria-expanded="false" data-responses="${slot(base,row.board,row.version,row.shot)}?crew=${h.id}">Show replies</button>
         <a href="${root}/decisions?shot=take.${h.id}">Directing rule →</a></div>
+      <section data-tk-replies hidden aria-label="Replies to decision ${h.revision}"></section>
     </div>`;
   }
   return `<article id="take-${row.id}" data-take="${row.id}" data-file="${row.pinned&&available?preview(row.asset_id,row.file):''}"
       data-in="${row.start_ms}" data-out="${row.end_ms}" data-code="${row.slate}" data-last-mark="${row.mark_ms??''}">
     <header class="tk-line"><h3>${row.slate}</h3>${badge(row,video)}
       ${available&&row.pinned?'<a href="#compare" data-show>Watch ↑</a>':''}</header>
-    <p><a href="/studio/library/assets/${row.asset_id}#version-${row.file}">${e(row.filename)} · ${e(row.label)}</a>
+    <p><a data-clip-version href="/studio/library/assets/${row.asset_id}#version-${row.file}">${e(row.filename)} · ${e(row.label)}</a>
       · ${range(row)} · ${stages[row.stage]}${row.pinned?'':' · Pin this version again to watch or place it.'}</p>
     <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
-    ${row.reference_id?` · <a href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
+    ${row.reference_id?` · <a data-clip-set href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
     <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
     ${sourceLink(row,available)}
     ${row.stage==='test'&&row.decision==='keep'&&row.pinned&&available?
@@ -320,7 +322,7 @@ export function takePage(view,e){
     <nav class="tk-line" aria-label="Take log">
       <a href="${root}/content">← ${e(project.title)} · Content Studio</a>
       ${anchor?`<a href="${base}">All takes</a>`:''}
-      <a href="${root}/content/register">Asset register</a>
+      <a data-asset-directory href="${root}/content/register">Asset register</a>
       <a href="${root}/content/matches${anchor?'/'+anchor.board+'/'+anchor.version:''}">Match shots</a>
       <a href="/studio/library">Library</a>
     </nav>

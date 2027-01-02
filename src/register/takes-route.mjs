@@ -9,6 +9,9 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const path=board?base+'/'+board+'/'+version+'/'+shot:base;
   const back=row=>base+'/'+row.board+'/'+row.version+'/'+row.shot+'#take-'+row.id;
   const available=!!libraryFiles?.checkFootage;
+  if(request.method==='GET'&&board&&!id&&query.size===1&&query.has('crew')){
+    return tools.reply(response,takes.replies(p,anchor,query.get('crew')));
+  }
   const linked=query.has('from')&&!id;
   const cue=query.has('take');
   if(linked&&(!available||cue&&(!board||request.method!=='GET')))
