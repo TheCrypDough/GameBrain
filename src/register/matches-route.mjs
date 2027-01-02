@@ -16,6 +16,6 @@ export async function matchRoute([,p,id,v],tools){
   const use=query.get('use');
   if((query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');
   const data=id?store.matches.open(p,id,version,picks.length?picks:undefined,use):store.matches.index(p);
-  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; img-src 'self'; script-src 'self'; connect-src 'self'");
+  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; img-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'");
   return page(response,render({...data,root,base,path,project,canPlace:!!libraryFiles?.checkFootage,available:!!libraryFiles}));
 }

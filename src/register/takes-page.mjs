@@ -95,7 +95,7 @@ function record({root,path,files,shot,sets,selected,rows,available,keeper},e){
     </form></details>`;
 }
 
-function comparisonTools(){
+export function comparisonTools(){
   return `<div class="tk-view" data-view-tools hidden>
     <div role="group" aria-label="Compare pictures" class="tk-modes">
       <button type="button" class="quiet" data-look="pair" aria-pressed="true">Pair</button>

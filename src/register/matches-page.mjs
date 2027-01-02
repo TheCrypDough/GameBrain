@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {kinds} from './store.mjs';
+import {comparisonTools} from './takes-page.mjs';
 import {intents} from './matches.mjs';
 import {invite,overview,progress} from './progress.mjs';
 
@@ -43,6 +44,45 @@ function choice(view,s,e){
     ${s.checks.length?`<ul class="mc-warn">${s.checks.map(text=>'<li>'+e(text)+'</li>').join('')}</ul>`:''}
   </li>`;
 }
+const ready=s=>s.shot.video&&!s.missingPin;
+function footage(view,e){
+  if(!view.available)return '';
+  const clips=view.shots.filter(ready);
+  if(clips.length<2)return '';
+  const options=clips.map(({shot,number})=>{
+    const {id,asset_id,start,end}=shot.video;
+    return `<option value="${number}" data-clip="/studio/library/assets/${e(asset_id)}/versions/${e(id)}/preview"
+      data-start="${start}" data-end="${end}">${number} · ${e(shot.title)}</option>`;
+  }).join('');
+  return `<link rel="stylesheet" href="/register/takes.css">
+    <dialog class="tk mc-screen" data-footage aria-labelledby="footage-heading">
+      <div class="tk-monitors">
+        <div class="mc-bar">
+          <h2 id="footage-heading">Check footage · v${view.board.version}</h2>
+          <button class="quiet" type="button" data-close>Close</button>
+        </div>
+        ${comparisonTools()}
+        <div class="tk-grid" data-sides="2">
+          ${['A','B'].map((letter,i)=>`<section class="tk-screen" data-side="${i}">
+            <label><b>${letter}</b><select aria-label="Shot ${letter}">${options}</select></label>
+            <div class="tk-picture"></div>
+            <div class="mc-time tk-line">
+              <input data-time aria-label="Shot ${letter} time in trim" type="range" min="0" max="1" value="0" step="1" disabled>
+              <output aria-live="off"></output>
+            </div>
+          </section>`).join('')}
+          <div data-focus-area hidden role="group" aria-label="Zoomed view. Use the arrow keys to move."></div>
+        </div>
+        <div class="mc-bar mc-boundary">
+          <button type="button" class="quiet" data-boundary aria-label="End of A and start of B">End A · Start B</button>
+          <button type="button" class="action" data-stamp hidden aria-label="Add times to reason">Add times</button>
+        </div>
+        <small role="status" data-ready></small>
+        <small>Times start at each trim. Light and framing also affect Difference.</small>
+      </div>
+    </dialog>`;
+}
+
 function comparison(view,c,e){
   const {code,reason,from,to,previous,group,history}=c;
   const last=history[0],root=view.root;
@@ -54,6 +94,7 @@ function comparison(view,c,e){
     <div class="mc-bar"><h3>${code} · ${reason}</h3><strong data-result="${last?.intent||'open'}">${last?intents[last.intent]:'To review'}</strong></div>
     <div class="mc-pair">${pair(from,previous)}${pair(to,group)}</div>
     <div class="mc-links">
+      ${view.available&&ready(from)&&ready(to)?`<button class="quiet" type="button" data-check-footage="${from.number},${to.number}">Check footage · ${from.number} → ${to.number}</button>`:''}
       ${c.repair?`<a href="${repair}" data-repair>Try the earlier reference in shot ${to.number} →</a>`:
         '<span>Review the set to check missing or multiple files before replacing a reference.</span>'}
       <a href="${root}/content/takes/${view.board.id}/${view.board.version}/${to.shot.id}">Compare takes</a>
@@ -100,6 +141,7 @@ function inspect(view,e){
       ${latest!==b.version?`<a href="${view.base}/${b.id}/${latest}">Latest board · v${latest} →</a>`:''}
       <a href="${view.base}">All boards</a></div>
     ${progress(view,e)}
+    ${footage(view,e)}
     ${invite(view,e)}
     <h2>Continuity</h2>
     <p>Compare planned references in story order. Check the footage yourself. One change can be a clue, another a mistake.</p>

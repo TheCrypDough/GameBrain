@@ -169,7 +169,9 @@ The private draft includes counts, positions, format and nearby clip lengths. Yo
 
 In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaway with no coat, then the wet variant in a reverse angle. The strip follows the coat past the cutaway. Check changes in variants, register versions and direction. Select the reference sets if the studio cannot tell which one you used. A recorded take placement is useful while the same file and trim stay on the board. Otherwise the studio can suggest a single current set made for that shot on that version.
 
-Watch the footage to judge the actual result. Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone.
+With two pinned clips, open **Compare footage** or **Check footage** on a change. Compare the end of one shot with the start of another, even across a cutaway. Move either slider to check a prop, gesture or eyeline. Pick the opposite shot to swap sides. Try **Wipe** for a seam or **Difference** for motion. Lighting and framing can also change the result.
+
+On the original pair, **Add times** puts both positions into your draft reason. Times are offsets from each trim on this board version. They describe where you asked the player to look, without claiming a precise decoded frame. Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone.
 
 For a single pinned reference, **Try the earlier reference** starts a separate draft with the earlier file, credit, usage and cue. It keeps the later camera, timing and other rows. Check the old cue and adjust the draft. After saving, use **Match shots** in that set to compare the result. Check the new set separately before export.
 
