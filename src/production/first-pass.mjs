@@ -141,7 +141,7 @@ export function picturePanel(base,pass,e){
     </div>
     <div class="ip-next" data-guide-clear>
       <label><span data-ip-title>${e(title)} · Start in</span>
-        <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}" data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
+        <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}"${entry.picture?.kind==='landscape'?' data-ip-landscape':''} data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
       </label>
       <div aria-live="polite">
         <p data-ip-summary></p>

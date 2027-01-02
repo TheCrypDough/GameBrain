@@ -106,6 +106,29 @@ function walkProject(catalog,base,tools,people,media){
   const label=()=>active?active.name+' · '+(index+1)+' of '+active.steps.length:'Walk me through a project';
   start.textContent=label();
   main.querySelector('.pj-action')?.append(start);
+  const pitch=main.querySelector('[data-first-picture] [data-ip-landscape]');
+  const opening=paths.find(p=>p.id==='opening');
+  const prompt=pitch&&opening&&button('Guide me',()=>{
+    start.click();
+    if(wrap&&!active)choose(opening);
+  },'gb-walk-start');
+  function offerOpening(){
+    if(!prompt)return;
+    prompt.hidden=!pitch.selected||!!(active&&active!==opening);
+    prompt.textContent=active===opening?'Guide · '+(index+1)+'/'+active.steps.length:'Guide me';
+    prompt.setAttribute('aria-label',active===opening?'Guide · Continue '+label():'Guide me through this opening');
+  }
+  if(prompt){
+    pitch.closest('select').addEventListener('change',offerOpening);
+    const heading=main.querySelector('.idea-room > h1');
+    if(heading){
+      const line=node('div');
+      line.className='gb-walk-pitch';
+      heading.before(line);
+      line.append(heading,prompt);
+    }else pitch.closest('.ip-next')?.append(prompt);
+    offerOpening();
+  }
   function choose(path,pos=0){
     active=path;index=pos;
     remember();
@@ -123,8 +146,36 @@ function walkProject(catalog,base,tools,people,media){
       (match||summary).focus({preventScroll:true});
     }
   });
+  // Keep the project and its chosen shots. In particular, do not send the
+  // creator from an unsaved first pass to a new, empty landscape.
+  function openingStep(step){
+    if(pitch){
+      const choose=!pitch.selected;
+      const preview=index===0;
+      const instruction=choose?'Choose Playable landscape in Start in. Open the guide again to continue.':
+        preview?'Choose Watch & play. Slide to the second shot. Take control here, fly up, then return to that picture. Choose Back to idea to keep working.':
+        'Choose Save plan and open editor. That carries the two shots into Landscape. Open the guide there to continue this step.';
+      return {...step,on:'[data-first-picture]',name:choose?'Choose a playable landscape':preview?'Try it before saving':'Keep these shots',
+        tryIt:instruction,target:choose?'[data-ip-choice]':preview?'[data-ip-try], [data-ip-choice]':'[data-first-picture] [type=submit]'};
+    }
+    if(!main.querySelector('[data-landscape]'))return step;
+    if(index<2&&main.querySelector('[data-ls-watch][hidden]'))return {...step,name:'Put the camera in motion',
+      tryIt:'Open Plan camera moves and choose Try a 3-shot opening. Go back to the editor and open the guide again. If you already have shots, use Watch, then play.',
+      target:'[data-ls-direct]'};
+    if(index<3)return step;
+    const saved=main.querySelector('a[download][href$="/opening.html"]');
+    if(!saved)return {...step,name:'Save an opening first',
+      tryIt:'You need a saved version with shots. If you have none, choose Plan camera moves, then Try a 3-shot opening. Go back to the editor, name the landscape and save.',
+      target:main.querySelector('[data-ls-watch]:not([hidden])')?'[data-ls-title], [data-ls-copy]':'[data-ls-direct]'};
+    if(index===4&&!main.querySelector('[data-movie-print], [data-movie-player]:not([hidden])'))return {...step,
+      name:'Check the camera cut',
+      tryIt:'This host has no MP4 ready. Use Watch, then play to check both sides of the cut. Your offline opening still works. For a movie, open this version on the Studio host with local rendering enabled.',
+      target:'[data-ls-watch], a[download][href$="/opening.html"]'};
+    return step;
+  }
   function draw(){
     ready.disconnect();
+    offerOpening();
     start.textContent=summary.textContent=label();
     body.replaceChildren();
     const note=node('small',temporary?'Progress stays on this page.':
@@ -141,7 +192,8 @@ function walkProject(catalog,base,tools,people,media){
       body.append(menu,note);
       return;
     }
-    const step=active.steps[index],present=here(step);
+    const item=active.steps[index];
+    const step=active.id==='opening'?openingStep(item):item,present=here(step);
     const onStage=step.route==='film-stage'&&!!main.querySelector('[data-film-stage]');
     const heading=node('strong',step.name);
     const instruction=onStage&&step.on==='[data-ip-editor]'?
