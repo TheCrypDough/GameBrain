@@ -47,6 +47,12 @@
 .world-sampler figure video {width:100%;max-height:48vh;background:black}
 .world-sampler figure p {color:var(--muted);margin-top:8px}
 .world-sampler [data-result]:empty,.world-sampler [data-cue]:empty,.world-sampler fieldset[hidden] {display:none}
+.story-history {margin:18px 0;padding:12px 0;border-block:1px solid var(--rule)}
+.story-history details,.story-history p {margin-top:8px}
+.story-history summary {cursor:pointer;padding:8px 0}
+.story-history [aria-current=page] {color:var(--accent)}
+.world-sampler [hidden] {display:none!important}
+.world-sampler [data-reading] {margin-top:10px}
 .world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
 .world-sampler fieldset legend {padding:0 8px;color:var(--accent)}
 .world-sampler fieldset p,.world-sampler .world-game p {margin-top:10px}

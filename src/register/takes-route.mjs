@@ -1,3 +1,4 @@
+import {authorStory} from '../worlds/preview-route.mjs';
 import {draftCue,fromPin,includesCue} from './from-pin.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
@@ -5,6 +6,7 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const {store,request,response,query,page,render,formData,check,redirect,libraryFiles}=tools;
   const project=store.project(p),takes=store.takes;
   const root='/studio/projects/'+p,base=root+'/content/takes';
+  if(action==='story'&&(request.method==='GET'||query.size))return authorStory(p,id,tools);
   if(action==='rehearse'||action==='story'){
     if(!tools.trial)throw new StudioError('Connect the Library and local render host to play a take.',409);
     return tools.trial(p,id,tools,action==='story');

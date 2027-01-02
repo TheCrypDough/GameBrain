@@ -5,10 +5,9 @@ import {join} from 'node:path';
 import {copyMovie} from '../film-print/opening.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {choicePreview,choiceCheck} from '../worlds/choice.mjs';
+import {choiceCheck} from '../worlds/choice.mjs';
 import {pathStory} from '../worlds/path.mjs';
 import {storyWords} from '../worlds/sampler.mjs';
-import {samplerPage} from '../worlds/sampler-page.mjs';
 import {sceneRehearsal,takeRehearsal,storySampler} from '../game-cinematics.mjs';
 
 const run=promisify(execFile);
@@ -50,22 +49,11 @@ export function takeTrials({store,libraryFiles,scratchRoot}){
   if(!libraryFiles?.withVerifiedVersion||!scratchRoot)return;
   let busy=false;
   return async function trial(p,id,{request,response,query,check,formData,page},story=false){
-    const scene=story&&request.method==='GET'&&query.size===1&&query.has('choice');
-    if((query.size&&!scene)||!['GET','POST'].includes(request.method))throw invalid();
+    if(query.size||!(request.method==='POST'||!story&&request.method==='GET'))throw invalid();
     const take=store.takes.get(p,id);
     const pin=store.library.videoSource(p,take.file);
     if(take.end_ms-take.start_ms>30000||!(pin.size>0&&pin.size<=256*1024*1024))throw invalid();
     if(request.method==='GET'){
-      if(scene){
-        const selection=choicePreview(store.storyLab,p,query.get('choice'));
-        response.setHeader('Content-Type','application/json; charset=utf-8');
-        return response.end(JSON.stringify(selection));
-      }
-      if(story){
-        response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-          "; script-src 'self'; media-src blob:; connect-src 'self'");
-        return page(response,samplerPage(p,take,store.storyLab.reviewedChoices(p)));
-      }
       const game=takeRehearsal();
       response.setHeader('Content-Security-Policy',game.policy);
       return page(response,game.html);

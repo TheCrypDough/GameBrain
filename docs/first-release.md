@@ -209,7 +209,15 @@ In a shot’s **Take log** choose **Make an offline story**. Start with **Check 
 
 Open the HTML file in a browser. **Read** introduces the story. **Watch** plays the scene. **Play** opens Signal Keeper with that scene at the start of the shift. Route all three trains to reveal the last passage. The file stores the picture and sound once. All its words are readable in the source, including the ending.
 
-You can make this before your first release. These form entries stay unsaved. The file travels without a sign-in and can be copied. Check for visible titles, voices and material you cannot distribute. Studio sends nothing to guests and leaves Discover and review decisions alone.
+You can make this before your first release. **Save private version** keeps a story in Studio. Downloading alone leaves edits unsaved. The file travels without a sign-in and can be copied. Check for visible titles, voices and material you cannot distribute. Studio sends nothing to guests and leaves Discover and review decisions alone.
+
+##### Come back to an opening
+
+**Open offline story** on a take returns to its latest saved version. Under **Saved versions**, open an earlier draft to read it or save a variation. Each changed version records which draft you started from. An unchanged save reopens the same version. If a newer version arrives while you are editing, your text stays on screen for comparison.
+
+For a scene adapted from an approved book passage, **Use approved book passage** copies just that selection into the opening. Undo before editing to get your original wording back. This does not update the book. Saving stores the words and current scene approval in a private version. Downloading the clip and both outcomes still requires your confirmation.
+
+If the shot loses its pin, you can read a saved draft. Pin the same clip again to continue. A changed approval or source needs a fresh choice before another export. Schema 283 keeps the version history in Studio with a link to the exact take.
 
 ##### Let the viewer choose a different ending
 

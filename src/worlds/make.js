@@ -3,26 +3,50 @@ const load=document.querySelector('[data-load]');
 const note=document.querySelector('[data-note]');
 const form=document.querySelector('[data-make]');
 const result=form.querySelector('[data-result]');
-const submit=form.querySelector('button');
+const submit=form.querySelector('[data-download]');
+const keep=form.querySelector('[data-keep-story]');
 let job;
-async function request(download){
-  if(job)return;
-  const output=download?result:note;
-  const url=download?form.action:movie.dataset.preview;
-  const body=new URLSearchParams(download?new FormData(form):{mode:'preview'});
+function controls(){
+  load.disabled=!!job;
+  keep.disabled=!!job||form.dataset.pinned!=='true';
+  submit.disabled=!!job||form.dataset.print!=='true';
+}
+async function request(mode){
+  if(job||mode!=='clip'&&form.elements.choice.disabled)return;
+  const save=mode==='save',preview=mode==='clip';
+  const output=preview?note:result;
+  const url=preview?movie.dataset.preview:form.action+(save?'?keep=draft':'');
+  const body=new URLSearchParams(preview?{mode:'preview'}:new FormData(form));
+  if(save){
+    body.delete('consent');
+    body.delete('includeChoices');
+    body.set('previous',form.dataset.previous);
+    body.set('latest',form.dataset.latest);
+  }
   const controller=job=new AbortController();
-  const changed=()=>controller.abort();
-  if(download)form.addEventListener('input',changed);
-  load.disabled=submit.disabled=true;
-  if(download)movie.pause();
-  output.textContent=download?'Building your copy…':'Preparing the trim…';
+  const changed=()=>{if(!save)controller.abort()};
+  if(!preview)form.addEventListener('input',changed);
+  const locked=save?[...form.querySelectorAll('input:enabled,textarea:enabled,select:enabled,button:enabled')]:[];
+  for(const el of locked)el.disabled=true;
+  controls();
+  if(!preview)movie.pause();
+  output.textContent=preview?'Preparing the trim…':save?'Saving a private version…':'Building your copy…';
   try{
     const reply=await fetch(url,{method:'POST',mode:'same-origin',redirect:'error',body,signal:controller.signal});
-    if(!reply.ok||!reply.headers.get('Content-Type')?.startsWith(download?'application/octet-stream':'video/mp4'))throw Error();
+    const type=save?'application/json':preview?'video/mp4':'application/octet-stream';
+    if(!reply.ok||!reply.headers.get('Content-Type')?.startsWith(type))throw Error();
+    if(save){
+      const {id}=await reply.json();
+      if(job===controller){
+        output.textContent='Private version saved.';
+        location.assign(form.action+'?draft='+encodeURIComponent(id));
+      }
+      return;
+    }
     const blob=await reply.blob();
     if(job!==controller||controller.signal.aborted)return;
     const link=URL.createObjectURL(blob);
-    if(download){
+    if(!preview){
       const a=document.createElement('a');
       a.href=link;
       a.download='offline-story.html';
@@ -37,18 +61,25 @@ async function request(download){
       movie.focus();
     }
   }catch{
-    if(job===controller)output.textContent='Could not prepare this story. Check the pin, scene approval, plain text, Studio sign-in and FFmpeg. One trim can render at a time.';
+    if(job===controller)output.textContent=save?
+      'Could not save. Keep your words here. Check the latest version, current approval, pin and sign-in in another tab.':
+      'Could not prepare this story. Check the pin, scene approval, plain text, Studio sign-in and FFmpeg. One trim can render at a time.';
   }finally{
     form.removeEventListener('input',changed);
+    for(const el of locked)el.disabled=false;
     if(job===controller){
-      if(controller.signal.aborted)output.textContent='The story changed. Check your new selection before downloading.';
+      if(controller.signal.aborted)output.textContent='The story changed. Check your selection before downloading.';
       job=null;
-      load.disabled=submit.disabled=false;
+      controls();
     }
   }
 }
-load.onclick=()=>request(false);
-form.onsubmit=event=>{event.preventDefault();request(true)};
+load.onclick=()=>request('clip');
+keep.onclick=()=>{
+  for(const field of ['title','passage','choice'])if(!form.elements[field].reportValidity())return;
+  request('save');
+};
+form.onsubmit=event=>{event.preventDefault();request('download')};
 window.addEventListener('pagehide',()=>{
   job?.abort();
   job=null;
@@ -56,6 +87,8 @@ window.addEventListener('pagehide',()=>{
   if(movie.src)URL.revokeObjectURL(movie.src);
   movie.removeAttribute('src');
   movie.hidden=true;
-  load.hidden=load.disabled=submit.disabled=false;
+  load.hidden=form.dataset.print!=='true';
   result.textContent=note.textContent='';
+  controls();
 });
+controls();

@@ -16,13 +16,13 @@ export function choicePreview(lab,p,id){
   const take=lab.open(p,id);
   const decision=take.reviews[0]?.id;
   if(!lab.currentApproval(take,decision))throw new StudioError('Approve the current take in Story Lab first.',409);
-  return {decision,scene:visitorWords(take.scene)};
+  return {decision,scene:visitorWords(take.scene),chapter:!!take.passage};
 }
 
-export function choiceCheck(lab,p,fields){
+export function choiceCheck(lab,p,fields,{privateDraft=false}={}){
   if(!fields.choice&&!fields.decision&&!fields.includeChoices)return null;
   const {choice,decision}=fields;
-  if(!choice||!decision||fields.includeChoices!=='include'||fields.ending)
+  if(!choice||!decision||(!privateDraft&&fields.includeChoices!=='include')||fields.ending)
     throw new StudioError('Review the approved choices and both endings before downloading.');
   const scene=approved(lab,p,choice,decision);
   return ()=>{
