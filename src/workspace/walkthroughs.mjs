@@ -71,6 +71,28 @@ export const walkthroughs={
       'editor','How do I check the timing of a reaction in a rough cut? Give me a silent viewing test and a listening test.',
       {link:'[data-shot-matches] h1 + .mc-links a[href*="/content/storyboards/"]'})
   ]},
+  opening:{name:'Walk into an opening shot',steps:[
+    step('landscape','See where the camera lands',
+      'Choose Watch, then play. Let the camera land. Which part of the picture tells you where to go? If the timeline is empty, open Plan camera moves and try a 3-shot opening first.',
+      '[data-ls-watch], [data-ls-direct]',
+      'terrain-generation-specialist','What makes a landscape readable from the air and on foot? Give me one small change I could test at the landing point.'),
+    step('landscape','Change the handoff',
+      'Try the opening again. Slide to a picture just before the cut. Take control here, move, then go back to that picture. Compare Skip to play. With a visitor, the meeting takes priority.',
+      '[data-ls-watch], [data-ls-direct]',
+      'playability-specialist','How do I check whether players stay oriented when they take control before a camera move ends?'),
+    step('landscape','Keep the version you like',
+      'Back in the editor, name the landscape and save it to this project. If it is already saved, keep it or save your changes as a copy. Check which shots you want to keep before you save.',
+      '[data-ls-title], [data-ls-pin], [data-ls-copy]',
+      'weather-systems-specialist','What should I check when a camera move ends in changing weather? Give me one visibility test at ground level.'),
+    step('landscape','Play it away from Studio',
+      'Choose Download with opening on the saved version. Open the file in a WebGL browser. Check the first move and Restart. The plain download goes straight to play.',
+      'a[download][href$="/opening.html"], [data-ls-direct]',
+      'playable-film-assembly-specialist','How can I compare watching, skipping and taking control in the middle of a shot in an offline build?'),
+    step('landscape','Keep a movie too',
+      'Render MP4 if available. Pause at the cut. Step into this frame to check the view. Open Frame notes to mark a change. The first picture is frame zero in the notes. Download the movie when you are ready.',
+      '[data-movie-seek], [data-movie-print], [data-movie-download], [data-ls-movie]',
+      'editor','Which frame should I hold if an audience misses a landmark just before a camera cut? Give me a test I can run on the two shots.')
+  ]},
   playable:{name:'Make a playable movie',steps:[
     step(short,'Stop before the decision',
       'Play the scene. Pause when the stakes are clear but neither actor has moved. Try a choice lets you rehearse two possible actions.',

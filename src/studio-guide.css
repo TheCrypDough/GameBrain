@@ -62,7 +62,10 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor::backdrop { background: #04080370; }
 .gb-tutor label { display: block; font-size: .89rem; color: var(--muted); }
 .gb-tutor .gb-ask { margin-block: 10px; }
-.pj-action .gb-walk-start {
+.gb-walk-pitch { display:flex; flex-wrap:wrap; gap:0 12px; align-items:center; justify-content:space-between; margin-top:16px; }
+.idea-room .gb-walk-pitch h1 { margin:0; }
+@media (max-width:680px) { .gb-walk-pitch { margin-top:0; } }
+.pj-action .gb-walk-start, .idea-room button.gb-walk-start:not([hidden]) {
   display:block; color:var(--accent); background:none; border:0; padding:9px 0;
   text-align:start; min-height:44px; font-size:.96rem;
 }

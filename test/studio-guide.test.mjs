@@ -40,6 +40,69 @@ async function instance(t) {
   return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects, store};
 }
 
+test('walking into a pitch keeps both shots through save, the offline opening and an unsent question',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
+  const {origin,accessKey:key,store}=await instance(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST')sent.push(r.url());});
+  const el=s=>page.locator(s),walk=el('.gb-walk'),open=()=>el('button.gb-coach').tap();
+  const next=()=>walk.locator('.gb-walk-nav button').last().tap();
+  const point=()=>walk.getByText('Point it out').tap();
+  await page.goto(origin+'/studio');
+  await el('#idea-brief').fill('A playable film on a windy autumn coast at sunset. Track left.');
+  await page.getByRole('button',{name:'Explore this idea',exact:true}).tap();
+  const help=el('.gb-walk-pitch .gb-walk-start');
+  await help.waitFor();
+  const p=new URL(page.url()).pathname.split('/')[3],root='/studio/projects/'+p;
+  const step=()=>page.evaluate(key=>sessionStorage.getItem(key),'gamebrain.walk.v1'+root);
+  const choice=el('[data-ip-choice]');
+  await choice.selectOption('1');
+  assert.equal(await help.isVisible(),false);
+  await choice.selectOption('0');
+  await el('[data-ip-try]').waitFor();
+  await help.tap();
+  assert.equal(await step(),'opening:0');
+  assert.match(await walk.innerText(),/Try it before saving/);
+  await point();
+  assert.ok(await el('[data-ip-try]').evaluate(b=>b===document.activeElement));
+  await help.tap();
+  await next();
+  assert.equal(await walk.locator('a').count(),0);
+  await point();
+  assert.ok(await el('[data-first-picture] [type=submit]').evaluate(b=>b===document.activeElement));
+  await el('[data-first-picture] [type=submit]').tap();
+  await el('[data-landscape]:not([inert])').waitFor();
+  await open();
+  assert.match(await walk.innerText(),/Change the handoff/);
+  await next();
+  await point();
+  await el('[data-ls-title]').fill('The headland');
+  await el('[data-ls-pin]').tap();
+  await page.waitForURL(origin+root+'/landscape/*');
+  assert.deepEqual(store.landscapes.open(p,new URL(page.url()).pathname.split('/').at(-1)).data.shots.map(s=>s.frames),[48,48]);
+  const after=sent.length;
+  await open();
+  await next();
+  await point();
+  assert.equal(await page.evaluate(()=>document.activeElement.href),page.url()+'/opening.html');
+  await open();
+  await next();
+  assert.match(await walk.innerText(),/This host has no MP4 ready/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await walk.getByText('Ask the Editor').tap();
+  assert.equal(await el('.gb-tutor textarea:visible').inputValue(),walkthroughs.opening.steps[4].question);
+  assert.equal(await step(),'opening:4');
+  assert.equal(sent.length,after);
+  assert.deepEqual(errors,[]);
+});
+
 test('a guided film keeps the scene when moving to the playable editor, even with browser storage blocked',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
   const {coverage,shot}=await import('../src/figure/stage.mjs');
