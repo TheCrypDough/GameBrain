@@ -2,6 +2,7 @@ import {StudioError,choice,required} from '../studio-fields.mjs';
 import {continuityAnswers} from './continuity-review.mjs';
 import {readView} from './look.mjs';
 import {kinds} from './store.mjs';
+import {changesBetween} from './appearances.mjs';
 import {shootIndex,shootProgress} from './shoot-index.mjs';
 
 export const matchSchema=`
@@ -49,34 +50,14 @@ const check=(ok,message,status=400)=>{if(!ok)throw new StudioError(message,statu
 const same=(row,video)=>video&&row.file===video.id&&row.start_ms===video.start&&row.end_ms===video.end;
 const family=entry=>kinds[entry.role][0]+String(entry.number).padStart(2,'0');
 const key=(a,b,code)=>a+'/'+b+'/'+code;
-function difference(a,b){
-  const names=side=>side.map(s=>s.item.code).sort().join(',');
-  if(names(a)!==names(b))return 'Variant changed';
-  const files=side=>side.map(s=>s.item.entry).sort().join(',');
-  if(files(a)!==files(b))return 'Register version changed';
-  const cues=side=>JSON.stringify(side.map(s=>[s.item.entry,s.item.cue]).sort((a,b)=>a[0].localeCompare(b[0])));
-  return cues(a)!==cues(b)?'Direction changed':null;
-}
-
-// Compare consecutive appearances of a registered asset, even if an insert
-// or a reverse angle in between never uses that asset.
 function differences(shots,notes){
-  const prior=new Map(),changes=[];
-  for(const shot of shots){
-    for(const [code,group] of shot.groups){
-      const before=prior.get(code);
-      prior.set(code,shot);
-      if(!before)continue;
-      const previous=before.groups.get(code);
-      const reason=difference(previous,group);
-      if(!reason)continue;
-      const id=key(before.set.id,shot.set.id,code);
-      const repair=previous.length===1&&group.length===1&&!!previous[0].item.file?.pinned&&
-        !shot.set.rows.some(r=>r!==group[0].row&&r.version===previous[0].item.version);
-      changes.push({code,reason,from:before,to:shot,previous,group,repair,history:notes.get(id)||[]});
-    }
-  }
-  return changes;
+  return changesBetween(shots).map(change=>{
+    const {code,from,to,previous,group}=change;
+    const id=key(from.set.id,to.set.id,code);
+    const repair=previous.length===1&&group.length===1&&!!previous[0].item.file?.pinned&&
+      !to.set.rows.some(r=>r!==group[0].row&&r.version===previous[0].item.version);
+    return {...change,repair,history:notes.get(id)||[]};
+  });
 }
 
 export function matchStore(db,write,{storyboards,register,refs}){
@@ -97,7 +78,7 @@ export function matchStore(db,write,{storyboards,register,refs}){
       if(!same(row,JSON.parse(content).shots.find(s=>s.id===shot.id)?.video))return null;
     return {...row,slate:row.code+'-T'+String(row.ordinal).padStart(2,'0')};
   }
-  function open(p,id,version,picks,use){
+  function open(p,id,version,picks,use,screening=false){
     const board=storyboards.get(p,id,version),latest=storyboards.get(p,id).version;
     if(picks!==undefined)
       check(Array.isArray(picks)&&picks.length===board.shots.length&&picks.every(s=>s===''||valid(s)),'Check the reference set for each shot.');
@@ -113,7 +94,11 @@ export function matchStore(db,write,{storyboards,register,refs}){
     const shots=board.shots.map((shot,i)=>{
       const take=takeFor(p,board,shot),available=select.all(p,id,shot.id,version);
       const direct=available.filter(r=>r.board_version===version&&r.current);
-      const choice=focus?.shot===shot.id?use:picks?.[i]??(take?.reference_id||(direct.length===1?direct[0].id:''));
+      // At a screening use only the plan that actually travelled with a
+      // keeper or uninterrupted placement. Never infer it from a new draft.
+      const source=take||progress.get(shot.id).keeper;
+      const choice=screening?source?.reference_id||'':
+        focus?.shot===shot.id?use:picks?.[i]??(take?.reference_id||(direct.length===1?direct[0].id:''));
       if(choice)check(available.some(s=>s.id===choice),'Choose a set created for this shot by this board version.',409);
       const set=choice?refs.open(p,choice):null;
       const groups=new Map(),checks=[];
@@ -136,6 +121,7 @@ export function matchStore(db,write,{storyboards,register,refs}){
       if(take&&take.revision!==take.latest)checks.push('There is a newer decision on the placed take.');
       return {shot,number:i+1,available,set,groups,checks,take,missingPin,...progress.get(shot.id)};
     });
+    if(screening)return {board,latest,shots,screening};
     const notes=new Map();
     const history=db.prepare(`SELECT n.*,v.watch FROM shot_match_note n LEFT JOIN shot_match_view v ON v.note=n.id
       WHERE n.project_id=? AND n.board=? AND n.version=? ORDER BY n.rowid DESC`).all(p,id,version);
@@ -206,5 +192,6 @@ export function matchStore(db,write,{storyboards,register,refs}){
     return {change,note,intent:intents[note.intent]};
   }
   const replies=(p,id,board,version,game)=>continuityAnswers(db,p,decision(p,id,board,version),game);
-  return {open,save,repair,decision,replies,index:p=>shootIndex(db,p,storyboards.list(p))};
+  const screen=(p,id,version)=>open(p,id,version,undefined,undefined,true);
+  return {open,screen,save,repair,decision,replies,index:p=>shootIndex(db,p,storyboards.list(p))};
 }

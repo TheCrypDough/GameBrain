@@ -27,9 +27,9 @@ export async function matchRoute([,p,id,v],tools){
   const picks=query.getAll('set');
   const use=query.get('use');
   if(!screening&&(query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');
-  const data=id?store.matches.open(p,id,version,picks.length?picks:undefined,use):store.matches.index(p);
+  const data=screening?store.matches.screen(p,id,version):
+    id?store.matches.open(p,id,version,picks.length?picks:undefined,use):store.matches.index(p);
   if(screening){
-    data.screening=true;
     for(const row of data.shots){
       if(row.keeper)row.candidate=store.takes.get(p,row.keeper.id);
       if(row.take)row.record=store.takes.decision(p,row.take.decision);

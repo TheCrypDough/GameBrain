@@ -893,6 +893,70 @@ test('a view belongs to one pair and trim, rejects changed retries and survives 
   assert.deepEqual(store.matches.open(film,board,6).history.map(n=>n.watch),[null,watch]);
 });
 
+test('screening compares only the selected take plans across an insert and can play that pair privately',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:33000},async t=>{
+  const ctx=await studio(t),{origin,cookie,base,store,root,pin,film,anchor}=ctx;
+  const {first,second,dry}=coatPair(ctx),{board}=anchor;
+  const {execFile}=await import('node:child_process');
+  const path=join(root,'turn.mp4');
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'testsrc2=size=352x198:rate=24:duration=3','-c:v','libx264','-threads','1',path],{windowsHide:true});
+  const bytes=await readFile(path),file=pin('Turn','video',film,bytes),insertFile=pin('Cloud','video',film,bytes);
+  for(const key of [file,insertFile])await writeFile(join(root,key),bytes);
+  const noop=()=>{},log=store.takes;
+  const insert=store.storyboards.get(film,board).shots[1].id;
+  for(const [i,set] of [first,null,second].entries()){
+    const take=await log.log(film,set?.anchor||{board,shot:insert,version:4},{
+      request:randomUUID(),file:set?file:insertFile,reference:set?.id||'',delta:'Show the turn.',
+      stage:i===2?'test':'finish',start:String(i),end:String(i+.75)
+    },noop,noop);
+    const r=log.review(film,take.id,{request:randomUUID(),decision:'keep',expected:'0',note:'',mark:''});
+    if(i===0)await log.place(film,take.id,{request:randomUUID(),review:r.review_id,expected:'4'},noop,noop);
+  }
+  // Neither a plan added after the reference-free take nor a replacement
+  // direction for the keeper should displace its actual reference record.
+  for(const shot of [insert,second.anchor.shot]){
+    store.references.save(film,draft({anchor:{board,shot,version:5},rows:[fromRegister(dry)]}));
+  }
+  const url=base+'/content/matches/'+board+'/5';
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(7000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],wrote=[],seen=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{
+    if(r.url().endsWith('/preview'))seen.push(r.url());
+    if(r.method()!=='GET'||!r.url().startsWith(origin))wrote.push(r.url());
+  });
+  const el=s=>page.locator(s);
+  await page.goto(origin+url+'?keepers=1');
+  await el('[data-full]').tap();
+  assert.match(await el('[data-report]').innerText(),/No registered look for shot 2/);
+  assert.equal(await el('[data-findings] details').count(),0);
+  await el('[data-kind=test] input').check();
+  const check=el('[data-findings] details');
+  assert.match(await check.innerText(),/Shots 1 → 3 · Variant changed/);
+  await check.locator('summary').tap();
+  assert.match(await check.innerText(),/Pilot jacket · Dry[\s\S]+Pilot jacket · Wet/);
+  const compare=await check.locator('a').getAttribute('href');
+  assert.equal(compare,origin+url+'?set='+first.id+'&set=&set='+second.id+'#match-3-'+dry.code);
+  assert.ok((await el('[data-slot="1"] details a').first().getAttribute('href')).endsWith('/'+first.id+'#review'));
+  assert.deepEqual(seen,[]);
+  await check.locator('button').tap();
+  await page.waitForFunction(()=>document.querySelector('.kr-now').textContent.includes('Shot 3'));
+  assert.ok(seen.length&&seen.every(u=>u.endsWith('/'+file+'/preview')));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-clear]').tap();
+  assert.equal(await el('[data-findings] details').count(),0);
+  assert.equal(store.storyboards.get(film,board).version,5);
+  assert.deepEqual(wrote,[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('compare actual trims across an insert, return private timings and keep a separate decision',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:process.env.GAMEBRAIN_TEST_CONTINUITY_OPENBOT?240000:45000},async t=>{
   const runner={},ctx=await studio(t,runner),{origin,cookie,base,store,root,pin,film,anchor,send}=ctx;

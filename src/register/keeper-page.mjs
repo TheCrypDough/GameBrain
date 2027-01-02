@@ -3,7 +3,15 @@ import {decisions,stages} from './takes.mjs';
 
 const seconds=n=>Number((n/1000).toFixed(3))+' s';
 
-function slot(view,{shot,number,take,record,candidate:c,missingPin},e){
+// Keep files, raw prompts and unregistered directions off the comparison.
+function appearances(groups){
+  return Array.from(groups,([code,rows])=>[code,rows.map(({item,entry})=>({
+    item:{entry:item.entry,code:item.code,cue:item.cue},
+    name:entry.name,state:entry.state,revision:entry.revision,pinned:!!item.file?.pinned
+  }))]);
+}
+
+function slot(view,{shot,number,take,record,candidate:c,missingPin,groups},e){
   const {root,board}=view;
   const video=shot.video;
   const mark=record?.review.mark_ms??c?.mark_ms;
@@ -11,13 +19,13 @@ function slot(view,{shot,number,take,record,candidate:c,missingPin},e){
   const play=clip&&!missingPin;
   const origin=c||record?.row;
   const slate=origin?.slate;
-  const ref=origin?.reference_id;
+  const ref=take?.reference_id||c?.reference_id;
   const note=record?.review.note||c?.note;
   const log=root+'/content/takes/'+board.id+'/'+(origin?.version||board.version)+'/'+shot.id;
   const kind=missingPin?'Pin missing':video?'On board':c?stages[c.stage]:'No keeper';
   const url=play?'/studio/library/assets/'+clip.asset_id+'/versions/'+clip.id+'/preview':'';
   const test=origin?.stage==='test';
-  return `<li data-slot="${number}" data-kind="${video?'board':c?c.stage:'gap'}"
+  return `<li data-slot="${number}" data-set="${e(ref||'')}" data-looks="${e(JSON.stringify(appearances(groups)))}" data-kind="${video?'board':c?c.stage:'gap'}"
     ${play?`data-src="${e(url)}" data-in="${clip.start}" data-out="${clip.end}"`:''}>
     <div class="kr-line">
       <span class="kr-index">${String(number).padStart(2,'0')}</span>
@@ -51,7 +59,7 @@ export function keeperPage(view,e){
       <p><bdi>${e(board.title)}</bdi> · v${board.version}. ${ready.length?'Try the latest keeper in each open shot. Existing trims stay in place.':'No new keepers here.'}
         ${latest!==board.version?`<a href="${view.base}/${board.id}/${latest}?keepers=1">Open v${latest} →</a>`:''}</p>
       <div class="kr-grid">
-        <section class="kr-deck" aria-label="Screening monitor">
+        <section class="kr-deck" id="screening" aria-label="Screening monitor">
           <div data-screen><span>Press Play on a shot or screen your selection</span></div>
           <div class="kr-transport">
             <button type="button" class="quiet" data-pause disabled>Pause</button>
@@ -77,7 +85,12 @@ export function keeperPage(view,e){
             ${full.length?`<button type="button" class="quiet" data-full>Select full takes · ${full.length}</button>`:''}
             ${ready.length?'<button type="button" class="quiet" data-clear>Clear picks</button>':''}
           </div>
+          <section class="kr-check" aria-label="Look for continuity changes">
+            <div data-report aria-live="polite"></div>
+            <div data-findings></div>
+          </section>
           <ol>${shots.map(row=>slot(view,row,e)).join('')}</ol>
+          <a class="kr-return" href="#screening">Back to screening ↑</a>
         </section>
       </div>
       <script type="module" src="/register/keepers.js"></script>

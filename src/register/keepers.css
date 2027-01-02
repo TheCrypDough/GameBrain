@@ -15,6 +15,17 @@
 .kr .kr-line b{line-height:1.25}
 .kr .kr-transport+.kr-now{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
 .kr output{font:600 .84rem/1.3 ui-monospace,monospace;color:var(--sea);white-space:nowrap}
+.kr-check:not(:has([data-report]:empty)){margin:12px 0;padding:4px 0 8px}
+.kr [data-report]{font-size:.96rem;line-height:1.5;color:#cae2dd}
+.kr-check:has(details) [data-report]{color:#ffcf87;font-weight:650}
+.kr-check details{margin:0}
+.kr-check details>div{margin-bottom:10px;line-height:1.5}
+.kr-check details span{display:block}
+.kr-check details[open]{border-bottom:1px solid var(--ln)}
+.kr-check details[open] summary{color:#ffcf87}
+.kr .kr-return{display:inline-flex;align-items:center;min-height:44px}
+.kr [data-place] button:enabled{background:transparent;border:1px solid var(--sea);color:var(--sea)}
+.kr [data-place] button:enabled:hover{background:#213530}
 .kr [data-place]{padding:10px 0;border-top:1px solid var(--ln);margin:0}
 .kr [data-place] small{margin-top:6px;line-height:1.4}
 .kr-deck p{font-size:.92rem}
