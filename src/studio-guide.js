@@ -1148,10 +1148,11 @@
     ['Keep this version', 'Save to the project in Studio, then ask the crew or render the saved orbit as a private MP4. Save also offers editable HTML, VOX and PNG.', '#save']]);
   if (find('[data-route-editor]')) add('Direct a route', [
     ['Try a move', 'Play the automatic climb, change the landing and set a lens. The frame slider holds on a moment so you can compare the view.', '.lw-preview'],
+    ['Take control', 'Pause when the exit first comes into view. Choose Take control. Release the controls and check that the picture stays still. Walk a few steps. Back to shot returns to the same frame without saving.', '#walk-now, [data-route-editor] #cut'],
     ['Record your own', 'Record my walk starts from the selected landing. Walk, turn and stop at the image you want a player to find. Undo recording brings back the last move.', '[data-route-editor] #record'],
     ['Keep the camera move', 'Save this route at 24 frames a second. Changing the lens or light creates a new take when you save again.', '[data-route-editor] #keep'],
     ['Make a movie', 'Render a saved route in silence or with footsteps. Pause to draw a frame note or match that moment in 3D. Save again after changing the light to compare the two films.', '[data-walk-film]'],
-    ['Compare a look', 'Change the lens or light on a saved route. Drag the divider or use the buttons to compare at the same picture. Playback shows the trial. Reset or save separately.', '#look-match'],
+    ['Compare a look', 'Change the lens or light on a saved route. Drag the divider. Try Walk saved look and Walk new look from the same picture. Which one makes the first step clearer? Return to the shot before saving.', '#look-wipe, [data-route-editor] #light'],
     ['Ask about this moment', 'Pause a saved route. Ask the location team to check a lens, lighting, the way through or the moment you take control. The team receives measurements only.', '[data-picture-crew]'],
     ['Keep a working scene', 'Open this set in another editor saves one ZIP. Use Film in the Godot project and choose Walk here on any picture. You can also edit levels in Blender or take the models to your engine.', '[data-set-kit]'],
     ['Give someone the camera', 'Use a saved route for a game on Canvas. The player can follow the marks, match the last shot or take control while watching. Review all the geometry before making a copy.', '[data-walk-game]']]);
@@ -1831,6 +1832,7 @@
     else if (titles) box.querySelector('[data-bt-close]').before(help);
     else box.prepend(help);
   }
+  const routeAreas = '[data-route-editor] :is(.fl-view, .lw-preview, #step-in, #cue, #instructions, #version, #earlier, #look-match, #location-team, #movie-status, .lw-confirm)';
   const printAreas = '.su-view, [data-su-package][open], [data-artwork] .qs-screen, [data-artwork] .qs-story, [data-qs-window], [data-qs-notice], [data-print-picker], [data-title-picker]';
   // Keep the launcher out of the way of editors, playback and focused controls.
   let frame, resized = false;
@@ -1860,6 +1862,7 @@
         reserved.push(part.getBoundingClientRect());
       for (const part of main.querySelectorAll('[data-fs-dressing][open], .tk [data-take]:target header, .tk .tk-transport, .film-stage .fs-screen, .oc-card, .oc-difference, .oc-cinema, .lc-opening-copy, [data-choice-stage], [data-choice-checks], .lc-first-help'))
         reserved.push(part.getBoundingClientRect());
+      for (const part of main.querySelectorAll(routeAreas)) reserved.push(part.getBoundingClientRect());
       if (lessonStages.size) for (const part of main.querySelectorAll(printAreas))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
@@ -1927,6 +1930,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
+  for (const part of main.querySelectorAll(routeAreas)) games.observe(part);
   if (lessonStages.size) for (const part of main.querySelectorAll(printAreas + ', [data-su-package]'))
     games.observe(part);
   for (const node of main.querySelectorAll('[data-fs-captured], [data-fs-cover], .stage-monitor, [data-story-run], [data-path-form], [data-transition], .ms-aloud .na-desk, .ms-aloud .na-play, .ms-aloud [data-na-missing], .match-voice')) games.observe(node);

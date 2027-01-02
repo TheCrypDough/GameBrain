@@ -3728,6 +3728,10 @@ On **Connect floors**, save the location and choose **Direct a route**. Pick the
 - **Play the route** turns the move into a first-person challenge. Edit the title and direction players will see. Review the full geometry, including unseen floors. **Build game on Canvas** keeps the game private. Choose Play or Watch route. When watching, take over partway through or let playback finish to try the route from the start. Follow the turn and distance hints to each mark. **Face next** aims toward the next mark. At the finish, match the camera angle and choose **Capture view**.
 - Try a second screen using **Download game**. This single HTML file needs WebGL 2 and works offline. For feedback, use **Offline playtest** on the revision. The file contains the complete drawn set, route and game text. Studio keeps the source link, layout names, original cameras and reference material out of it. Review what can be shared before distributing a copy.
 
+#### Rehearse the moment control changes hands
+
+In **Direct a route**, pause on the picture that should tell the player where to go. Choose **Take control**. Let go of the controls first, then try walking toward the exit. Use the thumb pad or W A S D, and drag to turn. **Back to shot** or Escape with the 3D view focused returns you to the same frame. This local rehearsal saves nothing. With two looks on screen, try **Walk saved look** and **Walk new look** to see which gives you a clearer first step.
+
 ### Compare a lens or lighting change
 
 Pause a saved route and change **Field of view** or **Light**. Try **Dusk** against **Stair lights**. The latter adds warm light over the steps and the lower landing. The same setup is available for the movie and the playable walk. Editor lighting can look different. GLB files carry the geometry and camera.
