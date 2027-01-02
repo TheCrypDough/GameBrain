@@ -1,5 +1,7 @@
+import {decisions,stages} from '../register/takes.mjs';
 import {required,choice,StudioError} from '../studio-fields.mjs';
 import {inspectAssembly} from './plan.mjs';
+import {collectedTakes,collectedOrder,linkCollectedClip} from './clip-source.mjs';
 import {projectVideos} from './footage.mjs';
 
 const expired=()=>new StudioError('These shots changed. Check the saved cut before starting another.',409);
@@ -21,6 +23,7 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const index=model=>new Map(model.files.map(file=>[file.id,file]));
     const files=index(view(projectId)),plan=inspectAssembly(shots,files,limits);
     if(plan.error)throw new StudioError(plan.error);
+    const takes=collectedTakes(db,projectId,shots);
     const verified=[];
     for(const [id,end] of plan.ends){
       current();
@@ -37,14 +40,21 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       }
       return model;
     }
-    return {shots,confirm};
+    return {shots,confirm,takes};
   }
 
   // The selection is a draft in the new tab. Recheck the current pins
   // and media again when the creator chooses to save a cut.
   async function draft(projectId,input,checkFootage,current){
-    const {shots,confirm}=await verifyShots(projectId,input,checkFootage,current);
-    return {...confirm(),draft:shots,first:shots[0][0]};
+    const {shots,confirm,takes}=await verifyShots(projectId,input,checkFootage,current);
+    const labels=Object.fromEntries(takes.flatMap((t,i)=>{
+      if(!t)return [];
+      const kind=stages[t.stage];
+      const choice=t.revision?'Decision '+t.revision+' · '+decisions[t.decision]:'Unreviewed';
+      const label=t.slate+' · '+kind+' · '+choice+(t.latest>t.revision?' · Newer review available':'');
+      return [[shots[i].slice(3).join('/'),{label,start:t.start,end:t.end}]];
+    }));
+    return {...confirm(),draft:shots,labels,first:shots[0][0]};
   }
 
   async function assemble(projectId,input,checkFootage,current){
@@ -52,7 +62,7 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     if(typeof request!=='string'||!requestId.test(request))throw expired();
     const title=required(input.title,'Cut title',100),format=choice(input.format,formats,'cut format');
     if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Give this cut a one-line title.');
-    const {shots,confirm}=await verifyShots(projectId,input,checkFootage,current);
+    const {shots,confirm,takes}=await verifyShots(projectId,input,checkFootage,current);
     return write(()=>{
       confirm();
       // A retried response cannot create a second cut or silently replace
@@ -60,12 +70,15 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       const saved=db.prepare('SELECT project_id,title,format FROM content_cut WHERE id=?').get(request);
       if(saved){
         if(saved.project_id!==projectId||saved.title!==title||saved.format!==format)throw expired();
-        const stored=clips(request).map(c=>[c.version_id,c.start_ms,c.end_ms]);
+        const stored=collectedOrder(db,request,clips(request));
         if(JSON.stringify(shots)!==JSON.stringify(stored))throw expired();
         return request;
       }
       create(projectId,{title,format},request);
-      for(const [i,[versionId,start,end]] of shots.entries())insertClip(request,versionId,i+1,start,end);
+      for(const [i,[versionId,start,end]] of shots.entries()){
+        const clip=insertClip(request,versionId,i+1,start,end);
+        if(takes[i])linkCollectedClip(db,request,clip,shots[i],takes[i]);
+      }
       return request;
     });
   }

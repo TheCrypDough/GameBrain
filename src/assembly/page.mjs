@@ -17,7 +17,7 @@ export function assemblyPage(path,model,e,formats){
       <a class="cs-link" href="${path}/content/storyboards">Storyboard first</a>
     </section>
   </article>`;
-  return `<article class="cs-home" data-as-room${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
+  return `<article class="cs-home" data-as-room${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}" data-logged="${e(JSON.stringify(model.labels))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
     ${back}
     <fieldset class="as-desk" data-as-desk>
       <legend>Assemble pinned clips</legend>

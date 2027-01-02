@@ -1,8 +1,8 @@
 import {inspectAssembly} from './plan.mjs';
 
 // Keep the chosen shots on this page. Each addition is an occurrence,
-// even for a repeated source. Send just the ordered IDs and millisecond
-// bounds to the private draft. The editor verifies them on the host.
+// even for a repeated source. A selected take carries its exact decision.
+// Only IDs and millisecond bounds travel to the private draft.
 export function selects(root,get,base,files,limits){
   const form=get('choices');
   if(!form)return;
@@ -25,7 +25,7 @@ export function selects(root,get,base,files,limits){
     total.textContent=shots.length+(shots.length===1?' shot':' shots')+' · '+(info.total/1000).toFixed(2)+' s';
     see.textContent='Show selection · '+shots.length;
     form.elements.shots.value=JSON.stringify(shots);
-    order.replaceChildren(...shots.map(([id,start,end],i)=>{
+    order.replaceChildren(...shots.map(([id,start,end,take],i)=>{
       const row=document.createElement('li'),remove=document.createElement('button');
       remove.type='button';
       remove.textContent='Remove';
@@ -38,7 +38,8 @@ export function selects(root,get,base,files,limits){
         (next??(root.hasAttribute('data-show')?get('title'):get('search'))).focus();
       };
       const file=index.get(id);
-      row.append(file.title+' · '+file.label+' · '+start/1000+' – '+end/1000+' s ',remove);
+      const source=take&&file.takes.find(t=>t.id===take);
+      row.append((source?source.slate+' · ':'')+file.title+' · '+file.label+' · '+start/1000+' – '+end/1000+' s ',remove);
       return row;
     }));
   }
@@ -57,6 +58,7 @@ export function selects(root,get,base,files,limits){
         file.duration=data.duration;
       }
       const shot=[file.id,trim?.start??0,trim?.end??file.duration];
+      if(trim?.slate)shot.push(trim.id,trim.review??'');
       const plan=inspectAssembly([...shots,shot],index,limits);
       if(plan.error){hint.textContent=plan.error;return}
       shots.push(shot);

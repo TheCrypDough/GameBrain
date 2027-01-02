@@ -1,3 +1,4 @@
+import {StudioError} from '../studio-fields.mjs';
 import {takeFor} from '../register/placed-take.mjs';
 
 // One immutable origin per placement. A saved render can still reference
@@ -24,6 +25,39 @@ export function linkStoryboardClip(db,p,cut,clip,board,shot){
   const take=takeFor(db,p,board,shot);
   db.prepare(`INSERT INTO cut_clip_source VALUES (?,?,?,?,?,?,?,?,'storyboard')`)
     .run(clip,cut,shot.video.id,board.id,board.version,shot.id,take?.id??null,take?.decision??null);
+}
+
+// A logged take is an explicit choice, independent of the filename or
+// any other take with identical timings. Its review may be historical.
+export function collectedTakes(db,p,shots){
+  const read=db.prepare(`SELECT t.board,t.version,t.shot,t.stage,t.start_ms AS start,t.end_ms AS end,
+    t.code,t.ordinal,r.id AS review,r.revision,r.decision,
+    (SELECT max(revision) FROM shot_take_review WHERE take_id=t.id) AS latest
+    FROM shot_take t LEFT JOIN shot_take_review r ON r.take_id=t.id AND r.id=?
+    WHERE t.project_id=? AND t.file=? AND t.id=?`);
+  return shots.map(([file,start,end,take,review])=>{
+    if(!take)return null;
+    const r=read.get(review,p,file,take);
+    if(!r||(r.review??'')!==review||start<r.start||end>r.end)
+      throw new StudioError('Use the original logged take and trim inside its source range.',409);
+    return {...r,slate:r.code+'-T'+String(r.ordinal).padStart(2,'0')};
+  });
+}
+
+export function linkCollectedClip(db,cut,clip,shot,source){
+  db.prepare(`INSERT INTO cut_clip_source VALUES (?,?,?,?,?,?,?,?,'take')`)
+    .run(clip,cut,shot[0],source.board,source.version,source.shot,shot[3],source.review);
+}
+
+export function collectedOrder(db,id,clips){
+  const choices=new Map(db.prepare(`SELECT s.clip,s.take_id,s.review_id FROM content_clip c
+    JOIN cut_clip_source s ON c.id=s.clip AND c.cut_id=s.cut AND s.video=c.version_id
+    WHERE c.cut_id=? AND s.origin='take'`).all(id).map(s=>[s.clip,s]));
+  return clips.map(c=>{
+    const row=[c.version_id,c.start_ms,c.end_ms],source=choices.get(c.id);
+    if(source)row.push(source.take_id,source.review_id??'');
+    return row;
+  });
 }
 
 // copyTimeline only receives Studio recipes. Never match by filename,
