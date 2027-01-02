@@ -27,12 +27,26 @@ const tests={
   }
 };
 
+const clockAt=mark=>mark===null?'Whole take':(mark/1000).toFixed(3)+' s into the take';
+
+// Only a known specialist check gets controls. Ordinary answers and edited
+// questions remain readable without turning generated text into commands.
+export function takeCheck(role,mark,body){
+  if(!Object.hasOwn(tests,role))return;
+  const key=Object.keys(tests[role]).find(id=>body.split('\n',1)[0]===clockAt(mark)+' · '+tests[role][id]);
+  if(!key)return;
+  if(role==='asset-librarian')return {tool:key==='reuse'?'register':key==='credit'?'library':'references'};
+  if(role==='gameplay-designer')return {tool:'return'};
+  if(role==='continuity-editor')return {tool:key==='wardrobe'?'flicker':'compare',radius:key==='reach'?90:key==='gaze'?250:160};
+  return {tool:'compare',radius:key==='timing'?125:300};
+}
+
 // A model chooses the comparison and proposes the reason for running it.
 // The source, trim clock and wording of each comparison stay with Studio.
 export function takeExercise(role,review){
   if(!review||!Object.hasOwn(tests,role))return;
   const menu=tests[role];
-  const clock=review.mark===null?'Whole take':(review.mark/1000).toFixed(3)+' s into the take';
+  const clock=clockAt(review.mark);
   return options({test:Object.keys(menu),reason:null},
     'Pick the most useful test for your assignment. Explain in one short sentence what risk this check could catch. '+
     'No numbers, timecodes, verdicts or claims that you watched the clip. No footage is attached. '+

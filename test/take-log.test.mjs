@@ -958,6 +958,127 @@ test('a game sends one playback question to each specialist and keeps the exact 
   assert.equal(log.get(p,one.id).decision,'keep');
 });
 
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createOllamaBackend} from '../src/ollama-runner.mjs';
+import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
+import {realpath} from 'node:fs/promises';
+
+test('crew replies compare the reviewed trim after another decision without disturbing the main pair',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:process.env.GAMEBRAIN_TEST_TAKE_OPENBOT?240000:45000},async t=>{
+  const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-take-replies-')));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const runner={},libraryFiles=createLibraryFiles({storageDirectory:dir});
+  const {store,other,send,origin,accessKey}=await studio(t,{runner,libraryFiles});
+  const p=store.createProject({title:'Private project',media:'game',description:'Wait here.',creator:'Author'});
+  const {log,anchor,pin,set,b,shot}=slate(store,p);
+  const original=join(dir,'private.mp4');
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'testsrc2=size=320x180:rate=24:duration=2','-c:v','libx264','-threads','1',original],{windowsHide:true});
+  const bytes=await readFile(original),file=pin('Private film',bytes);
+  await writeFile(join(dir,file),bytes);
+  const take=await log.log(p,anchor,input(file,{reference:set.id}),noop,noop);
+  const peer=await log.log(p,anchor,input(file,{start:'0'}),noop,noop);
+  const old=log.review(p,take.id,decision({decision:'fix',mark:'0.625',note:'Watch for a change in the sleeve.'}));
+  const subject='slate.'+old.review_id,review=studioWorkReview(store,p,subject);
+  const base='/studio/projects/'+p,home=base+'/content/takes/'+anchor.board+'/3/'+anchor.shot;
+  const route=home+'?crew='+old.review_id;
+  assert.deepEqual((await (await send(route)).json()).rows,[]);
+  const live=process.env.GAMEBRAIN_TEST_TAKE_OPENBOT,packets=[];
+  const model=live?createOllamaBackend({model:live}):{
+    provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
+    async complete({format}){
+      const check={test:format.properties.test.enum[0],reason:'The detail may change sides.'};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(check)}};
+    }
+  };
+  const hook={...model,async complete(args){
+    packets.push(args.messages[1].content);
+    return model.complete(args);
+  }};
+  const backend=live?createOpenBotTextBackend({backend:hook,scratchRoot:dir,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):hook;
+  const {missions}=store;
+  Object.assign(runner,createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})}));
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop()});
+  const scopeId=missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const fields={id:id(),scopeId,studioWork:subject,brief:review.question,askTeam:'yes',
+    ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
+  const result=await send(base+'/canvas',fields);
+  assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-250):'');
+  const mission=result.headers.get('location').split('/').at(-1);
+  const details=missions.details(p,mission);
+  assert.equal(details.state,'draft');
+  assert.equal(packets.length,0);
+  missions.authorize(p,mission,'mission',details.reviewKey);
+  for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
+  const {tasks}=missions.details(p,mission);
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  assert.ok(packets.length>=4&&packets.length<=8);
+  for(const body of packets){
+    assert.ok(![p,file,old.id,old.review_id,anchor.board,dir,'Private film','change in the sleeve','North light'].some(item=>body.includes(item)));
+    assert.equal(Object.values(review.parts.asks).filter(ask=>body.includes(ask)).length,1);
+    assert.match(body,/0\.625 s/);
+  }
+  const later=log.review(p,take.id,decision({expected:'1',mark:'0.015'}));
+  b.update(p,anchor.board,'down',shot,{expected:'3'});
+  for(const path of [route.replace('/3/','/4/'),route.replace(p,other),route.replace(shot,id())])
+    assert.equal((await send(path)).status,404);
+  assert.deepEqual((await (await send(home+'?crew='+later.review_id)).json()).rows,[]);
+  const r=await send(route),data=await r.json();
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  assert.equal(data.mark,625);
+  assert.equal(data.take,take.id);
+  assert.equal(data.rows.length,4);
+  assert.ok(data.rows.every(row=>row.check),JSON.stringify(data.rows));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  const el=s=>page.locator(s),box=el('#decision-'+old.review_id);
+  await page.goto(origin+home.replace('/3/','/4/')+'#decision-'+old.review_id);
+  await page.waitForFunction(()=>document.querySelector('[data-scrub]').value==='625');
+  // B is on Solo A. Trying A again should leave exactly one enabled player.
+  await el('[data-side="1"] select').selectOption(take.id);
+  assert.equal(await el('[data-side="0"] select').inputValue(),take.id);
+  assert.equal(await el('[data-side="1"] select').inputValue(),'');
+  await el('[data-side="1"] select').selectOption(peer.id);
+  await el('[data-scrub]').fill('311');
+  const card=el('#take-'+take.id);
+  await card.locator('[data-note] summary').tap();
+  await card.locator('[name=note]').fill('Keep my own draft.');
+  await box.locator('[data-responses]').tap();
+  await box.locator('.tk-answers b').first().waitFor();
+  assert.equal(await box.locator('.tk-answers section').count(),4);
+  const play=box.getByRole('button',{name:'Compare at mark'});
+  assert.equal(await play.count(),2);
+  await play.first().tap();
+  await box.locator('figcaption').filter({hasText:'0.625 s · Saved mark'}).waitFor();
+  await box.locator('[aria-pressed=false]').first().tap();
+  assert.doesNotMatch(await box.locator('figcaption').innerText(),/0\.625 s/);
+  await box.getByRole('button',{name:'Inspect the ending'}).tap();
+  await box.locator('figcaption').nth(1).waitFor();
+  assert.equal(await box.locator('figure').count(),2);
+  assert.equal(await el('[data-scrub]').inputValue(),'311');
+  assert.equal(await card.locator('[name=note]').inputValue(),'Keep my own draft.');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await box.locator('[data-responses]').tap();
+  assert.equal(await box.locator('canvas').count(),0);
+  store.library.unpin(p,file);
+  await box.locator('[data-responses]').tap();
+  await box.locator('.tk-answers b').first().waitFor();
+  assert.equal(await play.count(),0);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(posts,[]);
+});
+
 test('a phone can return from Canvas to the old note and mark after a different decision',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1'},async t=>{
     const dir=await mkdtemp(join(tmpdir(),'gb-slate-review-'));

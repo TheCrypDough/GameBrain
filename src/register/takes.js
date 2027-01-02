@@ -1,8 +1,10 @@
 import {inspect,alignControls,pairLinks} from './inspect.js';
+import {takeReplies} from './take-replies.js';
 import {motionStrip} from './strip.mjs';
 
 const page=document.querySelector('[data-take-log]');
 const pick=s=>page.querySelector(s);
+if(page.querySelector('[data-responses]'))takeReplies(page);
 const choose=pick('[data-choose-shot]');
 const find=pick('[data-shot-find]');
 if(find){
@@ -204,7 +206,10 @@ function startPlayer(){
     listen.onclick=()=>setAudio(movie.muted?side:null);
     select.onchange=()=>{
       const other=sides.find(s=>s!==side);
-      if(other&&other.select.value===select.value)other.select.value=side.id;
+      if(other&&other.select.value===select.value){
+        if(!side.id){select.value='';return}
+        other.select.value=side.id;
+      }
       refresh();
     };
   }

@@ -40,7 +40,7 @@ function ready(video,signal,ms){
   });
 }
 
-async function sampleLane(side,times,signal){
+export async function sampleLane(side,times,signal){
   const video=document.createElement('video');
   video.muted=true;
   video.playsInline=true;
