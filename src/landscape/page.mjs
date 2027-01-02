@@ -39,11 +39,13 @@ function versions(saved,history,apply,base,e){
     ${saved?`<p class="ls-meta">
       <strong>v${saved.version}</strong>
       <a href="${path}${saved.id}/play.html" download>Download playable v${saved.version}</a>
+      ${saved.data.shots?.length?`<a href="${path}${saved.id}/opening.html" download>Download with opening · ${totalFrames(saved.data.shots)} frames</a>`:''}
       ${saved.credits.length?`<span>${saved.credits.length} credited ${saved.credits.length===1?'setting':'settings'}</span>`:''}
       ${saved.previous?link(saved.previous,'Previous'):saved.copied?link(saved.copied,'Copied from'):''}
       ${latest?'Earlier version. Save a copy to branch. '+link(saved.latest,'Latest'):''}
       ${apply&&apply!==saved.workflow&&apply!==saved.camera?.workflow?link(saved.id,'Original crew'):''}
-    </p>`:''}
+    </p>
+    ${saved.data.shots?.length||saved.data.player||saved.data.visit?`<p class="muted">${saved.data.shots?.length?'Choose the opening to start with the saved shots. The plain download starts in play. ':''}${saved.data.player?'Downloads include your player’s appearance and motion. ':''}${saved.data.visit?'Downloads include the visitor’s name, appearance, playable lines and behavior.':''}</p>`:''}`:''}
     ${history.rows.length?`<details class="ls-versions">
       <summary>Project versions · ${total}</summary>
       <p>Open a version in a new tab. Your edits stay here.</p>

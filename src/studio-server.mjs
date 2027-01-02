@@ -781,7 +781,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|opening\\.html|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(crew|build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2581,10 +2581,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again to finish this movie.',401);
               }});
-            return await releaseLandscape(p,id,output,{request,response,store,formData,webBuilds,reply:canvasReply,check(){
+            const opening=output==='opening.html';
+            return await releaseLandscape(p,id,opening?'play.html':output,{request,response,store,formData,webBuilds,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                 throw new StudioError('Sign in again to build or download this landscape.',401);
-            }},{game:({data})=>walkHTML(data,data.visit?store.visits.open(p,data.visit):null),book:store.landscapes,filename:'GameBrain-landscape.html'});
+            }},{game:({data})=>walkHTML(data,data.visit?store.visits.open(p,data.visit):null,opening),
+              book:store.landscapes,filename:opening?'GameBrain-landscape-opening.html':'GameBrain-landscape.html'});
           }
           const project=store.project(p);
           if(method==='POST'&&!id&&!before&&!url.search){
