@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
+import {starterSubject} from './variation.mjs';
 import {challenge} from '../rule-lab/starter.mjs';
 import {levelKind} from '../levels/kinds.mjs';
 import {challengeSetup} from '../rule-lab/pitch.mjs';
@@ -150,8 +151,8 @@ export function preparedChoices(saved,row,part){
   return choices;
 }
 
-export function piecePreview({selected:row,saved,active,work},e){
-  const [pick,...others]=pieceChoices(saved,row);
+export function piecePreview({selected:row,saved,active,work,latest,base},e){
+  const [pick,...others]=preparedChoices(saved,row);
   const target='/studio/projects/'+active.id;
   const extra=row.kind==='book'||row.kind==='other';
   const scope={
@@ -164,15 +165,16 @@ export function piecePreview({selected:row,saved,active,work},e){
   }[row.kind];
   const go=(option,main)=>`<a href="${e(target+option.path)}" class="${main?'action':'pp-other-setup'}">
     ${main?'Open ':''}${option.label} ↗</a>`;
+  const team=option=>latest&&!extra?`<a data-piece-team href="${base}/${saved.id}/${row.id}?starter=${starterSubject(saved.id,row.id,option)}">Try with the team</a>`:'';
   const setup=`<section class="pp-first" data-piece-preview aria-label="Start with this piece">
     <div class="pp-between">
       <strong>${extra?'Visual rehearsal':'Try an editable first pass'}</strong>
-      ${go(pick,true)}
+      ${go(pick,true)}${team(pick)}
     </div>
     <p>${e(pick.summary)}</p>
     ${scope?`<small>${scope}</small>`:''}
     <details><summary>Other starting points</summary>
-      ${others.map(o=>`<div>${go(o,false)}<small>${e(o.summary)}</small></div>`).join('')}
+      ${others.map(o=>`<div>${go(o,false)}${team(o)}<small>${e(o.summary)}</small></div>`).join('')}
     </details>
     <small>Only settings carry over${row.project?' to the linked project':''}. Nothing is saved until you choose Save.</small>
   </section>`;

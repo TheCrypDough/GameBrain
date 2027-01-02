@@ -156,7 +156,11 @@
 .pp .pp-first details { margin:.25rem 0; border:0; padding:0 }
 .pp .pp-first summary { font-weight:500; padding:.65rem 0; cursor:pointer; color:var(--sea) }
 .pp .pp-first details div { display:grid; align-items:center; grid-template-columns:minmax(148px,32%) 1fr; column-gap:.9rem; padding:.5rem 0; border-top:1px solid var(--rule) }
-.pp .pp-first .pp-other-setup { display:inline-flex; align-items:center; min-height:44px }
+.pp .pp-first :is(.pp-other-setup,[data-piece-team]) { display:inline-flex; align-items:center; min-height:44px; margin-right:.7rem }
+.pp .pp-first details [data-piece-team] { color:var(--sea) }
+.pp .pp-first details div small { grid-column:1 / -1 }
+.pp [data-starter] .is-actions a { display:inline-flex; align-items:center; min-height:44px; white-space:normal }
+.pp #try-starter { scroll-margin-top:1rem; overflow-wrap:anywhere }
 @media(max-width:620px){
   .pp .pp-first .pp-between { gap:.5rem }
   .pp .pp-first .action { flex:1 1 100% }

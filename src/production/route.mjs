@@ -5,7 +5,8 @@ import {pictureRoute} from './picture.mjs';
 import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
-import { pieceChoices } from './starters.mjs';
+import {starterKey} from './starter-crew.mjs';
+import {pieceChoices} from './starters.mjs';
 import {startPicture,playPicture,piecePictures} from './first-pass.mjs';
 import { startTogether } from './opening.mjs';
 
@@ -64,6 +65,16 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   }
   if(action==='audience'||action==='campaign')
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
+  if(query.has('starter')){
+    const subject=query.get('starter'),key=starterKey(subject);
+    if(action||request.method!=='GET'||key.plan!==plan||key.piece!==piece||query.get('reply')===''||
+      query.size!==1+Number(query.has('reply')))throw new StudioError('Choose a first pass on this plan.');
+    check();
+    const selected=plans.output(owner,piece),latest=plans.latest(owner)?.id===plan;
+    const advice=plans.starterDiscussion(owner,subject,query.get('reply'));
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'; frame-src 'self'");
+    return page(response,render({project,selected,link,latest,advice,canPin:tools.canPinFirst}));
+  }
   const thread=query.get('discussion');
   const before=query.get('before');
   const decision=query.get('decision'),reply=query.get('reply');

@@ -3,7 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {formats,suggestOutputs,playKinds} from './plan.mjs';
 import {downloadStarter} from './portable-start.mjs';
 import {ideaProduction} from './opening.mjs';
-import {changePicture,separateVariation,variationSummary,variations} from './variation.mjs';
+import {starterSubject,changePicture,separateVariation,variationSummary,variations} from './variation.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {tips as challenges} from '../rule-lab/pitch.mjs';
@@ -46,8 +46,9 @@ export function firstPictures(store,idea){
   return {rows:settings(store,choices),revision,id:randomUUID(),title:formats[current.outputs[0].kind]};
 }
 
-function settings(store,choices,home){
-  return choices.map(({label,summary,preview,path})=>{
+function settings(store,choices,home,source){
+  return choices.map(choice=>{
+    const {label,summary,preview,path}=choice;
     let picture=preview;
     if(preview.kind==='scene'){
       const {a,b,plan}=preview;
@@ -55,11 +56,14 @@ function settings(store,choices,home){
       if(b)figures.push(store.filmStage.standIn('b',b).data);
       picture={kind:'scene',plan,figures};
     }
-    const changes=variations(preview).map(option=>{
+    const menu=variations(preview);
+    const subject=source&&starterSubject(source.plan,source.piece,choice,menu);
+    const changes=menu.map(option=>{
       const revised={...preview,[option.part]:{...preview[option.part],...option.patch}};
       return {...option,summary:option.summary??variationSummary(revised),...(home&&{href:home+variationPath(path,option.key)})};
     });
-    return {label,summary,picture,...(changes.length&&{changes}),tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
+    return {label,summary,picture,...(source&&{subject,team:source.link+'?starter='+subject}),
+      ...(changes.length&&{changes}),tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
   });
 }
 
@@ -101,7 +105,7 @@ export function piecePictures(owner,plan,piece,{store,request,response,query,che
   const result=read();
   if(query.size)return tryGame(result,response,read);
   const {row,choices}=result,home='/studio/projects/'+(row.project??owner);
-  const rows=settings(store,choices,home);
+  const rows=settings(store,choices,home,{plan,piece,link:'/studio/projects/'+owner+'/production/'+plan+'/'+piece});
   response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});
   return response.end(JSON.stringify({title:formats[row.kind],rows}));
 }
@@ -253,7 +257,7 @@ export function picturePanel(base,pass,e,canPin=false){
     </div>
     <div class="ip-next" data-guide-clear>
       ${picks}
-      <label><span data-ip-title>${e(title)} · Start in</span>
+      <label${pass.starter?' hidden':''}><span data-ip-title>${e(title)} · Start in</span>
         <select name="option" data-ip-choice>${rows.map((entry,i)=>`<option value="${i}"${entry.picture?.kind==='landscape'?' data-ip-landscape':''} data-setup="${e(JSON.stringify(entry))}">${e(entry.label)}</option>`).join('')}</select>
       </label>
       ${pass.proposal?`<div class="ip-decide" data-ip-trial>
@@ -267,6 +271,7 @@ export function picturePanel(base,pass,e,canPin=false){
         </label>
         <button type="button" data-ip-compare class="quiet" hidden>Show original</button>
         <small data-ip-look aria-live="polite"></small>
+        ${shared&&!pass.starter?'<a data-ip-team hidden>Try with the team →</a>':''}
       </div>
       <div aria-live="polite">
         <p data-ip-summary></p>

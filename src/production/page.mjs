@@ -2,6 +2,7 @@ import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,verdicts,visionLimit } from './plan.mjs';
 import {stagesFor,stepDeck} from './steps.mjs';
 import {testReview} from './improve.mjs';
+import {starterPage} from './starter-page.mjs';
 import {castPage} from './cast-page.mjs';
 import {savedWork} from './work-page.mjs';
 import {piecePreview} from './starters.mjs';
@@ -194,6 +195,7 @@ function detail(view,e){
 }
 
 export function planPage(view,e){
+  if(view.advice)return starterPage(view,e);
   if(view.cast)return castPage(view,e);
   if(view.audience)return audiencePage(view,e);
   const {project,editor,origin}=view,root='/studio/projects/'+project.id;

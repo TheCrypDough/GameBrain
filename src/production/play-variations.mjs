@@ -54,7 +54,7 @@ export function levelVariations({genre,data}){
       if(genre!=='voxel'&&kind.problem(kind.layout(test)))continue;
       const title=typeof value==='number'?group.split(' · ')[0]+' · '+value:value;
       rows.push({key:genre+field.toLowerCase()+'-'+i,part:'data',patch:{[field]:value},group,title,check,
-        summary:group+' · '+data[field]+' → '+value});
+        field,summary:group+' · '+data[field]+' → '+value});
     }
   }
   return rows;
@@ -66,12 +66,12 @@ const tests={
       'Which switch affects the first light you need to change? Try undoing that press.']
   },
   tactics:{
-    budget:[[2,3,5],'Where can you finish safely? Count the steps to leave the warning tile.'],
-    warning:[['A2','C1','C2'],'Can you cross the marked tile without ending your turn there?']
+    budget:[[2,3,5],'Preview each exit. How many steps would it cost to reach safety?'],
+    warning:[['A2','C1','C2'],'Preview both exits. Which destination, if any, would end the turn in danger?']
   },
   squad:{
     lanes:[[1,2,3],'Give one recall order. How many units reach the crossing first?'],
-    delay:[[0,1,3],'Recall before crossing. Can you tell when the gate will reopen?']
+    delay:[[0,1,3],'Recall when the count reaches the target. How soon can the rest of the squad cross?']
   },
   survival:{
     stock:[[3,4,5,7],'Buy an item, then try the same route without it. Can you get home both ways?'],
@@ -79,7 +79,7 @@ const tests={
   },
   runmap:{
     rooms:[[4,7,10,12],'Count the rooms between finding the key and using it. Does the wait feel right?'],
-    seed:[[17,92,284],'Try a new layout. Can you still find the reward before the lock?']
+    seed:[[17,92,284],'Try a new layout. Which comes first, the key or the optional pickup?']
   },
   racing:{
     gates:[[2,4,7,10],'Finish a lap. Do you want another turn or a longer race?']
@@ -96,7 +96,7 @@ export function ruleVariations({genre,game}){
       if(before===value||field==='lanes'&&value>game.settings.units)continue;
       const verified=challenge(genre,{...game.settings,[field]:value});
       rows.push({key:genre+field+'-'+i,part:'game',patch:{settings:verified.game.settings},group,title:group+' · '+value,check,
-        summary:group+' · '+before+' → '+value});
+        field,summary:group+' · '+before+' → '+value});
     }
   }
   return rows;

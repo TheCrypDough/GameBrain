@@ -5,8 +5,17 @@ const choices=['Before','Now','Both'];
 const plain=value=>typeof value==='string'&&value.trim()&&value.length<=180&&value.isWellFormed()&&!/\p{Cc}|\u2028|\u2029/u.test(value);
 const format=(side,why,check)=>'Try · '+side+'\nWhy · '+why+'\nCheck · '+check;
 export function variantExercise(){
-  return options({side:choices,why:null,check:null},
-    variantGuide+' Answer your own question in the creator’s language. Use one sentence of up to 180 characters each for why and check.',
+  return recommend(choices,variantGuide);
+}
+export function starterExercise(menu,exercises){
+  if(exercises)return options({side:menu,trial:['first','boundary']},
+    'Recommend one listed setting and a test. Use first to teach a move or boundary to probe an edge case. Studio supplies the exact game rule.',
+    ({side,trial})=>format(side,exercises[side].fact,exercises[side][trial]));
+  if(menu?.length)return recommend(menu,'Choose a single offered change to try. Use only the named settings. Do not claim to have tested this.');
+}
+function recommend(sides,guide){
+  return options({side:sides,why:null,check:null},
+    guide+' Answer your own question in the creator’s language. Use one sentence of up to 180 characters each for why and check.',
     ({side,why,check})=>{
       const fold=s=>s.replace(/[ \t]*\r?\n[ \t]*/gu,' ').trim();
       why=fold(why);check=fold(check);

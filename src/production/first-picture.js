@@ -93,6 +93,8 @@ function draw(n){
   if(!view)return;
   try{
     frame=n;
+    const team=get('team');
+    if(team&&!team.hidden)team.hash='preview.'+frame+'.'+variation.value;
     const cue=view.draw(n,view.pan?n:0);
     clock.textContent=view.frames?(n+1)+' / '+view.frames:cue;
     scrub.value=String(n);
@@ -106,6 +108,11 @@ let menu;
 function vary(entry,key,last){
   const {changes=[],picture}=entry;
   const current=changes.find(item=>item.key===key);
+  const team=get('team');
+  if(team){
+    team.hidden=!entry.team;
+    if(entry.team)team.href=entry.team;
+  }
   const alt=current??changes.find(item=>item.key===last);
   if(menu!==choice.selectedOptions[0]){
     menu=choice.selectedOptions[0];
@@ -351,16 +358,32 @@ async function showPiece(){
     next.querySelector('[data-ip-error]')?.remove();
     get('title').textContent=pick&&pick.options.length>1?'Preview in':title+' · Start in';
     choice.disabled=false;
+    if(next.dataset.starter&&!rows.some(row=>row.subject===next.dataset.starter))throw Error();
     choice.replaceChildren(...rows.map((row,i)=>{
       const option=new Option(row.label,String(i));
       option.dataset.setup=JSON.stringify(row);
       return option;
     }));
-    choice.selectedIndex=Math.max(0,rows.findIndex(row=>row.label===previous.label));
+    choice.selectedIndex=next.dataset.starter?rows.findIndex(row=>row.subject===next.dataset.starter)
+      :Math.max(0,rows.findIndex(row=>row.label===previous.label));
     if(!pick)next.querySelector('.is-actions').before(form);
     form.hidden=false;
     const restore=choice.selectedOptions[0].textContent===previous.label;
-    await select(previous.frame??0,restore?previous.variation:'',restore?previous.last:'');
+    const requested=next.dataset.starter&&/^#preview\.(\d{1,6})\.([a-z]+-[a-z0-9]+)?$/u.exec(location.hash);
+    if(requested)await select(Number(requested[1]),requested[2]);
+    else await select(previous.frame??0,restore?previous.variation:'',restore?previous.last:'');
+    if(next.dataset.starter&&next===active){
+      for(const button of document.querySelectorAll('[data-starter-try]')){
+        const key=button.dataset.starterTry;
+        if(![...variation.options].some(row=>row.value===key))continue;
+        button.disabled=false;
+        button.onclick=async()=>{
+          await select(frame,key);
+          compare.focus({preventScroll:true});
+          form.scrollIntoView({block:'start'});
+        };
+      }
+    }
   }catch{
     if(signal.aborted)return;
     if(pick){

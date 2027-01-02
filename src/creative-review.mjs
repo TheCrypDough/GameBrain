@@ -2,6 +2,7 @@ import { StudioError } from './studio-fields.mjs';
 import { firstContact } from './splats/foot.mjs';
 import { preview as splatPreview } from './splats/plan.mjs';
 import { productionReview } from './production/review.mjs';
+import {starterReview,starterKey} from './production/starter-crew.mjs';
 import {choiceReview} from './production/choice-review.mjs';
 import {choiceKey} from './production/choice-meeting.mjs';
 import {pitchReference} from './production/audience-review.mjs';
@@ -227,6 +228,10 @@ const types={
 };
 
 function find(subject){
+  if(typeof subject==='string'&&subject.startsWith('starter.')){
+    starterKey(subject);
+    return {type:starterReview,id:subject};
+  }
   if(typeof subject==='string'&&subject.startsWith('landing.'))return {type:landingReview,id:landingKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('route.'))return {type:routeReview,id:routeKey(subject)};
   if(typeof subject==='string'&&subject.startsWith('shoot.'))return {type:shootReview,id:shootKey(subject)};
