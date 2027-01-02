@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {storyWords} from './sampler.mjs';
 import {reviewAnswers} from '../review-answers.mjs';
+import {stageLimit} from '../figure/stage-story.mjs';
 import {choiceCheck} from './choice.mjs';
 
 export const previewSchema=`
@@ -32,13 +33,14 @@ export function storyPreviews(db,write,takes,lab,library){
     const selected=draft===null?versions[0]?.id:draft;
     const saved=selected===undefined?null:get(p,selected);
     if(saved&&saved.take!==take)throw new StudioError('Open a version of this take.',404);
-    let expired=false;
+    let expired=false,stageWarning='';
     if(saved?.choice){
       const source=lab.open(p,saved.choice);
       expired=!lab.currentApproval(source,saved.decision);
+      if(!expired)stageWarning=stageLimit(source.scene);
     }
     const replies=saved?reviewAnswers(db,p,'sampler.'+saved.id,saved.number):[];
-    return {versions,saved,expired,replies};
+    return {versions,saved,expired,replies,stageWarning};
   }
   function keep(p,take,input){
     return write(()=>{

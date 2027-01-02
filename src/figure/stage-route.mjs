@@ -19,6 +19,7 @@ import {stageStory,blockingFor} from './stage-story.mjs';
 import {firstPlay} from './inside-rules.mjs';
 import {fromPiece} from '../production/starters.mjs';
 import {filmFitting} from './film-fitting.mjs';
+import {fromOpening} from '../worlds/blocking.mjs';
 import {stageSetup,stageStart} from './pitch.mjs';
 import {canvasBrief} from '../canvas-brief.mjs';
 import {loadStageModel,stageSources,movementFor} from './stage-glb.mjs';
@@ -185,6 +186,12 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
       standby=shots.standIn('b');
       plan=coverage(true,lead.data.light);
+    }else if(!take&&!id&&query.size===1&&(query.has('firstShot')||query.has('playScene'))){
+      const play=query.has('playScene');
+      const opening=fromOpening(store,p,query.get(play?'playScene':'firstShot'),play);
+      ({plan,start,story}=opening);
+      lead=shots.standIn('a',opening.a);
+      if(opening.b)standby=shots.standIn('b',opening.b);
     }else if(!take&&!id&&query.size===1&&query.has('decision')){
       story=stageStory(store.storyLab,p,query.get('decision'));
       plan=blockingFor(story);

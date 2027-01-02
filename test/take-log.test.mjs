@@ -839,6 +839,81 @@ test('save editable offline previews without changing the book, the other shot o
   assert.deepEqual(errors,[]);
 });
 
+test('stage the saved opening to a trim or the author clock and skip to the original clue',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:75000},async t=>{
+  const {store,origin,p,other,send,accessKey,url,save,approve,a}=await storyFixture(t);
+  const {sceneExample}=await import('../src/story-lab/scene.mjs');
+  const {endFrame}=await import('../src/story-lab/rehearsal.mjs');
+  const scene=save(sceneExample);
+  const decision=approve(scene);
+  const passage='A runner runs across a roof at night. An anime close-up. My private working passage.';
+  const v=store.storyPreviews;
+  const first=v.keep(p,a.id,{title:'Private run',passage,credit:'Author credit',choice:scene.id,decision,latest:''});
+  const next=v.keep(p,a.id,{title:'Next day',passage:'A guard in sunlight.',credit:'',latest:first,previous:first});
+  const stage='/studio/projects/'+p+'/film-stage?';
+  assert.equal((await send(stage+'playScene='+next)).status,409);
+  assert.equal((await send(stage.replace(p,other)+'firstShot='+first)).status,404);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(16000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+url+'?draft='+first);
+  await page.locator('#stage-opening summary').tap();
+  for(const mode of ['firstShot','playScene']){
+    const [scenePage]=await Promise.all([page.waitForEvent('popup'),page.locator('#stage-opening a[href*="'+mode+'="]').tap()]);
+    scenePage.on('pageerror',e=>errors.push(e.message));
+    scenePage.setDefaultTimeout(16000);
+    const el=s=>scenePage.locator(s);
+    await el('[data-film-stage]:not([inert])').waitFor();
+    const html=await scenePage.content();
+    for(const key of ['My private working passage','Private run','Author credit','Do not share this direction'])
+      assert.ok(!html.includes(key),key);
+    const config=JSON.parse(await el('[data-film-stage]').getAttribute('data-film-stage'));
+    assert.equal(config.plan.set,'nightroof');
+    assert.equal(config.lead.data.motion,'run');
+    assert.match(await el('[data-fs-pitch]').innerText(),/Anime/u);
+    assert.equal(config.plan.shots.reduce((n,s)=>n+s.frames,0),mode==='firstShot'?60:endFrame(sceneExample));
+    assert.equal(await el('[data-fs-pitch] a').getAttribute('href'),url+'?draft='+first+'#stage-opening');
+    if(mode==='playScene'){
+      assert.equal(config.story.key,scene.id+'.'+decision);
+      await el('[data-fs-choice]').tap();
+      await el('[data-ip-mode="ready"]').waitFor();
+      await el('[data-ip-skip]').tap();
+      await el('[data-ip-mode="move"]').waitFor();
+      assert.equal(await el('[data-ip-clue]').innerText(),sceneExample.clue);
+      assert.equal(await el('[data-ip-caption]').innerText(),sceneExample.reminder);
+    }else{
+      assert.ok(!config.story);
+      await el('[data-fs-play]').tap();
+    }
+    await scenePage.close();
+  }
+  assert.equal(store.actors.page(p).rows.length,0);
+  assert.equal(v.open(p,a.id,null).saved.id,next);
+  save({...sceneExample,clue:'Changed clue.'},undefined,scene.id);
+  assert.equal((await send(stage+'playScene='+first)).status,409);
+  await page.reload();
+  assert.equal(await page.locator('[href*="playScene="]').count(),0);
+  assert.deepEqual(errors,[]);
+});
+
+test('opening cameras use a legal number of whole frames for every supported trim',async()=>{
+  const {fitShots}=await import('../src/worlds/blocking.mjs');
+  const {coverage}=await import('../src/figure/stage.mjs');
+  const {shots}=coverage();
+  assert.equal(fitShots(shots,2),undefined);
+  assert.equal(fitShots(shots,577),undefined);
+  for(const count of [1,2,3])for(let frames=3;frames<=576;frames++){
+    const out=fitShots(shots.slice(0,count),frames);
+    assert.ok(out.every(s=>Number.isInteger(s.frames)&&s.frames>=3&&s.frames<=240));
+    assert.equal(out.reduce((n,s)=>n+s.frames,0),frames);
+  }
+});
+
 test('find a two-frame change in the right area, try the moment and draft a review without sending anything',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
   const dir=await mkdtemp(join(tmpdir(),'gb-change-'));
