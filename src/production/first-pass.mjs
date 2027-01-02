@@ -189,6 +189,15 @@ export function picturePanel(base,pass,e){
         <button type="button" data-ip-alternate hidden></button>
       </div>
       <p data-ip-message role="status"></p>
+      <details data-ip-report hidden>
+        <summary>Compare paths</summary>
+        <p data-ip-next></p>
+        <small>Check this draft first. Nothing is sent here.</small>
+        <blockquote data-ip-for-note></blockquote>
+        <div data-ip-copy></div>
+        <button type="button" class="quiet" data-ip-clear>Clear local results</button>
+        <small>These results last only on this page. Clearing them leaves any copied notes alone.</small>
+      </details>
     </div>
     <div class="ip-next" data-guide-clear>
       ${picks}

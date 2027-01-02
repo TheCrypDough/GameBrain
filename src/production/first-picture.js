@@ -9,6 +9,24 @@ const play=get('play'),scrub=get('scrub'),clock=get('clock');
 const test=get('try'),alternate=get('alternate'),game=document.querySelector('[data-ip-game]');
 let controller,view,frame=0,tick=0,explore,active;
 const recalled=new Map();
+const report=get('report'),single={};
+function clearReport(){
+  report.hidden=true;
+  report.open=false;
+  report.querySelector('[data-ip-clear]').onclick=null;
+  report.querySelector('[data-ip-for-note]').textContent='';
+  for(const item of report.querySelectorAll('small[role=status]'))item.textContent='';
+}
+function reportFor({plan,figures}){
+  const memory=saved?remembered():single;
+  const key=JSON.stringify([plan,figures]);
+  if(memory.key!==key)Object.assign(memory,{key,runs:[]});
+  return memory.runs;
+}
+function clearRuns(){
+  status.textContent='';
+  test.focus();
+}
 
 function pause(){
   cancelAnimationFrame(tick);
@@ -43,6 +61,7 @@ async function select(position=0){
   controller=new AbortController();
   const {signal}=controller;
   view=null;
+  clearReport();
   const {picture,label,summary,tip,href}=JSON.parse(choice.selectedOptions[0].dataset.setup);
   if(saved){
     if(!pick){
@@ -70,6 +89,11 @@ async function select(position=0){
     }
     const next=await viewFrame(picture,canvas,signal);
     if(signal.aborted)return;
+    if(next.trial&&reportFor(next.trial).length){
+      const {showRuns}=await import('./try-stage.js');
+      if(signal.aborted)return;
+      showRuns(report,reportFor(next.trial),clearRuns);
+    }
     view={...next,drive:!!picture.drive};
     const steps=view.frames?view.frames-1:view.pan??0;
     scrub.max=String(steps);
@@ -101,9 +125,11 @@ alternate.onclick=test.onclick=async event=>{
     const {trial}=view;
     test.disabled=true;
     try{
-      const {tryStage}=await import('./try-stage.js');
+      const {tryStage,showRuns}=await import('./try-stage.js');
       if(signal.aborted)return;
-      tryStage(trial,signal,label=>{
+      const runs=reportFor(trial);
+      tryStage(trial,signal,runs,label=>{
+        showRuns(report,runs,clearRuns);
         draw(frame);
         test.disabled=false;
         if(label)status.textContent='You tried “'+label+'”. Use Try a choice in Film stage to write both outcomes.';
@@ -212,6 +238,7 @@ async function showPiece(){
     pick=null;
   }
   view=null;
+  clearReport();
   form.hidden=!pick;
   host.replaceChildren();
   host.hidden=controls.hidden=choice.disabled=true;
