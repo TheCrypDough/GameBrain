@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {samplerShell} from './worlds/sampler.mjs';
 import { levelFootage } from './levels/events.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -108,10 +109,16 @@ export function takeRehearsal() {
   return keeperGame(`[['shift.start',{file:${source}}]]`,true,false,'blob:');
 }
 
-function keeperGame(bindings,embedded,recording,media=recording?'data:':"'self'") {
+export function storySampler(bytes,words) {
+  const source=samplerShell(keeper,bytes,words);
+  const bindings="[['shift.start',{file:document.getElementById('picture').src}]]";
+  return keeperGame(bindings,false,true,'data:',source);
+}
+
+function keeperGame(bindings,embedded,recording,media=recording?'data:':"'self'",source=keeper) {
   const observer = embedded ? `, (${firstMove.toString()})()` : '';
   const player = `(${installCinematics.toString()})(${bindings}${observer});`.replaceAll('\r\n', '\n');
-  const html = keeper.replace('<script>', () => `<script>${player}</script><script>`);
+  const html = source.replace('<script>', () => `<script>${player}</script><script>`);
   const hashes = pattern => [...html.matchAll(pattern)].map(([, text]) =>
     "'sha256-" + createHash('sha256').update(text).digest('base64') + "'").join(' ');
   // Include the player dialog's embedded stylesheet.

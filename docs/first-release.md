@@ -203,6 +203,14 @@ In **Take log**, open a shot. Choose **Try in a game** on a pinned take. You can
 
 The comparison covers this opening in Signal Keeper. Still test the actual game for control, camera, objectives and rewards. The rehearsal forgets the two results on close. **Download game** makes a separate offline HTML file containing the trimmed picture, visible titles and any sound. It leaves out the private review, the first-move observer and project identifiers. Verify what is visible and audible before sharing.
 
+#### Make an offline story
+
+In a shot’s **Take log** choose **Make an offline story**. Start with **Check the clip** to see the same short trim used in the rehearsal above. Write or paste an opening of up to 4,000 characters and give it a title. Add a credit or up to 600 characters for **At dawn**. Confirm the words and recording, then **Download offline story**.
+
+Open the HTML file in a browser. **Read** introduces the story. **Watch** plays the scene. **Play** opens Signal Keeper with that scene at the start of the shift. Route all three trains to reveal the last passage. The file stores the picture and sound once. All its words are readable in the source, including the ending.
+
+You can make this before your first release. These form entries stay unsaved. The file travels without a sign-in and can be copied. Check for visible titles, voices and material you cannot distribute. Studio sends nothing to guests and leaves Discover and review decisions alone.
+
 #### Find a flicker
 
 Pause near a change, open **Scan motion → Find a flicker** and choose the whole frame or one of nine areas. Use **Look closer** to inspect the same region in all three pictures. Select **Before**, **Check** or **After** to move both players. In a pair, each take gets its own result. They can differ in time and position.

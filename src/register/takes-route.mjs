@@ -5,9 +5,9 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const {store,request,response,query,page,render,formData,check,redirect,libraryFiles}=tools;
   const project=store.project(p),takes=store.takes;
   const root='/studio/projects/'+p,base=root+'/content/takes';
-  if(action==='rehearse'){
+  if(action==='rehearse'||action==='story'){
     if(!tools.trial)throw new StudioError('Connect the Library and local render host to play a take.',409);
-    return tools.trial(p,id,tools);
+    return tools.trial(p,id,tools,action==='story');
   }
   const anchor=board?{board,version:Number(version),shot}:null;
   const path=board?base+'/'+board+'/'+version+'/'+shot:base;
