@@ -1036,6 +1036,11 @@ function page(response, body, status = 200) {
   response.end(body);
 }
 
+function chatAllowed(scope,runner){
+  return canConsultSpecialists(scope)&&(runner.specialistTextConfigured??runner.localTextConfigured)!==false&&
+    typeof runner.validateTask==='function';
+}
+
 function canvasReply(response, value, status = 200) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cross-Origin-Resource-Policy': 'same-origin' });
   response.end(JSON.stringify(value));
@@ -3618,6 +3623,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const canvasTarget = path.match(liveCanvasRoute);
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
+          const inboxId=url.searchParams.get('combine');
+          if(inboxId!==null&&(method!=='GET'||operation||url.searchParams.size!==1||!/^[a-f0-9-]{36}$/u.test(inboxId)))
+            throw new StudioError('Open one group of replies from Crew inbox.');
           const project = store.project(projectId);
           const planningAvailable=Boolean(!tour && missionDispatch && prototypeWorkspace &&
             (runner.specialistTextConfigured ?? runner.localTextConfigured) && typeof runner.validateTask==='function');
@@ -3998,8 +4006,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
           const scope = store.missions.scope(projectId);
-          const chatScope = canConsultSpecialists(scope) && (runner.specialistTextConfigured ?? runner.localTextConfigured) !== false &&
-            typeof runner.validateTask === 'function' ? scope : null;
+          const chatScope = chatAllowed(scope,runner)?scope:null;
+          let combine;
+          if(inboxId){
+            if(!chatScope)throw new StudioError('Check team permissions before combining replies.',409);
+            combine=store.crewInbox.combination(projectId,inboxId);
+            if(!combine)throw new StudioError('No matching group of replies in this project.',404);
+          }
           const working = store.canvasVersions.state(projectId);
           const latest = working?.latest;
           const stepFor = id => releaseStep(`/studio/projects/${projectId}`,
@@ -4110,7 +4123,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (checkIn && (trial || note || url.searchParams.has('revision') || url.searchParams.has('view'))) {
             throw new StudioError('Open one release check-in at a time.', 409);
           }
-          const revisionId = cameraFrame || referenceFrame ? undefined :
+          const revisionId = cameraFrame || referenceFrame || combine ? undefined :
             checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const viewChoice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
@@ -4170,7 +4183,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (libraryScreen?.pinned) libraryScreen.clock = store.frameNotes.open(projectId, libraryScreen.pin).clock;
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           const routing = store.missions.consultations.routing(projectId);
-          return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
+          return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, inboxId, combine, revisions: store.comparisonRevisions(projectId),
             setup:!scope&&planningAvailable&&!checkIn?{assigned:runner.needsRoleModel}:null,
             addLeads:!!(planningAvailable&&chatScope&&!checkIn&&store.missions.planningExpansion(projectId,join(prototypeWorkspace,projectId))),
             clients: clientAssignments(projectId, routing),
@@ -10035,7 +10048,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+p+'/inbox';
           if(id&&query.size)throw new StudioError('Choose one conversation.');
           if(method==='GET'){
-            if(id)return page(response,crewInboxPage(store.crewInbox.open(p,id)));
+            if(id){
+              const view=store.crewInbox.open(p,id);
+              view.combine=view.rows.length>1&&chatAllowed(store.missions.scope(p),runner)&&!!store.crewInbox.combination(p,id);
+              return page(response,crewInboxPage(view));
+            }
             const number=query.get('page')??'1',filed=query.get('filed');
             if(!/^[1-9]\d*$/u.test(number)||(filed!==null&&filed!=='1')||
                 query.size!==Number(query.has('page'))+Number(query.has('filed')))
