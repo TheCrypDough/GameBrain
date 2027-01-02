@@ -1,7 +1,7 @@
 import {opening,planMove} from './move-design.mjs';
-import {cameraFrames,fps,maxShots,maxFrames,totalFrames,mark,readShots} from './shots.mjs';
+import {lenses,cameraFrames,fps,maxShots,maxFrames,totalFrames,mark,readShots} from './shots.mjs';
 
-export function mountShots(root,{freeze,pose,paint,restore,changed}){
+export function mountShots(root,{freeze,pose,paint,restore,changed,invalidate}){
   const el=name=>root.querySelector('[data-shot-'+name+']');
   const desk=el('desk'),player=el('player'),seek=el('seek');
   const seconds=n=>String(Math.round(n/fps*1000)/1000);
@@ -72,6 +72,7 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     edits.push({shots:structuredClone(shots),selected});
     if(edits.length>20)edits.shift();
     const text=fn(shots[selected]);
+    invalidate?.();
     display();
     inform(text||'Updated shot '+(selected+1)+'. Save in the editor to keep your changes.');
     changed(readShots({shots}));
@@ -80,17 +81,28 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     if(!edits.length)return;
     freeze();
     ({shots,selected}=edits.pop());
+    invalidate?.();
     display();
     inform('Undid your last shot edit.');
     changed(readShots({shots}));
   };
-  el('new').onclick=()=>change(()=>{
+  // A mid-zoom takeover can have a focal length between the four
+  // authorable lenses. Do not round its view or record an invalid mark.
+  function record(fn){
+    const view=pose();
+    if(!lenses.includes(view.lens)){
+      inform('Between lenses. Tap the lens size to choose a fixed lens before recording a camera mark.');
+      return;
+    }
+    change(shot=>fn(mark(view),shot));
+  }
+  el('new').onclick=()=>record(position=>{
     selected=shots.length;
-    shots.push({start:mark(pose()),frames:Math.min(3*fps,maxFrames-totalFrames(shots)),motion:'ease'});
+    shots.push({start:position,frames:Math.min(3*fps,maxFrames-totalFrames(shots)),motion:'ease'});
     return `Shot ${selected+1} starts here. Move and set an end, or leave the camera still. Save in the editor when ready.`;
   });
-  el('start').onclick=()=>change(shot=>{shot.start=mark(pose());delete shot.aim;});
-  el('end').onclick=()=>change(shot=>{shot.end=mark(pose());delete shot.aim;});
+  el('start').onclick=()=>record((position,shot)=>{shot.start=position;delete shot.aim;});
+  el('end').onclick=()=>record((position,shot)=>{shot.end=position;delete shot.aim;});
   el('lock').onclick=()=>change(shot=>{delete shot.end;});
   el('frames').onchange=el('length').onchange=event=>{
     const input=event.target;

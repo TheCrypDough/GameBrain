@@ -22,7 +22,7 @@ function proposal(idea){
 const tips={
   scene:'Check the timing with stand-ins. Change the cast, camera or lighting in Film stage.',
   drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
-  landscape:'Skip or watch both shots. Follow the first gold marker on foot.',
+  landscape:'Take control mid-shot, or wait for the camera to land. Follow the gold marker.',
   scroll:'Try the first jump. Change the gap or the jump height in Level Studio.',
   shooter:'Find the first clear line of sight. Play the course in Level Studio.',
   quest:'Follow the path to a meeting. Try giving a different answer.',

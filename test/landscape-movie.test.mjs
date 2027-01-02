@@ -156,6 +156,22 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   assert.equal(await tr('lens').innerText(),'24 mm');
   assert.equal(await page.locator('[data-shot-new]').isVisible(),true);
   await tr('exit').tap();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('[data-ls-watch]').tap();
+  await tr('frame').fill('7');
+  await tr('step').tap();
+  assert.equal(await tr('lens').innerText(),'29.5 mm');
+  assert.match(await tr('note').innerText(),/Picture 7 · Weather 7.25 s/);
+  await page.locator('[data-shot-new]').tap();
+  assert.match(await page.locator('[data-shot-status]').innerText(),/Between lenses/);
+  assert.ok(await tr('back-shot').isVisible());
+  await tr('lens').tap();
+  await page.locator('[data-shot-new]').tap();
+  assert.equal(await tr('back-shot').isVisible(),false);
+  await tr('reset').tap();
+  assert.equal(await tr('frame').getAttribute('max'),'98');
+  await tr('skip').tap();
+  await tr('exit').tap();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // Match the first frame on the far side of the cut. Frame Notes uses
   // the zero-based render index even when saved with a review in focus.

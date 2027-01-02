@@ -72,6 +72,7 @@ export function tripPanel(escape,data=null,rehearsing=false){
     <div class="tr-body">
       <div class="tr-line">
         <h2>${idea?'First walk':rehearsing?'Rehearsal':'Field trip'}</h2>
+        <button type="button" data-tr-back-shot hidden>Back to shot</button>
         <button type="button" data-tr-reset>Restart</button>
         <button type="button" data-tr-time>Pause</button>
         ${portable?'':`<button type="button" data-tr-exit>Back to ${idea?'idea':rehearsing?'crew':'editor'}</button>`}
@@ -86,8 +87,12 @@ export function tripPanel(escape,data=null,rehearsing=false){
       ${rehearsing&&!idea||portable&&!data.shots?'':`<section data-tr-opening hidden aria-label="Camera opening">
         <div class="tr-line">
           <button type="button">Pause opening</button>
+          <button type="button" data-tr-step>Take control here</button>
           <button type="button" data-tr-skip>Skip to play</button>
           ${idea?'<button type="button" data-tr-return>Back to idea</button>':''}
+        </div>
+        <div class="tr-scrub">
+          <input type="range" data-tr-frame aria-label="Opening picture" min="1" step="1" value="1">
           <span></span>
         </div>
         <p></p>
