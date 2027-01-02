@@ -9,7 +9,7 @@ import {levelKind} from '../src/levels/kinds.mjs';
 import {landKind} from '../src/landscape/plan.mjs';
 import {pieceChoices,fromPiece} from '../src/production/starters.mjs';
 
-const pitch='A playable film. On the autumn coast at sunset a storm clears. Track left. Private plot 9416.';
+const pitch='A playable film. On the autumn coast at sunset a storm clears. Track left. Private plot Selwick9416.';
 const make=(store,brief=pitch)=>store.exploreIdea({requestId:uuid(),brief});
 const base=p=>'/studio/projects/'+p;
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -132,7 +132,7 @@ test('one idea offers local setups and opens the chosen editor with the same nam
     const {rows,id,revision}=firstPictures(store,store.studioIdea(p));
     assert.equal(rows[0].label,label,brief);
     assert.ok(rows.every(row=>row.tip&&row.summary));
-    assert.doesNotMatch(JSON.stringify(rows),/9416|lonely beacon|lighthouse keeper/);
+    assert.doesNotMatch(JSON.stringify(rows),/Selwick9416|Private plot|lonely beacon|lighthouse keeper/);
     const html=await (await send(root+'/idea')).text();
     assert.match(html,/data-first-picture/);
     assert.equal(!!store.production.latest(p),false);
@@ -149,7 +149,7 @@ test('one idea offers local setups and opens the chosen editor with the same nam
     assert.equal(result.headers.get('location'),url);
     const actual=await send(url);
     assert.equal(actual.status,200);
-    assert.doesNotMatch(await actual.text(),/9416|lonely beacon|lighthouse keeper/);
+    assert.doesNotMatch(await actual.text(),/Selwick9416|Private plot|lonely beacon|lighthouse keeper/);
     assert.equal((await send(path,body)).headers.get('location'),url);
     assert.equal((await send(path,{...body,id:uuid()})).status,409);
     assert.equal(store.production.latest(p).version,1);
@@ -833,6 +833,11 @@ test('previewing different parts of a pitch keeps the chosen editor and frame th
   assert.equal(store.production.latest(p).outputs.length,3);
   assert.equal(await el('[data-ip-variation]').inputValue(),'style-comic');
   assert.match(await el('[data-piece-view]:not([hidden]) [data-piece-go]').getAttribute('href'),/~style-comic$/u);
+  await el('[data-ip-team]').tap();
+  await el('[data-starter] [data-ip-kind=scene]').waitFor();
+  assert.equal(await clock.innerText(),last);
+  assert.equal(await el('[data-ip-variation]').inputValue(),'style-comic');
+  assert.match(await el('[data-starter-ask]').getAttribute('href'),/canvas\?studioWork=starter\./u);
   assert.deepEqual(posts,[origin+base(p)+'/production/start']);
   assert.deepEqual(errors,[]);
 });

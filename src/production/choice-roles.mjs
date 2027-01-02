@@ -7,6 +7,7 @@ const backups={
   scroll:'sidescroller-specialist',stealth:'stealth-action-specialist',shooter:'first-person-shooter-specialist',
   quest:'rpg-specialist',life:'3d-life-simulation-specialist',voxel:'voxel-specialist'
 };
+export const levelSpecialist=genre=>backups[genre];
 const labels={scroll:'Platformer',shooter:'First person',stealth:'Stealth',quest:'RPG',life:'Life sim',voxel:'Voxel'};
 function assignments(kind,genre,key){
   if(kind==='landscape'){

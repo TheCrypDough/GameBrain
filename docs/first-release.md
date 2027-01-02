@@ -7468,6 +7468,15 @@ For an animation or a shared plan, save the optional rule first. For example, tr
 
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
+#### Try with the team
+
+On a saved plan, open a film, animation or game and choose **Try with the team**. Use **Other starting points** to try a different starter. On the idea page the link also appears with the variations for a saved piece that has no editor save yet.
+
+1. Check the three assignments. A shot goes to look development, lighting and camera. For a green screen, a compositor checks the silhouette instead of suggesting a grade. A game gets its genre specialist, a gameplay designer and a playability specialist. Each chooses a setting and a first attempt or boundary test. Studio supplies the exact game rule and exercise.
+2. Choose **Prepare a crew question**. Review the named settings and recipients in Canvas. The standard question leaves story text, media and saved games out. It asks for a suggestion, a reason and a test. The team cannot see the preview. Keep the prepared question and ask for separate replies to enable the shortcuts. An edited discussion remains readable.
+3. After the mission, follow **First pass** from the Canvas post. Choose **Try this change** beneath a specialist’s idea. Compare the same pose or try the opening move. **Show original** switches back. Only a matching reply from that role and request can offer a control.
+4. Open the editor or download the active version. The original plan stays intact. Earlier plan versions keep their own notes. The preview uses the current version.
+
 #### Try a variation
 
 Pick a frame you care about, then choose **Try a variation**. On **Film stage**, try a different finish such as Anime, Comic print or Neon future. Compare the expression in the same pose. Or check the lighting or a vertical crop. **Cel Studio** lets you change the action, palette or number of frames per drawing. On a landscape, try sunset, wind or a snowstorm on the same route.

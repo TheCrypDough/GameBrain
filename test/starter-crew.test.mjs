@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {mkdtemp,rm,realpath} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {studio} from './fixtures/scene-studio.mjs';
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {firstOutput,suggestOutputs} from '../src/production/plan.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createOllamaBackend} from '../src/ollama-runner.mjs';
+import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
+
+import {chromium} from 'playwright-core';
+import {starterKey,starterPath} from '../src/production/starter-crew.mjs';
+import {starterExercise,choiceResult} from '../src/production/choice-exercise.mjs';
+import {player} from '../src/rule-lab/play.mjs';
+import {reviewPart} from '../src/review-questions.mjs';
+
+async function saved(t,runner={}){
+  const info=await studio(t,{runner});
+  const {store,p}=info;
+  const base='/studio/projects/'+p;
+  const vision='A playable film. Two guards search a signal room. Anime at night. A locked message at number 8712.';
+  const piece={...firstOutput('interactive'),name:'Unannounced chapter'};
+  const plan=store.production.save(p,{id:uuid(),parent:null,vision,outputs:[piece]});
+  const link=base+'/production/'+plan.id+'/'+plan.outputs[0].id;
+  const {rows}=await (await info.send(link+'/setup')).json();
+  return {...info,link,base,plan,rows};
+}
+
+test('a first pass invites three specialists to each of fifteen private setups without carrying the story or a solution',async t=>{
+  const {store,p,other,rows,link,plan,base,send}=await saved(t);
+  assert.equal(rows.length,15);
+  const home=await (await send(link)).text();
+  for(const {subject,team,changes,picture} of rows){
+    if(picture.genre==='tactics'||picture.genre==='squad'){
+      for(const {patch} of changes){
+        const play=player({...picture.game,...patch});
+        const actions=events=>play(events).actions.map(([id])=>id);
+        if(picture.genre==='squad'){
+          assert.ok(actions([]).includes('recall-1'));
+          assert.ok(!actions(['advance']).includes('recall-1'));
+        }else{
+          for(const cell of ['C1','C2']){
+            assert.ok(actions([cell]).includes('back'));
+            assert.equal(actions([cell]).includes('confirm'),patch.settings.budget>=(cell==='C1'?2:3));
+          }
+        }
+      }
+    }
+    assert.ok(home.includes(team));
+    assert.equal(team,link+'?starter='+subject);
+    assert.equal((await send(team)).status,200);
+    const review=studioWorkReview(store,p,subject);
+    assert.equal(review.version,1);
+    assert.equal(review.crew.length,3);
+    if(starterKey(subject).starter==='stealth'){
+      assert.match(review.parts.asks['playability-specialist'],/running step carries/);
+      assert.match(review.parts.asks['gameplay-designer'],/how far a guard can see/);
+    }
+    assert.doesNotMatch(review.question,/Unannounced|8712|locked message|guards search|signal room|solution|undefined|\/studio\//iu);
+    for(const role of review.crew){
+      assert.equal(reviewPart(review,review.question+' edit',role),undefined);
+      const {menu,kind,exercises}=reviewPart(review,review.question,role);
+      assert.equal(kind,'starter');
+      assert.equal(new Set(menu).size,menu.length);
+      assert.ok(menu.length);
+      for(const side of menu){
+        assert.ok(changes.some(c=>(c.proposal??c.summary)===side),side);
+        const model=starterExercise(menu,exercises);
+        if(exercises){
+          for(const trial of ['first','boundary']){
+            const result=choiceResult(model.read(JSON.stringify({side,trial})),menu);
+            assert.equal(result.why,exercises[side].fact);
+            assert.equal(result.check,exercises[side][trial]);
+            assert.ok(result.check.length>20);
+          }
+          assert.equal(model.read(JSON.stringify({side,trial:'invent'})),undefined);
+          continue;
+        }
+        const output={side,why:'A useful comparison.',check:'Repeat the same input.'};
+        const note=model.read(JSON.stringify(output));
+        assert.deepEqual(choiceResult(note,menu),output);
+        assert.equal(model.read(JSON.stringify({...output,side:side+'!'})),undefined);
+      }
+    }
+    assert.throws(()=>studioWorkReview(store,other,subject));
+  }
+  const {subject,team}=rows[0];
+  assert.throws(()=>starterKey(subject+'.x'));
+  assert.throws(()=>studioWorkReview(store,p,subject.replace(/.{32}$/u,'a'.repeat(32))));
+  assert.equal((await send(team+'&reply=bad')).status,404);
+  assert.equal((await send(team+'&starter='+subject)).status,400);
+  const token='brief.'+uuid(),body={id:token.slice(6),studioWork:subject,brief:'Keep the lighting test private.'};
+  assert.equal((await send(base+'/canvas',body)).status,303);
+  const path=base+starterPath(subject,token);
+  assert.match(await (await send(path)).text(),/Keep the lighting test private/);
+  assert.equal((await send(base+starterPath(rows[1].subject,token))).status,404);
+  store.production.save(p,{id:uuid(),parent:plan.id,vision:'A different game.',outputs:[firstOutput('game')]});
+  const earlier=await (await send(path)).text();
+  assert.match(earlier,/Keep the lighting test private/);
+  assert.doesNotMatch(earlier,/data-ip-frame|data-starter-ask/);
+});
+
+test('a green-screen crew protects key color and gives the compositor an edge test',async t=>{
+  const {store,p,send}=await studio(t);
+  const vision='A green screen film in anime style.';
+  const plan=store.production.save(p,{id:uuid(),parent:null,vision,outputs:suggestOutputs(vision,'content')});
+  const link='/studio/projects/'+p+'/production/'+plan.id+'/'+plan.outputs[0].id+'/setup';
+  const {rows}=await (await send(link)).json();
+  const {subject,picture}=rows.find(row=>row.picture.kind==='scene');
+  assert.equal(picture.plan.set,'key');
+  const {crew,question,parts}=studioWorkReview(store,p,subject);
+  assert.deepEqual(crew,['compositor','lighting-artist','cinematographer']);
+  assert.doesNotMatch(question,/Art direction|Anime/);
+  assert.match(parts.asks.compositor,/silhouette/);
+  assert.ok(parts.starter.compositor.every(s=>/^(Lighting|Framing)/u.test(s)));
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+const live=process.env.GAMEBRAIN_TEST_STARTER_OPENBOT;
+for(const key of ['scene','stealth'])test('an approved '+key+' team returns settings you can try against the original',
+  {skip:!chrome,timeout:live?240000:60000},async t=>{
+  const runner={},packets=[];
+  const {store,p,send,base,link,rows,origin,accessKey}=await saved(t,runner);
+  const row=rows.find(r=>starterKey(r.subject).starter===key);
+  const {subject}=row;
+  const root=await mkdtemp(join(tmpdir(),'gb-starter-advice-'));
+  const model=live?createOllamaBackend({model:live}):{
+    provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
+    async complete({format}){
+      const side=format.properties.side.enum.at(-1);
+      const answer=format.properties.trial?{side,trial:'boundary'}:{side,why:'Look for the clearest version.',check:'Try it twice. <script>bad()</script>'};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(answer)}};
+    }
+  };
+  const watched={...model,async complete(args){
+    packets.push(args.messages[1].content);
+    return model.complete(args);
+  }};
+  const backend=live?createOpenBotTextBackend({backend:watched,scratchRoot:root,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):watched;
+  Object.assign(runner,createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})}));
+  const {missions,production}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();await rm(root,{recursive:true,force:true,maxRetries:3});});
+  const scope=missions.saveScope(p,{workspace:await realpath(root),mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const review=studioWorkReview(store,p,subject);
+  const fields={id:uuid(),scopeId:scope,studioWork:subject,brief:review.question,askTeam:'yes',
+    ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
+  const result=await send(base+'/canvas',fields);
+  assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-500):'');
+  const mission=result.headers.get('location').split('/').at(-1);
+  const details=missions.details(p,mission);
+  assert.equal(details.state,'draft');
+  assert.equal(packets.length,0);
+  missions.authorize(p,mission,'mission',details.reviewKey);
+  for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
+  const {tasks}=missions.details(p,mission);
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(3).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  for(const msg of packets){
+    assert.doesNotMatch(msg,/Unannounced|8712|locked message|guards search|signal room/iu);
+    assert.equal(Object.values(review.parts.asks).filter(q=>msg.includes(q)).length,1);
+  }
+  const {suggestions}=production.starterDiscussion(p,subject,'mission.'+mission);
+  assert.equal(suggestions.length,3);
+  for(const {key,body} of suggestions)assert.ok(row.changes.some(c=>c.key===key),body);
+  if(key==='stealth'){
+    assert.ok(suggestions.every(item=>item.exercise));
+    for(const item of suggestions.filter(item=>item.side.startsWith('Footsteps')))assert.match(item.why,/running step carries/);
+  }
+  const path=base+starterPath(subject,'mission.'+mission);
+  const feed=await (await send(base+'/canvas')).text();
+  assert.ok(feed.includes(path.replaceAll('&','&amp;')));
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(10000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+path);
+  const ui=k=>page.locator('[data-ip-'+k+']');
+  const tryOne=page.locator('[data-starter-try]');
+  await page.locator('[data-ip-kind]').waitFor();
+  assert.equal(await tryOne.count(),3);
+  if(key==='scene')await ui('scrub').press('End');
+  const clock=await ui('clock').textContent();
+  for(const [n,reply] of suggestions.entries()){
+    await tryOne.nth(n).tap();
+    await page.locator('[data-ip-kind]').waitFor();
+    assert.equal(await ui('variation').inputValue(),reply.key);
+    assert.equal(await ui('clock').textContent(),clock);
+    assert.equal(await page.locator('[data-piece-go]').getAttribute('href'),row.changes.find(c=>c.key===reply.key).href);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await ui('compare').tap();
+    await page.locator('[data-ip-kind]').waitFor();
+    assert.equal(await ui('variation').inputValue(),'');
+    assert.equal(await page.locator('[data-piece-go]').getAttribute('href'),row.href);
+  }
+  await page.locator('[data-starter-ask]').tap();
+  await page.waitForURL(origin+base+'/canvas?studioWork='+subject);
+  assert.equal(production.work.list(p,starterKey(subject).piece).rows.length,0);
+  assert.equal((await send(link)).status,200);
+  assert.deepEqual(errors,[]);
+});

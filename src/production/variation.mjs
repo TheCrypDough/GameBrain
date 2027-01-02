@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {levelVariations,ruleVariations} from './play-variations.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
@@ -6,6 +7,14 @@ import {stageStyles,stageProfile} from '../figure/stage-style.mjs';
 import {palettes,actions} from '../cels/study.mjs';
 import {surfaces} from '../landscape/surfaces.mjs';
 import {landFields} from '../landscape/plan.mjs';
+
+export const starterName=({preview})=>preview.genre??preview.kind;
+export function starterSubject(plan,piece,choice,menu=variations(choice.preview)){
+  // Identify a specific teaching menu without putting text or coordinates
+  // in the URL. Never retarget a recommendation after a template update.
+  const digest=createHash('sha256').update(JSON.stringify([choice.preview,menu])).digest('hex').slice(0,32);
+  return ['starter',plan,piece,starterName(choice),digest].join('.');
+}
 
 // Every variation starts with the same immutable starter. The browser
 // gets a small patch to try. A file or editor uses the Studio's own menu.
@@ -17,7 +26,9 @@ export function variations(picture){
     for(const [id,label] of Object.entries(options)){
       const value=make(id);
       if(isDeepStrictEqual(value,current))continue;
-      rows.push({key:field+'-'+id,group:name,title:label,check,part,patch:{[field]:value}});
+      const before=field==='style'?(current?.mix?stageStyles[current.source]:'Standard'):options[current];
+      rows.push({key:field+'-'+id,group:name,title:label,check,part,patch:{[field]:value},
+        field,proposal:name+' · '+before+' → '+label});
     }
   }
   if(picture.kind==='scene'){
