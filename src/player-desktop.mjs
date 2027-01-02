@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hasFlightCourse, hasSeaLaunch } from './flight-source.mjs';
 import { withGodotGame } from './godot-flight.mjs';
+import { savedGameSource, savedGameFiles } from './levels/player-build.mjs';
 import { isStoryBuild } from './story-game.mjs';
 import { storyProject } from './story-project.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -31,12 +32,18 @@ export async function withStagedRuntime(scratchRoot, files, use) {
 export async function withPlayerProject({ store, webBuilds, libraryFiles, scratchRoot, android = false }, { projectId, revisionId, manifest }, use) {
   const { build } = store.revisionWebBuild(projectId, revisionId);
   if (webBuildFingerprint(build) !== manifest) throw new StudioError('Reopen the private player to review this version.', 409);
+  const saved = savedGameSource(store, projectId, revisionId);
+  if (saved) {
+    if (android) throw new StudioError('Choose a desktop build for this saved game.', 409);
+    const files = await savedGameFiles({ store, webBuilds, libraryFiles }, projectId, build, saved);
+    return withStagedRuntime(scratchRoot, files, use);
+  }
   if (isStoryBuild(build)) {
     const { files } = await storyProject(webBuilds, build, true, { desktopOnly: !android });
     return withStagedRuntime(scratchRoot, files, use);
   }
   const name = hasSeaLaunch(build) ? 'launch' : hasFlightCourse(build) ? 'flight' : null;
-  if (!name) throw new StudioError('Choose an illustrated story, boat game or flight course.', 409);
+  if (!name) throw new StudioError('Choose a saved level, Rule Lab game, illustrated story, boat game or flight course.', 409);
   const selection = store.library.pinnedEnvironment(projectId, build.provenance.environmentVersion);
   return withGodotGame({ selection, webBuilds, libraryFiles, scratchRoot, build, desktopOnly: !android }, name, ({ directory, runtime, receipt }) =>
     stageRuntime(directory, { ...runtime, [name + '-build.json']: Buffer.from(JSON.stringify(receipt, null, 2) + '\n') }, use));

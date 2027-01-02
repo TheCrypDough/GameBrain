@@ -1421,7 +1421,29 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
   const storyId = await playerGames.webBuilds.assemble([{ path: 'index.html', content: Buffer.from(game) }], build =>
     store.addRevision(id, { label: 'Night watch', destination: 'browser', notes: 'Story' }, null, null, { ...build, modelTrial: { storyVersion: 1 } }));
   const story = project + '/revisions/' + storyId + '/play';
+  const {levelKind} = await import('../src/levels/kinds.mjs');
+  const {challenge} = await import('../src/rule-lab/starter.mjs');
+  const take = store.levels.save(id, { id: randomUUID(), workflow: null, previous: null, copied: null,
+    data: levelKind('stealth').initial, sources: [] });
+  const browserVersion = await send(project + '/levels/' + take.id + '/build', { data: JSON.stringify({ label: 'Quiet passage' }) });
+  assert.equal(browserVersion.status, 201);
+  const stealthId = (await browserVersion.json()).id;
+  const {id: rule} = store.workflows.rules.start(id, { key: 'puzzle', fields: challenge('puzzle').game.settings, request: randomUUID() });
+  const rulePage = await post(project + '/workspace/' + rule + '/rules-build', { label: 'First switch' });
+  const puzzleId = store.workflows.ruleGames.built(id, rule);
+  const stealth = project + '/revisions/' + stealthId + '/play';
+  const puzzle = project + '/revisions/' + puzzleId + '/play';
   const preview = async play => (await send(play)).text();
+  assert.ok((await preview(rulePage)).includes(puzzle + '#desktop-game'));
+  assert.ok((await preview(project + '/levels/' + take.id)).includes(stealth + '#desktop-game'));
+  const copy = store.addRevision(id, { label: 'No saved origin', destination: 'browser', notes: 'Same bytes' },
+    null, null, store.revisionWebBuild(id, puzzleId).build);
+  assert.doesNotMatch(await preview(project + '/revisions/' + copy + '/play'), /Build a desktop game/u);
+  for (const play of [stealth, puzzle]) {
+    const page = await preview(play);
+    assert.match(page, /Allow Build and Test/u);
+    assert.doesNotMatch(page, /Build an Android test APK/u);
+  }
   const revision = play => play.split('/').at(-2);
   const buildFor = play => store.revisionWebBuild(id, revision(play)).build;
   const target = play => play + '?direct=desktop';
@@ -1449,15 +1471,24 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
     // Exercise the approval boundary and actual source regeneration without an installed editor.
     runner.freezePlayerGame = source => withPlayerProject({ ...playerGames, scratchRoot: scratch }, source, async directory => {
       const settings = JSON.parse(await readFile(join(directory, 'gamebrain-godot.json')));
-      const receipt = JSON.parse(await readFile(join(directory, source.revisionId === storyId ? 'story-build.json'
-        : source.revisionId === revision(boat) ? 'launch-build.json' : 'flight-build.json')));
-      assert.equal(receipt.browserFingerprint, source.manifest);
+      if ([stealthId, puzzleId].includes(source.revisionId)) {
+        const names = await readdir(directory);
+        assert.ok(names.includes(source.revisionId === puzzleId ? 'rules.json' : 'course.json'));
+        assert.ok(!names.some(name => ['index.html', 'level.json', 'README.md'].includes(name)));
+      } else {
+        const receipt = JSON.parse(await readFile(join(directory, source.revisionId === storyId ? 'story-build.json'
+          : source.revisionId === revision(boat) ? 'launch-build.json' : 'flight-build.json')));
+        assert.equal(receipt.browserFingerprint, source.manifest);
+      }
       return { platform, expectedVersion: '4.7.fixture', preset: 'Desktop', sourceSha256: '1'.repeat(64), script: settings.smokeScript,
         startupMarker: settings.startupMarker, expectedLog: settings.startupMarker, settingsHash: '2'.repeat(64), presetHash: '3'.repeat(64) };
     });
   }
-  for (const play of [boat, flight, story]) {
-    const auto = play === story;
+  assert.equal((await send(target(project + '/revisions/' + copy + '/play'), fields(puzzle))).status, 409);
+  await assert.rejects(withPlayerProject({ ...playerGames, scratchRoot: scratch, android: true },
+    { projectId: id, revisionId: puzzleId, manifest: fields(puzzle).manifest }, () => assert.fail()), /desktop build/);
+  for (const play of [boat, flight, stealth, puzzle, story]) {
+    const auto = play === story || play === puzzle;
     if (auto) store.missions.saveScope(id, { ...scope, mode: 'yolo' });
     const page = await preview(play);
     assert.ok(page.includes((auto ? 'Start ' : 'Draft ') + system + ' build and test'));

@@ -157,6 +157,7 @@ function delivery(view,path,base,e){
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-film href="${base}/revisions/${built??''}/cinematics">Add a film scene →</a>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
+        <a data-lv-desktop href="${base}/revisions/${built??''}/play#desktop-game">Build a desktop game</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
       </div>
       ${canBuild&&!built?`<form class="lv-row" data-lv-build method="post">

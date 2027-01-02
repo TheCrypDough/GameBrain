@@ -4677,7 +4677,7 @@ The judges and Improvement Council receive the same revision fingerprint and sim
 
 #### Build a desktop game
 
-Open the private player for a boat game, a flight course or an illustrated choice story. You can start from a phone. The Studio host determines the target system.
+Open the private player for a saved level, Rule Lab game, boat game, flight course or illustrated choice story. You can start from a phone. In Levels or Rule Lab, save a playable browser revision first, then follow **Build a desktop game**. Studio uses your saved settings and the installed version of the game kit. This route never imports an uploaded script or a local editor change. The Studio host determines the target system.
 
 1. Use a Windows or Linux host with `GAMEBRAIN_LOCAL_GODOT=1`, Godot 4 and its matching desktop export templates. Set `GAMEBRAIN_GODOT` if the editor is outside your search path. In **Missions**, allow **Build** and **Test**, the **Local Godot worker** and the **Local desktop startup tester**. Keep any source timeline and environment kit pinned.
 2. Expand **Build a desktop game**. In mission mode, draft the build, review its source link, Godot version and expected startup line, then approve. In scoped YOLO, **Start** queues those same two tasks immediately.

@@ -48,6 +48,7 @@ export function playRules(view,base,e){
         view.film==='earlier'?'<p>This build predates playable scenes. Keep a new assignment and build it to add a film.</p>':
         view.film==='unavailable'?'<p>Could not check the saved game for scene cues. Review its files on Canvas.</p>':''}
       ${revision?`<p><a href="${base}/canvas?revision=${revision}">Play on Canvas</a>
+        · <a href="${base}/revisions/${revision}/play#desktop-game">Build a desktop game</a>
         · <a href="${base}#revision-${revision}">Review release</a></p>`:canBuild?
         `<form method="post" action="${assignment}/rules-build">
           <label>Private revision name<input required name="label" autocomplete="off" maxlength="80" placeholder="Name this build"></label>
