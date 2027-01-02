@@ -1,3 +1,5 @@
+import {shootProgress} from '../register/shoot-index.mjs';
+
 // Return to one exact save per step of a shoot. The shared floor gets
 // opaque links and generic labels. Leave titles, notes, cues, directions,
 // media and the substance of any decision in their respective editors.
@@ -57,4 +59,37 @@ export function shootLink(desk,id,version,owner,scene){
     case 'directing_rule':
       return {label:'Directing rule',path:'/decisions?saved='+enc(id)+'#decision-'+enc(id)};
   }
+}
+
+// Only Project home needs this extra read. Use the exact same selection
+// as Shoot progress and the screening, including later changes of mind.
+// A review can concern an older version. Never silently screen a different
+// take in the same slot in response to that decision.
+export function shootPrompt(db,project,storyboards,last){
+  if(!last||!['shot_take','storyboard_version'].includes(last.desk))return;
+  const take=last.desk==='shot_take';
+  const board=storyboards.get(project,take?last.owner:last.id);
+  if(!take&&board.version!==last.version)return;
+  const entries=shootProgress(db,project,[board]).get(board.id).shots;
+  const ready=Array.from(entries.values(),slot=>slot.keeper).filter(Boolean);
+  if(take&&!ready.some(k=>k.id===last.id&&k.review===JSON.parse(last.scene)[1]))return;
+  const tests=ready.filter(k=>k.stage==='test').length;
+  const placed=board.shots.filter(s=>s.video);
+  if(!ready.length){
+    if(!placed.length)return;
+    const pin=db.prepare('SELECT 1 FROM project_library_version WHERE project_id=? AND version_id=?');
+    if(!placed.every(s=>pin.get(project,s.video.id)))return;
+  }
+  const count=ready.length;
+  return {
+    title:count?count+(count===1?' keeper ready to screen':' keepers ready to screen'):'Play the shots together',
+    note:'Board v'+board.version+' · '+(count?
+      tests===count?'Select the motion tests you want to watch.':tests?'Select the full takes together. Add motion tests if you want them.':
+        'Try the full takes in order before placing them.':
+      placed.length<board.shots.length?'Gaps are skipped. Check where a missing shot changes the meaning.':
+        'Watch the cut once for movement and again for sound.'),
+    action:count?'Screen keepers':'Screen board',
+    path:'/content/matches/'+enc(board.id)+'/'+board.version+'?keepers=1',
+    coach:count?'screen_keepers':'screen_board',media:true
+  };
 }

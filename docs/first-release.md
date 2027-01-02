@@ -161,6 +161,8 @@ Check and repair links follow the selected reference sets. Use **Compare selecte
 
 ### Screen keepers together
 
+You can also start on Project home. Save a keeper, then look under **Producer · Up next**. The count follows the latest board and its current pins. If you change the direction or choose a different take, use **Resume work** to find the exact decision. Once the shots are in place, **Screen board** plays their trims in order. Opening the page never starts a screening or contacts the crew.
+
 Open **Shoot progress → Screen keepers** when a shot has a waiting keeper. Play one shot, open **Trim & note** to try a marked moment, or choose **Select full takes** and then **Screen selection**. Add a motion test only when you want to include it. Clear picks to hear just the existing trims. Playback starts muted. The strip shows the shot order and marks skipped positions with dots. Pause, scrub or step to the next shot. This is a browser preview, so the next clip may take a moment to load.
 
 Look for **Reference changes** when choosing keepers. The studio compares each registered asset with its previous appearance in the selected clips, even across a cutaway. It uses the reference sets saved with the takes. A new plan for a shot cannot stand in for a missing record. Open a change and choose **Watch both shots**. **Compare plans** opens the exact sets in a separate tab. Decide for yourself whether the difference belongs in the scene.

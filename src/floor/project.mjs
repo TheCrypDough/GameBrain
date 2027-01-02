@@ -59,7 +59,8 @@ export function projectEntrance(data,e){
   const [title,explanation,action,href]=next({...data,activity});
   const recent=activity.recent?.[0];
   const starting={'/levels':'level_take','/film-stage':'performance_scene','/content':'content_cut'};
-  const plan=projectCoach(href===recent?.path?(activity.coach??recent.desk):starting[href]);
+  const prompt=href===recent?.path&&(!activity.prompt?.media||data.homeArt?.connected)?activity.prompt:null;
+  const plan=projectCoach(prompt?.coach??(href===recent?.path?(activity.coach??recent.desk):starting[href]));
   // Only extend the current save. A hold, review or task keeps the full spotlight.
   function tryNext(){
     if(!recent||recent.path!==href)return;
@@ -101,8 +102,10 @@ export function projectEntrance(data,e){
           ${data.homeArt&&!picture?link('/project-art',data.homeArt.version?'Change project art':'Set project art'):''}</div></div>
       ${picture||`<div class="pj-art" aria-hidden="true">${cutaway({media:project.media,number:1+(parseInt(project.id.slice(0,2),16)||0)%6})}</div>`}
       <div class="pj-action">
-        <span>Up next</span><h2>${e(title)}</h2><p>${e(recent&&plan?plan.hint:explanation)}${follow?` ${link(...follow)}`:''}</p>
-        <div class="pj-row"><a class="action" href="${e(url(href))}">${e(action)} <span aria-hidden="true">→</span></a>
+        <span>${prompt?'Producer · ':''}Up next</span><h2>${e(prompt?.title??title)}</h2>
+        <p>${e(prompt?.note??(recent&&plan?plan.hint:explanation))}${follow?` ${link(...follow)}`:''}</p>
+        <div class="pj-row"><a class="action" href="${e(url(prompt?.path??href))}">${e(prompt?.action??action)} <span aria-hidden="true">→</span></a>
+          ${prompt?link(href,action):''}
           <a class="quiet" href="${path}/workspace">Open workspace</a>
           <a class="quiet" href="${path}/canvas">Open live Canvas</a></div>
         ${plan?coachForm(path,plan,e):''}

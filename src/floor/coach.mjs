@@ -3,6 +3,12 @@ import {findSpecialist} from '../specialist-roster.mjs';
 // These are starting questions, not observations about a private draft.
 // Opening the project never sends the title, saved work or specialist brief.
 const practice={
+  screen_keepers:['film-director','editor',
+    'Watch the whole gesture across two shots before changing either trim.',
+    'Help me compare a full take and a motion test. Ask what the audience should notice and give me one thing to check at the cut.'],
+  screen_board:['editor','supervising-sound-editor',
+    'Play the sequence once for the action and again for sound.',
+    'How can I tell whether a cut is a beat early or a beat late? Give me a listening check too.'],
   storyboard_version:['storyboard-artist','film-director',
     'Watch the sequence without dialogue. Where does the audience first understand what has changed?',
     'Teach me to choose a wide shot, a close-up and an insert for one action. Ask for my idea before proposing the shots.'],

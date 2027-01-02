@@ -366,6 +366,15 @@ test('screen keepers in order, preserve on-board trims and choose motion tests s
     if(r.url().endsWith('/preview'))seen.push(r.url());
     if(r.method()==='POST')posts.push(r.url());
   });
+  const home=origin+'/studio/projects/'+p;
+  await page.goto(home);
+  const next=page.locator('.pj-action');
+  assert.match(await next.innerText(),/2 keepers ready to screen/);
+  assert.match(await next.innerText(),/Board v6/);
+  assert.ok((await next.getByRole('link',{name:'Resume work'}).getAttribute('href')).includes('#decision-'));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await next.getByRole('link',{name:'Screen keepers'}).tap();
+  await page.waitForURL(base+'?keepers=1');
   await page.goto(base);
   await page.getByRole('link',{name:'Screen keepers →'}).tap();
   await page.waitForURL(base+'?keepers=1');
@@ -424,6 +433,11 @@ test('screen keepers in order, preserve on-board trims and choose motion tests s
   const records=store.matches.open(p,board,7).shots;
   assert.equal(records[0].set.id,set.id);
   assert.equal(records[2].take.id,two.id);
+  const newBoard=page.url();
+  await page.goto(home);
+  assert.match(await next.innerText(),/Play the shots together/);
+  assert.equal(await next.locator('.action').first().getAttribute('href'),newBoard.slice(origin.length).split('#')[0]+'?keepers=1');
+  await page.goto(newBoard);
   await page.getByRole('link',{name:'Screen board →'}).tap();
   await at('.kr-edit').waitFor();
   assert.match(await at('.kr-edit').innerText(),/Choose pinned footage for every shot/);
@@ -578,13 +592,18 @@ test('shoot progress follows the current direction, latest decision and pin acro
   b.update(p,board,'save',shot,{expected:'5',title:'Changed',picture:'Face away.'});
   log.review(p,two.id,decision({expected:'2'}));
   assert.equal(progress(6).keeper,null);
+  const prompt=()=>store.projectActivity(p).prompt;
+  assert.equal(prompt(),undefined);
   const three=await log.log(p,{...anchor,version:6},input(pin('Third')),noop,noop);
   log.review(p,three.id,decision());
   assert.equal(progress(6).keeper.id,three.id);
+  assert.equal(prompt().path,'/content/matches/'+board+'/6?keepers=1');
+  assert.match(prompt().note,/Select the motion tests/);
   assert.equal(progress(6).logged,3);
   assert.equal(progress(5).logged,2);
   store.library.unpin(p,three.file);
   assert.equal(progress(6).keeper,null);
+  assert.equal(prompt(),undefined);
 });
 
 test('the same shot holds both trims across reorders, editor changes, retries and revised decisions',async t=>{

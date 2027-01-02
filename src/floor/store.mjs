@@ -1,4 +1,4 @@
-import {shootDesks,shootLink} from './shoot.mjs';
+import {shootDesks,shootLink,shootPrompt} from './shoot.mjs';
 import { recipe } from '../titles/motion.mjs';
 import { flags } from '../responsibilities/activity.mjs';
 import { createHash } from 'node:crypto';
@@ -100,8 +100,8 @@ const recentDesks = [
     WHERE d.project_id=$project ORDER BY d.created_at DESC,d.rowid DESC,o.position LIMIT 1)`
 ].join(' UNION ALL ')+' ORDER BY saved DESC, desk';
 
-function recentWork(statement,project){
-  return statement.all({$project:project}).map(({desk,version,id,saved,owner,scene})=>{
+function recentWork(rows){
+  return rows.map(({desk,version,id,saved,owner,scene})=>{
     const shoot=shootLink(desk,id,version,owner,scene);
     if(shoot)return {desk,saved,...shoot};
     if(desk==='title_movie'){
@@ -122,8 +122,9 @@ function recentWork(statement,project){
 
 const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`;
 
-export function projectActivity(db,id){
-  const recent=recentWork(db.prepare(recentDesks),id);
+export function projectActivity(db,id,storyboards){
+  const rows=db.prepare(recentDesks).all({$project:id});
+  const recent=recentWork(rows);
   let coach;
   if(recent[0]?.desk==='opening_title'){
     const row=db.prepare(`SELECT design->>'$.kind' AS kind FROM opening_title
@@ -144,7 +145,7 @@ export function projectActivity(db,id){
     coach=row.incomplete?'unfinished_rehearsal':row.talk?'conversation_rehearsal':undefined;
   }
   return {
-    recent,coach,
+    recent,coach,prompt:shootPrompt(db,id,storyboards,rows[0]),
     lastCrew:db.prepare('SELECT id FROM crew_call WHERE project_id=? ORDER BY rowid DESC LIMIT 1').get(id)?.id,
     alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
     tasks:db.prepare(jobs).all(id,visibleTasks).map(task),
@@ -190,7 +191,7 @@ function read(db, level) {
     UNION ALL SELECT unixepoch(max(created_at),'subsec')*1000 FROM production_plan WHERE project_id=$project
   )`);
   const rooms = projects.map(({ id, media, title, idea, created, working }, i) => {
-    const recent = recentWork(desk,id);
+    const recent = recentWork(desk.all({$project:id}));
     const work = tasks.all(id, visibleTasks + 1);
     const head = revision.get(id);
     const at = Math.max(Date.parse(created), last.get({ $project:id }).at ?? 0,
