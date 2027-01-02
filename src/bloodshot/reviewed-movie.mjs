@@ -1,3 +1,4 @@
+import {takeLink} from '../register/from-pin.mjs';
 import {reviewLinks} from './review-moment.mjs';
 import {createHash} from 'node:crypto';
 import {required,StudioError} from '../studio-fields.mjs';
@@ -42,6 +43,7 @@ export function reviewedMovie(fields,origin,p,{library,canDirect}={},libraryFile
     await libraryFiles.verify(library.version(saved.assetId,saved.versionId));
     current();
     const next=canDirect&&until-first>=2?reviewLinks(p,saved.versionId,Number(gradeFrame)-first,fps):{};
-    return {saved:{link:'/studio/library/assets/'+saved.assetId+'#version-'+saved.versionId,...next}};
+    return {saved:{link:'/studio/library/assets/'+saved.assetId+'#version-'+saved.versionId,...next,
+      ...libraryFiles.checkFootage&&takeLink(p,saved.versionId,Number(gradeFrame)-first,fps,until-first)}};
   };
 }

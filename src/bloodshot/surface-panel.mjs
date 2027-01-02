@@ -196,6 +196,7 @@ export function surfacePanel(reopen=false){
           <p role="status" data-su-kept></p>
           <div class="su-tools">
             <a class="action" target="_blank" rel="noopener" data-su-open-assembly hidden>Start a cut ↗</a>
+            <a target="_blank" rel="noopener" data-su-open-take hidden>Log a take ↗</a>
             <a target="_blank" rel="noopener" data-su-open-film hidden>Reframe ↗</a>
             <a target="_blank" rel="noopener" data-su-open-play hidden>Follow a detail ↗</a>
             <a target="_blank" rel="noopener" data-su-open-link hidden>Library ↗</a>

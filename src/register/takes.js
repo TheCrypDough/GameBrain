@@ -4,9 +4,37 @@ import {motionStrip} from './strip.mjs';
 const page=document.querySelector('[data-take-log]');
 const pick=s=>page.querySelector(s);
 const choose=pick('[data-choose-shot]');
+const find=pick('[data-shot-find]');
+if(find){
+  const items=choose.elements.shot;
+  const groups=Array.from(items.children,group=>({group,rows:Array.from(group.children,option=>{
+    const label=(group.dataset.title+' '+option.dataset.title).toLowerCase();
+    // A scene numbered 17 is different from production code S17 or 17 takes.
+    return {option,label,tokens:label.split(/[^\p{L}\p{N}]+/u)};
+  })}));
+  find.oninput=()=>{
+    const selected=items.value;
+    const words=find.value.toLowerCase().trim().split(/\s+/u);
+    const matches=[];
+    for(const {group,rows} of groups){
+      const options=rows.filter(row=>words.every(w=>/^\d+$/u.test(w)?row.tokens.includes(w):row.label.includes(w))).map(row=>row.option);
+      if(options.length){
+        group.replaceChildren(...options);
+        matches.push(group);
+      }
+    }
+    items.replaceChildren(...matches);
+    items.value=selected;
+    if(items.selectedIndex<0&&items.length)items.selectedIndex=0;
+    items.disabled=choose.querySelector('button').disabled=!items.length;
+    choose.querySelector('output').textContent=items.length?items.length+(items.length===1?' shot':' shots'):'No matching shots';
+  };
+  find.oninput();
+}
 if(choose)choose.onsubmit=ev=>{
   ev.preventDefault();
-  location.assign(choose.elements.shot.value);
+  if(!choose.elements.shot.value)return;
+  location.assign(choose.elements.shot.value+(choose.dataset.next||''));
 };
 
 const search=pick('[data-tk-search]'),filter=pick('[data-tk-filter]');
@@ -33,8 +61,19 @@ if(form){
   const {file,start,end}=form.elements;
   const out=form.querySelector('output'),measure=pick('[data-measure]');
   let changes=0;
-  form.oninput=()=>{changes++;out.textContent=''};
-  file.onchange=()=>{start.value=0;end.value='';changes++};
+  const cue=pick('[data-tk-cue]');
+  function markStatus(){
+    if(!cue)return;
+    cue.hidden=cue.dataset.clip!==file.value;
+    const ms=Number(cue.dataset.time);
+    const inside=ms>=Math.round(start.valueAsNumber*1000)&&ms<Math.round(end.valueAsNumber*1000);
+    cue.querySelector('[data-tk-within]').textContent=inside?
+      'Suggested review time · '+(ms-Math.round(start.valueAsNumber*1000))/1000+' s into this take.':
+      'Outside the trim. This moment will stay out of the review.';
+  }
+  markStatus();
+  form.oninput=()=>{changes++;out.textContent='';markStatus()};
+  file.onchange=()=>{start.value=0;end.value='';changes++;markStatus()};
   measure.onclick=async()=>{
     if(!file.value){file.reportValidity();return}
     const before=changes;
@@ -45,7 +84,7 @@ if(form){
       const data=await r.json();
       if(before!==changes)return;
       if(!r.ok||!Number.isInteger(data.duration))throw new Error();
-      start.value=0;end.value=data.duration/1000;
+      start.value=0;end.value=data.duration/1000;markStatus();
       out.textContent='Whole picture · '+end.value+' seconds'+(data.fps?' at '+data.fps+' fps':'');
     }catch{if(before===changes)out.textContent='Check the pin and local ffprobe, or enter the out point yourself.'}
     finally{measure.disabled=false}

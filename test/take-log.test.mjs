@@ -37,6 +37,38 @@ function slate(store,p,picture='Look at the light.'){
   return {anchor,board,b,shot,reverse,pin,set,log:store.takes};
 }
 
+test('a selected pin can start a shot once and suggests a time only inside the chosen trim',async t=>{
+  const {p,other,store,send}=await studio(t,{libraryFiles:{checkFootage:async()=>{}}});
+  const {pin}=slate(store,p),video=pin('Camera take'),another=pin('Other');
+  const base='/studio/projects/'+p+'/content/takes';
+  const token=video+'.13.25.50',query='?from='+token,path=base+query;
+  const info={requestId:id(),title:'Scene',format:'portrait',intent:'A surprise.',name:'Turn',picture:'She turns.'};
+  assert.equal((await send(path+'&from='+token)).status,400);
+  assert.equal((await send(path.replace(p,other),info)).status,409);
+  assert.equal((await send(path,info,true,'https://outside.invalid')).status,403);
+  assert.equal((await send(path,{...info,picture:''})).status,400);
+  const before=store.storyboards.list(p).length;
+  const location=(await send(path,info)).headers.get('location');
+  assert.ok(location?.endsWith(query+'#log'));
+  assert.equal((await send(path,info)).headers.get('location'),location);
+  assert.equal((await send(path,{...info,name:'Different'})).status,409);
+  assert.equal(store.storyboards.list(p).length,before+1);
+  const shot=location.split('?')[0];
+  for(const fields of [input(video,{end:'0.52'}),input(video,{start:'0.521'}),input(another)]){
+    const result=await send(shot+query,fields);
+    assert.equal(result.headers.get('location'),shot+'#take-'+fields.request);
+    assert.equal((await send(shot+query+'&take='+fields.request)).status,400);
+  }
+  const inRange=input(video,{start:'0.52'});
+  const target=(await send(shot+query,inRange)).headers.get('location');
+  assert.equal(target,shot+query+'&take='+inRange.request+'#take-'+inRange.request);
+  assert.match(await (await send(target)).text(),/data-jump="0">Watch frame 14/);
+  assert.equal(store.takes.index(p).rows[0].review,0);
+  store.library.unpin(p,video);
+  assert.equal((await send(path)).status,409);
+  assert.equal((await send(shot+query,input(video))).status,409);
+});
+
 test('the project shoot uses current boards, keeps shot ids local and excludes old placements and dropped pins',async t=>{
   const {store,p,other}=await studio(t);
   const {board,b,pin,shot,reverse,log,anchor}=slate(store,p);
@@ -173,6 +205,19 @@ test('a phone finds one keeper in hundreds of shots, clears filters and jumps to
     await el('[data-status]:visible a').tap();
     await page.waitForURL(root+'/content/matches/'+board+'/4#shoot-2');
     assert.match(await el('#shoot-2').innerText(),/Signal/u);
+    await page.goto(root+'/content/takes');
+    const search=el('[data-shot-find]'),list=el('[data-choose-shot] [name=shot]');
+    await search.fill('harbor 17 Barge');
+    assert.equal(await list.locator('option').count(),12);
+    await search.fill('not a shot');
+    assert.equal(await list.isDisabled(),true);
+    await search.fill('');
+    assert.equal(await list.locator('option').count(),242);
+    await search.fill('bridge '+first.code.toLowerCase());
+    assert.equal(await list.locator('option').count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await el('[data-choose-shot] button').tap();
+    await page.waitForURL(root+'/content/takes/'+board+'/4/'+shot);
     assert.deepEqual(errors,[]);
     assert.deepEqual(wrote,[]);
 });

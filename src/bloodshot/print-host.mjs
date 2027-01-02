@@ -12,7 +12,7 @@ export async function printedUpload(file,clock,kind='pin'){
 export function printLibrary(get,kind='pin'){
   const root=location.pathname.match(/^\/studio\/projects\/[a-f0-9-]{36}\//u)?.[0];
   const panel=get('library'),button=get('retain'),title=get('name'),note=get('kept');
-  const next=['assembly','link','film','play'];
+  const next=['assembly','link','take','film','play'];
   let job,movie,clock;
   function reset(clear){
     job?.abort();job=null;

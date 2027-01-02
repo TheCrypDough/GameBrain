@@ -8,6 +8,7 @@ import {promisify} from 'node:util';
 import {inspectMedia} from '../inspect-media.mjs';
 import {multipart,readUpload} from '../media-upload.mjs';
 import {required,StudioError} from '../studio-fields.mjs';
+import {takeLink} from '../register/from-pin.mjs';
 import {reviewLinks} from './review-moment.mjs';
 
 const execute=promisify(execFile);
@@ -93,6 +94,7 @@ async function retain(store,libraryFiles,canDirect,p,media,input,check,signal,up
   check();
   return {link:'/studio/library/assets/'+assetId+'#version-'+versionId,
     ...frames/fps>=.1&&libraryFiles.checkFootage&&{assembly:'/studio/projects/'+p+'/content/assembly?clip='+versionId},
+    ...libraryFiles.checkFootage&&takeLink(p,versionId,reference,fps,frames),
     ...canDirect&&frames>=2&&[24,30].includes(fps)&&reviewLinks(p,versionId,reference,fps)};
 }
 

@@ -183,6 +183,10 @@ For a single pinned reference, **Try the earlier reference** starts a separate d
 
 ### Take log
 
+After pinning a replay, adjusted clip, print or title render, choose **Log a take** for clips of at least a tenth of a second. See the selected frame and any earlier uses of this version. Pick a shot or create a new sequence and its first shot. When the list grows past eight shots, search by sequence, shot title or an existing production code. Give the clip its own direction and trim. Logging it leaves your current edit in place.
+
+Keep the selected frame inside the trim and the review will suggest its time from the new start. Picture numbers start at one. The form uses milliseconds, rounded up to stay inside the frame. Edit or clear the suggestion before **Save decision**. Selecting a different clip or trimming out that picture drops the suggestion. The link cannot change an earlier decision.
+
 From **Content Studio → Take log**, choose a storyboard shot. You can also log a take from a saved shot reference set. Choose a pinned MP4 or WebM, a trim and the exact reference set if you used one. Use **Whole clip** to read the picture length with local ffprobe. Give the change a private note, such as “Wait for the light before turning.” Save a motion test before spending time on a finished performance.
 
 Use **Play both** to align two takes at their trim points. The preview stops at the shorter trim. Listen to one side or choose **Solo A** in the B selector. Pause and mark a moment in seconds from the start of the trim. Save a decision. A keeper can replace footage on the current shot after a separate click. Only the chosen shot changes. An altered shot direction or stale review needs a fresh check. **Matches board** identifies the same file and trim on the latest board, even if it was added outside this log. A match says nothing about the published edit or rights.

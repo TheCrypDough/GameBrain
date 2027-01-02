@@ -57,7 +57,7 @@ export function lightReel(get,form,stop,apply){
   }
   function pinInfo(take){
     const {saved}=take;
-    for(const key of ['film','play','asset']){
+    for(const key of ['film','play','take','asset']){
       const link=key==='asset'?saved?.link:saved?.[key];
       const anchor=get(key);
       anchor.hidden=!link;

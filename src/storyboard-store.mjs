@@ -278,7 +278,7 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
         return saved;
       });
     },
-    create(projectId, fields, plan, rehearsal = false) {
+    create(projectId, fields, plan, rehearsal = false, firstShot = null) {
       if (!uuid.test(fields.requestId ?? '')) throw new StudioError('Refresh the storyboard list before creating a sequence.');
       const content = { ...sequence(fields), shots: [] };
       return write(() => {
@@ -291,6 +291,10 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
           }
           content.sourcePlanId = plan.id;
         } else if (fields.planDigest !== undefined) throw new StudioError('Reopen the chosen film plan.', 409);
+        if (firstShot) {
+          if (plan || rehearsal) throw new StudioError('Choose one way to start this storyboard.');
+          content.shots = [{ id: randomUUID(), ...shotText(firstShot) }];
+        }
         if (plan || rehearsal) {
           content.shots = Array.from({ length: plan ? plan.handoff.shots.length : 2 }, (_, i) => ({ id: randomUUID(),
             ...shotText({ title: fields['title' + i], picture: fields['picture' + i], notes: fields['notes' + i] }) }));

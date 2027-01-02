@@ -140,6 +140,7 @@ function rideControls(race){
         <p data-ride-kept role="status"></p>
         <div class="tr-line">
           <a hidden target="_blank" rel="noopener" data-ride-open-assembly>Start a cut ↗</a>
+          <a hidden target="_blank" rel="noopener" data-ride-open-take>Log a take ↗</a>
           <a hidden target="_blank" rel="noopener" data-ride-open-film>Reframe ↗</a>
           <a hidden target="_blank" rel="noopener" data-ride-open-play>Follow a detail ↗</a>
           <a hidden target="_blank" rel="noopener" data-ride-open-link>Library ↗</a>
