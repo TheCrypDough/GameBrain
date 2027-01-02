@@ -98,6 +98,17 @@ export function sceneRehearsal(projectId, render, { embedded = false, recording 
   if (recording && (render.captions || embedded)) throw new StudioError('Only single rehearsal scenes can be played offline.', 409);
   if (render.captions) opening.captions = { file: path + '/captions', label: 'Captions', language: render.captions.language };
   const bindings = JSON.stringify([['shift.start', opening]]).replaceAll('<', '\\u003c');
+  return keeperGame(bindings,embedded,Boolean(recording));
+}
+
+// A same-origin rehearsal receives a temporary movie URL from its Studio
+// frame. No creator text, player code or media link is baked into the page.
+export function takeRehearsal() {
+  const source = `window.frameElement?.dataset.movie`;
+  return keeperGame(`[['shift.start',{file:${source}}]]`,true,false,'blob:');
+}
+
+function keeperGame(bindings,embedded,recording,media=recording?'data:':"'self'") {
   const observer = embedded ? `, (${firstMove.toString()})()` : '';
   const player = `(${installCinematics.toString()})(${bindings}${observer});`.replaceAll('\r\n', '\n');
   const html = keeper.replace('<script>', () => `<script>${player}</script><script>`);
@@ -106,7 +117,7 @@ export function sceneRehearsal(projectId, render, { embedded = false, recording 
   // Include the player dialog's embedded stylesheet.
   const style = hashes(/<style>([\s\S]*?)<\/style>/gu);
   const scripts = hashes(/<script>([\s\S]*?)<\/script>/gu);
-  const rules = `default-src 'none'; form-action 'none'; base-uri 'none'; media-src ${recording ? 'data:' : "'self'"}; style-src ${style}; script-src ${scripts}`;
+  const rules = `default-src 'none'; form-action 'none'; base-uri 'none'; media-src ${media}; style-src ${style}; script-src ${scripts}`;
   return { html: recording ? html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${rules}">`) : html,
     policy: rules + `; frame-ancestors '${embedded ? 'self' : 'none'}'` };
 }

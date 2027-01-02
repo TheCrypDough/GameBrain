@@ -96,6 +96,11 @@ function show(page,card,box,reply,signal){
       add(item,'small','Check the project pin and reopen the shot to try this.');
       continue;
     }
+    const launch=card.querySelector('[data-try-take]');
+    if(check.tool==='return'&&launch){
+      const play=add(item,'button','Try in Signal Keeper');
+      play.dataset.tryTake=launch.dataset.tryTake;
+    }
     const button=add(item,'button',check.tool==='return'?'Inspect the ending':reply.mark===null?'Compare three pictures':'Compare at mark');
     const area=add(item,'div');
     button.setAttribute('aria-expanded','false');

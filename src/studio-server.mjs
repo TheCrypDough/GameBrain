@@ -119,6 +119,7 @@ import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
 import {registerRoute} from './register/route.mjs';
+import {takeTrials} from './register/take-trial.mjs';
 import {takeRoute} from './register/takes-route.mjs';
 import {matchRoute} from './register/matches-route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
@@ -520,7 +521,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
-  'references/editor.js','references/codes.mjs','references/mentions.js','references/rules.js','references/plan.mjs','register/page.js','register/takes.js','register/strip.mjs','register/changes.mjs','register/take-replies.js','register/inspect.js','register/footage.js','register/look.mjs','register/takes.css','register/matches.js','register/matches.css',
+  'references/editor.js','references/codes.mjs','references/mentions.js','references/rules.js','references/plan.mjs','register/page.js','register/takes.js','register/strip.mjs','register/changes.mjs','register/take-replies.js','register/play-take.js','register/inspect.js','register/footage.js','register/look.mjs','register/takes.css','register/matches.js','register/matches.css',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
   'landscape/trip.mjs','landscape/ride-desk.mjs','landscape/ride-reel.mjs','landscape/replay-desk.mjs','landscape/edit-angles.mjs','landscape/studio-trip.mjs','landscape/replay-writer.mjs','landscape/rally.mjs','landscape/skimmer.mjs','landscape/opening-player.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
@@ -725,7 +726,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const matchShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/matches(?:/(${uuid})/([1-9][0-9]{0,14}))?$`);
-const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(${uuid})/([1-9][0-9]{0,14})/(${uuid})|/(${uuid})/(review|place))?$`);
+const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(${uuid})/([1-9][0-9]{0,14})/(${uuid})|/(${uuid})/(review|place|rehearse))?$`);
 const assetRegisterRoute = new RegExp(`^/studio/projects/(${uuid})/content/register(?:/(${uuid})(?:/(update|variant))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
@@ -1421,6 +1422,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const cutExporter=layoutExporter??createLayoutExporter({});
   const nativeFilmExport = (libraryFiles || reviewMedia) && environmentScratchRoot &&
     createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot:environmentScratchRoot});
+  const takeTrial=takeTrials({store,libraryFiles,scratchRoot:environmentScratchRoot});
   const printIntake=createPrintIntake({store,libraryFiles,scratchRoot:environmentScratchRoot,
     canDirect:!!playableClip,printer:nativeFilmExport});
   const firstVisit = tour && createTour({ tracking: !!(bloodshotPreview && playableClip), store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
@@ -2821,7 +2823,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(takeLog){
           back='/studio/projects/'+takeLog[1]+'/content/takes';
           return await takeRoute(takeLog,{store,libraryFiles,query:url.searchParams,request,response,formData,redirect,page,
-            render:takeLogPage,reply:canvasReply,check(){
+            render:takeLogPage,trial:takeTrial,reply:canvasReply,check(){
               if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
