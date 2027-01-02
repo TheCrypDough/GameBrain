@@ -1,3 +1,29 @@
+// Two adjacent trims can replay part of the exact same Library pin.
+// Never assume two different files are the same or that a repeat is a mistake.
+export function repeatedAction(shots){
+  let cursor=0;
+  const items=[];
+  for(let i=1;i<shots.length;i++){
+    const a=shots[i-1],b=shots[i];
+    const start=Math.max(a[1],b[1]),end=Math.min(a[2],b[2]);
+    const head=cursor;
+    cursor+=a[2]-a[1];
+    if(a[0]!==b[0]||start>=end)continue;
+    const repairs=[];
+    // Only offer a single trim or removal which retains every unique
+    // source moment. Keep the take and decision on each surviving shot.
+    function shorten(j,lo,hi){
+      if(hi-lo>=100)repairs.push({i:j,shot:[shots[j][0],lo,hi,...shots[j].slice(3)]});
+    }
+    if(start===b[1]&&end===b[2])repairs.push({i});
+    else if(start===b[1])shorten(i,end,b[2]);
+    if(start===a[1]&&end===a[2])repairs.push({i:i-1});
+    else if(end===a[2])shorten(i-1,a[1],start);
+    items.push({i,start,end,first:head+start-a[1],second:cursor+start-b[1],join:cursor,repairs});
+  }
+  return items;
+}
+
 // The draft and Studio use the same millisecond clock. Each appearance
 // is a separate shot, but a source counts once against the byte limit.
 const key=id=>typeof id==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(id);

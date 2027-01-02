@@ -1,6 +1,6 @@
 import {screenTime} from '../content-clock.mjs';
 import {picturePass} from './picture-pass.mjs';
-import {inspectAssembly} from './plan.mjs';
+import {inspectAssembly,repeatedAction} from './plan.mjs';
 
 const room=document.querySelector('[data-as-room]');
 const get=k=>room.querySelector('[data-as-'+k+']');
@@ -173,6 +173,36 @@ function openEdit(i){
   source(shots[i][0],shots[i]);
   select.focus();
 }
+function checkAction(){
+  const list=get('repeats');
+  const items=repeatedAction(shots);
+  list.hidden=items.length===0;
+  get('repeat-count').textContent=items.length+' '+(items.length===1?'repeat':'repeats')+' between shots';
+  get('matches').replaceChildren(...items.map(({i,start,end,first,second,join,repairs})=>{
+    const row=document.createElement('li');
+    const text=document.createElement('p');
+    text.textContent='Shots '+i+' and '+(i+1)+' both use '+seconds(start)+' – '+seconds(end)+' s of the same video.';
+    row.append(text);
+    function button(label,action){
+      const el=document.createElement('button');
+      el.type='button';el.className='quiet';el.textContent=label;
+      el.setAttribute('aria-label',label+' · Shots '+i+' and '+(i+1));
+      el.disabled=editing>=0;el.onclick=action;
+      row.append(el);
+    }
+    button('First use',()=>watch(first));
+    button('Second use',()=>watch(second));
+    button('Watch join',()=>watch(Math.max(0,join-750)));
+    for(const {i:j,shot} of repairs){
+      const label=shot?'Trim '+seconds(end-start)+' s from shot '+(j+1):'Remove shot '+(j+1);
+      button(label,()=>{
+        const list=shot?shots.with(j,shot):shots.toSpliced(j,1);
+        change(list,(shot?'Trimmed':'Removed')+' shot '+(j+1)+'. Undo to restore it.',j);
+      });
+    }
+    return row;
+  }));
+}
 function draw(){
   const state=plan(shots);
   get('empty').hidden=!!shots.length;
@@ -204,6 +234,7 @@ function draw(){
     item.append(name,duration,group);
     return item;
   }));
+  checkAction();
   controls();
   trim();
 }
@@ -243,6 +274,10 @@ title.oninput=get('format').onchange=controls;
 get('back').onclick=()=>{closePass();select.focus();};
 review.onclick=()=>{
   if(stopPass){closePass();return;}
+  watch(0);
+};
+function watch(initial){
+  closePass();
   stop();
   const list=pass.querySelector('.cs-takes');
   list.replaceChildren(...shots.map(([id,start,end],i)=>{
@@ -258,11 +293,11 @@ review.onclick=()=>{
   pass.hidden=false;
   review.textContent='Back to trimming';
   setStatus('');
-  stopPass=picturePass(pass);
+  stopPass=picturePass(pass,initial);
   const play=pass.querySelector('[data-cs-play]');
   play.focus();
   play.scrollIntoView({block:'center'});
-};
+}
 get('draft').onclick=()=>send(true);
 save.onclick=()=>send(false);
 async function send(draft){

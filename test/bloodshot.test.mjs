@@ -4,6 +4,7 @@ import {followPoints} from '../src/bloodshot/follow.mjs';
 import {divergence} from '../src/bloodshot/track-review.mjs';
 import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import assert from 'node:assert/strict';
+import {repeatedAction} from '../src/assembly/plan.mjs';
 import {alternatives,combineShots} from '../src/assembly/combine.mjs';
 import {differences} from '../src/assembly/differences.mjs';
 import {createHash,randomUUID as uuid} from 'node:crypto';
@@ -2422,6 +2423,48 @@ test('draft comparison uses the source clock and exact stored take decision for 
     [['Different source time',1000],['B continues',2000]]);
   assert.deepEqual(differences([['A',0,1500]],[['A',0,750],['A',750,1500]]),
     [{start:750,end:1500,a:1,b:2,reason:'Different shot boundary'}]);
+});
+
+test('only exact adjacent repeats get jumps and non-destructive trim proposals',()=>{
+  const x=['A',400,1450,'t1','d1'],y=['A',1300,2000,'t2','d2'];
+  assert.deepEqual(repeatedAction([['B',50,250],x,y]),[{i:2,start:1300,end:1450,first:1100,second:1250,join:1250,
+    repairs:[{i:2,shot:['A',1450,2000,'t2','d2']},{i:1,shot:['A',400,1300,'t1','d1']}]}]);
+  assert.deepEqual(repeatedAction([x,['A',1450,2300],['B',1500,1800],x]),[]);
+  assert.deepEqual(repeatedAction([x,['A',700,900]])[0].repairs,[{i:1}]);
+  assert.deepEqual(repeatedAction([x,x])[0].repairs,[{i:1},{i:0}]);
+  assert.deepEqual(repeatedAction([y,x])[0].repairs,[]);
+  assert.deepEqual(repeatedAction([x,['A',475,1500]])[0].repairs,[]);
+});
+
+test('check repeated source moments on a phone, try one trim and undo before saving',
+  {skip:!ff||!chrome,timeout:30000},async t=>{
+  const {origin,accessKey,p,route,content,a,b}=await cut(t);
+  const base=route.split('/cuts/')[0]+'/assembly',id=uuid();
+  const shots=[[b,0,500],[a,100,1700],[a,800,1950]];
+  await content.assembly.saveDraft(p,{request:id,title:'Echo',format:'portrait',parent:'',shots:JSON.stringify(shots)},()=>{},()=>{});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  page.setDefaultTimeout(6000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=k=>page.locator('[data-as-'+k+']');
+  await page.goto(origin+base+'?draft='+id);
+  await el('repeat-count').tap();
+  const action=name=>el('matches').getByRole('button',{name});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const [name,at] of [['First use',1200],['Second use',2100],['Watch join',1350]]){
+    await action(name).tap();
+    assert.equal(await page.locator('[data-cs-seek]').inputValue(),String(at));
+  }
+  await action('Trim 0.900 s from shot 3').tap();
+  assert.equal(await el('pass').isVisible(),false);
+  assert.equal(await el('repeats').isVisible(),false);
+  assert.match(await el('order').locator('li').last().innerText(),/1\.700 → 1\.950/);
+  await el('undo').tap();
+  assert.match(await el('order').locator('li').last().innerText(),/0\.800 → 1\.950/);
+  assert.ok(await el('matches').isVisible());
+  assert.equal(await el('draft').isEnabled(),false);
+  assert.deepEqual(content.assembly.resume(p,id).draft,shots);
 });
 
 test('combine saved shots on a common clock, preserving trims and independent take decisions',()=>{
