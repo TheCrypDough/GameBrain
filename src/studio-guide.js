@@ -1461,7 +1461,7 @@
     ['Test one moment', 'Try the same moment on the page, on camera and under player control. Pick one detail the audience should understand in every version.', '.idea-demo a, [data-shared-plan] .action'],
     ['Bring in the leads', 'You can add one specialist before the first discussion. Check the team and models. A shared rule stays private unless you put it in your team note.', '#idea-discussion'], scope]);
   else if (find('[data-idea-choices]')) add('Choose where to start', [
-    ...(find('[data-first-picture]')?[['See a first pass', 'Switch editors to compare your options. For a moving picture, try sliding to the last frame. Save your plan to edit the setup you like. This does not start a team.', '[data-first-picture]']]:[]),
+    ...(find('[data-first-picture]')?[['See a first pass', 'Switch editors to compare your options. For a moving picture, slide to the last frame. Try Play level or Watch & play before saving. Back to idea leaves your plan alone. Save to edit the setup you like. This does not start a team.', '[data-first-picture]']]:[]),
     ['Compare crews', 'Switch between the pieces of your pitch. Open a lead’s name to see who would take each job and how to tell if the first change worked.', '[data-idea-choices] [role=group]'],
     ['Try it by hand', 'Open the suggested editor to try the idea yourself, or Review this crew to edit the assignments. Neither action runs the team.', '[data-idea-current] .idea-first-actions'],
     ['Keep the bigger plan', 'The first task is just a starting point. Use Production plan to keep the other pieces and give each a test.', '.idea-room a[href$="/production"]']]);

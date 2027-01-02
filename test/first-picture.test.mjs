@@ -75,6 +75,75 @@ test('the server rejects foreign, stale and malformed starts and preserves share
   }
 });
 
+test('the temporary game has only the selected starter and rejects a stale or foreign pitch',async t=>{
+  const {store,send}=await studio(t);
+  const p=make(store),other=make(store);
+  const {id,revision,rows}=firstPictures(store,store.studioIdea(p));
+  const option=String(rows.findIndex(row=>row.picture.genre==='quest'));
+  const path=base(p)+'/production/first',url=path+'?revision='+revision+'&option='+option;
+  assert.equal((await send(url.replace(p,other))).status,409);
+  assert.equal((await send(url+'&option=3')).status,400);
+  assert.equal((await send(url.slice(0,-1)+'0')).status,400);
+  assert.notEqual((await send(url,null,false)).status,200);
+  const result=await send(url),policy=result.headers.get('content-security-policy');
+  assert.equal(result.status,200);
+  assert.match(policy,/frame-ancestors 'self'; sandbox allow-scripts allow-pointer-lock$/);
+  assert.doesNotMatch(policy,/same-origin|unsafe-inline|connect-src/);
+  assert.match(policy,/default-src 'none'; script-src 'sha256-/);
+  const data=await result.text();
+  assert.match(data,/data-q-count/);
+  assert.ok(!data.includes('Private plot')&&!data.includes(p)&&!data.includes(revision));
+  assert.ok(!store.production.latest(p));
+  assert.equal((await send(path,{id,revision,option})).status,303);
+  assert.equal((await send(url)).status,409);
+});
+
+test('walk into a picture and make a playable choice without leaving the idea or saving a plan',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {store,origin,accessKey}=await studio(t),p=make(store),root=origin+base(p);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s),errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  await page.goto(root+'/idea');
+  const play=el('[data-ip-try]'),choice=el('[data-ip-choice]');
+  const shown=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await play.waitFor();
+  await shown();
+  await el('[data-ip-scrub]').press('End');
+  await play.tap();
+  await el('[data-tr-return]').tap();
+  await play.tap();
+  await el('[data-tr-skip]').tap();
+  await el('[data-tr-note]').filter({hasText:'You have control'}).waitFor();
+  assert.match(await el('[data-tr-state]').innerText(),/^Walking/);
+  await el('[data-tr-go=forward]').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-tr-time]').textContent==='Pause');
+  await el('[data-tr-exit]').tap();
+  assert.equal(await el('[data-ip-clock]').innerText(),'96 / 96');
+  await choice.selectOption('1');
+  await page.waitForFunction(()=>!document.querySelector('[data-ip-message]').textContent);
+  assert.equal(await play.isVisible(),false);
+  await choice.selectOption('3');
+  await play.tap();
+  const frame=page.frameLocator('[data-ip-game] iframe');
+  await frame.locator('[data-q-action="maker"]').tap();
+  assert.equal(await frame.locator('[data-q-count]').innerText(),'Turn 1');
+  assert.ok(await frame.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-ip-back]').tap();
+  await el('[data-ip-game] iframe').waitFor({state:'detached'});
+  await shown();
+  assert.equal(await choice.inputValue(),'3');
+  assert.equal(page.url(),root+'/idea');
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
+  assert.ok(!store.production.latest(p));
+});
+
 test('preview nine alternatives on a phone and open the film without dispatch or an earlier save',
   {skip:!chrome,timeout:60000},async t=>{
   const {store,origin,accessKey}=await studio(t),p=make(store),root=origin+base(p);

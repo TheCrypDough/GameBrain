@@ -587,6 +587,17 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
   height:44px;min-width:4.7rem;color:#ffe2a9;background:#22271f;
   border:1px solid #5b5747;border-radius:5px;cursor:pointer;padding:0 .6rem;font-weight:650
 }
+.ip-start button[data-ip-try] {background:#20362e;color:#b9f3df;border-color:#517d6d}
+.ip-game {padding:0;margin:auto;width:min(1140px,98vw);height:94dvh;max-width:98vw;max-height:98dvh;
+  border:1px solid var(--rule);border-radius:.75rem;background:#111411;color:var(--ink)}
+.ip-game[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+.ip-game::backdrop {background:#060b0ade}
+body:has(.ip-game[open]) {overflow:hidden}
+.ip-game>div:first-child {display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding:6px 12px;border-bottom:1px solid var(--rule)}
+.ip-game button {min-height:44px;cursor:pointer;color:var(--mint);background:#20332e;
+  padding:0 12px;border:1px solid #4b6e5f;border-radius:6px}
+.ip-game iframe {display:block;width:100%;height:100%;border:0}
 .ip-start .ip-controls button:hover {border-color:var(--accent)}
 .ip-start .ip-controls span {font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ip-start .ip-next {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.85rem}
@@ -612,7 +623,15 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
   .ip-start label span {display:block}
   .ip-start select {font-size:1rem}
   .ip-start .action {width:100%;min-height:46px}
-  .ip-start .ip-controls button {min-width:4.3rem}
+  .ip-start .ip-controls {gap:7px}
+  .ip-start .ip-controls button {min-width:3.8rem;padding:0 .46rem;font-size:.92rem}
+  .ip-start .ip-controls input {min-width:46px}
+  .ip-start .ip-controls span {font-size:.8rem}
+}
+@media(max-width:360px){
+  .ip-start .ip-controls {flex-wrap:wrap}
+  .ip-start .ip-controls input {width:48px}
+  .ip-start .ip-controls [data-ip-try] {flex:auto}
 }
 .idea-choices > [role=group]:not([hidden]) {
   display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:12px;

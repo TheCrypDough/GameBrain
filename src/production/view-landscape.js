@@ -20,7 +20,7 @@ export function landscapeView(file,canvas,signal,opening=null){
   signal.addEventListener('abort',()=>scene.dispose(),{once:true});
   scene.setGrid(grid);
   scene.setPlants(plants,file.surface);
-  return {frames:film.length,fps,draw(n){
+  return {frames:film.length,fps,opening:opening?file:null,draw(n){
     const frame=film[n];
     const state=sampleEnvironment(plan.profile,frame?.second??clock);
     scene.render({data,plan,grid,state,style:file.style,view:frame?.view??position});
