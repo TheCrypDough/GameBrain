@@ -2,7 +2,7 @@ import {degree,contains,clamp} from './geometry.mjs';
 import {walk,radius} from './navigation.mjs';
 import {along,through,edge,rail,steps} from './flights.mjs';
 
-const lane=rail-.04-radius;
+export const lane=rail-.04-radius;
 const ring=Array.from({length:12},(_,i)=>[radius*Math.cos(i*Math.PI/6),radius*Math.sin(i*Math.PI/6)]);
 
 export function viewHeight(f,z){

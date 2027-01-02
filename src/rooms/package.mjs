@@ -108,10 +108,27 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version,li
     'https://dev.epicgames.com/documentation/unreal-engine/gaussian-splats-technical-reference-in-unreal-engine');
   return lines.join('\n')+'\n';
 }
+const script=async name=>(await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n');
+
+export async function connectedProject(){
+  return {'project.godot':layoutProject,
+    'layout.tscn':`[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://connected.gd" id="1_walk"]
+[ext_resource type="PackedScene" path="res://layout.glb" id="2_layout"]
+
+[node name="Location" type="Node3D"]
+script = ExtResource("1_walk")
+
+[node name="Set" parent="." instance=ExtResource("2_layout")]
+`,
+    'layout.gd':await script('./layout.gd'),'connected.gd':await script('./connected.gd')};
+}
+
 export async function gameDocuments(manifest,version,linked=false){
   return {'project.godot':layoutProject,'layout.tscn':scene,
     ...(manifest.stage?{'Unreal/Check.html':await rehearsalPage(manifest)}:{}),
-    'layout.gd':(await readFile(new URL('./layout.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
+    'layout.gd':await script('./layout.gd'),
     'README.md':instructions(manifest,version,linked),
     ...(manifest.scan||version?{'native/.gdignore':''}:{})};
 }

@@ -131,12 +131,15 @@ func set_camera(pose: Dictionary):
     eye.rotation = Vector3(deg_to_rad(pose.pitch), -deg_to_rad(pose.heading), 0)
     eye.fov = pose.horizontalFov
 
+func walk_center() -> Vector3:
+    return Vector3(eye.position.x, data.walker.height / 2, eye.position.z)
+
 func start_walk():
     clock = -1
     frame = -1
     play.text = "Film"
     take.visible = false
-    actor.position = Vector3(eye.position.x, data.walker.height / 2, eye.position.z)
+    actor.position = walk_center()
     cue.text = "  WASD · Drag to look"
 
 func restart():
@@ -166,7 +169,8 @@ func take_over():
         return
     var query := PhysicsShapeQueryParameters3D.new()
     query.shape = shape
-    query.transform = Transform3D(Basis.IDENTITY, Vector3(eye.position.x, data.walker.height / 2, eye.position.z))
+    query.transform = Transform3D(Basis.IDENTITY, walk_center())
+    query.collision_mask = actor.collision_mask
     query.exclude = [actor.get_rid()]
     if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
         cue.text = "  Choose a clearer spot"
@@ -207,4 +211,7 @@ func _physics_process(delta):
         return
     move_walker(Vector2(down(3, KEY_D, KEY_RIGHT) - down(0, KEY_A, KEY_LEFT),
         down(2, KEY_S, KEY_DOWN) - down(1, KEY_W, KEY_UP)))
+    follow_floor(delta)
+
+func follow_floor(delta: float):
     eye.position.y = move_toward(eye.position.y, 1.63, delta * 1.4)
