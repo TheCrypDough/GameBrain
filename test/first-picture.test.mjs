@@ -17,6 +17,11 @@ test('one idea offers local setups and opens the chosen editor with the same nam
   const {store,send}=await studio(t);
   for(const [brief,label,pick] of [
     [pitch,'Playable landscape',0],
+    ['A 3D racing game over a snowy coast.','3D time trial',0],
+    ['A hovercraft time trial on an autumn coast at sunset.','3D time trial',0],
+    ['A playable movie. Race a hovercraft through a blizzard.','3D time trial',0],
+    ['A film about a hovercraft race.','Film stage',0],
+    ['Not a 3D race. A puzzle game.','Switch puzzle',0],
     ['A film about a lonely beacon in the snow.','Playable landscape',1],
     ['A film. Two actors on a rooftop in the snow.','Film stage',0],
     ['A film about friends. No mountains.','Film stage',1],
@@ -50,6 +55,12 @@ test('one idea offers local setups and opens the chosen editor with the same nam
     assert.equal((await send(path,{...body,id:uuid()})).status,409);
     assert.equal(store.production.latest(p).version,1);
     assert.doesNotMatch(await (await send(root+'/idea')).text(),/data-first-picture/);
+    if(label==='3D time trial'){
+      assert.equal(plan.outputs.length,1);
+      assert.equal(row.kind,brief.includes('movie')?'interactive':'game');
+      assert.equal(rows[0].picture.drive,true);
+      assert.equal(fromPiece(store,p,row.id,'landscape').drive,true);
+    }
     if(brief===pitch){
       const session=fromPiece(store,p,row.id,'landscape');
       for(const k of ['land','surface','travel'])assert.deepEqual(session[k],rows[0].picture[k]);
@@ -277,8 +288,24 @@ test('walk into a picture and make a playable choice without leaving the idea or
   const el=s=>page.locator(s),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  const play=el('[data-ip-try]'),choice=el('[data-ip-choice]'),other=el('[data-ip-alternate]');
+  const drive=make(store,'A playable movie. Race a hovercraft through a blizzard.');
+  await page.goto(origin+base(drive)+'/idea');
+  await play.waitFor();
+  assert.equal(await play.innerText(),'Watch & race');
+  assert.equal(await other.innerText(),'Walk instead');
+  await play.tap();
+  await el('[data-tr-skip]').waitFor();
+  assert.equal(await el('[data-tr-step]').isVisible(),false);
+  await el('[data-tr-skip]').tap();
+  await el('[data-ride-target]').filter({hasText:'Gate 1'}).waitFor();
+  await el('[data-tr-exit]').tap();
+  await other.tap();
+  await el('[data-tr-skip]').tap();
+  await el('[data-tr-state]').filter({hasText:'Walking'}).waitFor();
+  await el('[data-tr-exit]').tap();
+  assert.ok(!store.production.latest(drive));
   await page.goto(root+'/idea');
-  const play=el('[data-ip-try]'),choice=el('[data-ip-choice]');
   const shown=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await play.waitFor();
   await shown();

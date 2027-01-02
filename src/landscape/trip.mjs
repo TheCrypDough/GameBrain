@@ -18,7 +18,7 @@ export function fieldTrip(root,recording,mountTrim){
   const el=key=>root.querySelector('[data-tr-'+key+']');
   const screen=el('screen'),map=el('map');
   const portable=!!root.dataset.tripData;
-  let race,plants;
+  let race,plants,raceOpening=false;
   let site,player,scene,grid,plan,data,mapView,manifest,step,angle=0;
   const views=['Follow','Portrait','First person'];
   let opened=false,paused=true,last,request=0,time=0,lens=angles[0],fast=false;
@@ -148,7 +148,7 @@ export function fieldTrip(root,recording,mountTrim){
   const opening=openingPlayer(root,paint,land);
   function land(last,index){
     if(!opened)return;
-    if(portable&&manifest.race){
+    if(raceOpening){
       time=last.second;
       startRace();
       return;
@@ -312,6 +312,7 @@ export function fieldTrip(root,recording,mountTrim){
     pause();
     race.close();
     race=null;
+    if(!portable)raceOpening=false;
     ride.setAttribute('aria-pressed','false');
     ride.textContent='Race';
     setView();
@@ -372,9 +373,10 @@ export function fieldTrip(root,recording,mountTrim){
     }
     if(withOpening){
       pause();
-      if(opening.start(sequence(),site))return;
+      const file=sequence();
+      if(opening.start(raceOpening?{...file,race:true}:file,site))return;
     }
-    if(portable&&manifest.race)return startRace();
+    if(raceOpening)return startRace();
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
     cue();
   }
@@ -386,7 +388,8 @@ export function fieldTrip(root,recording,mountTrim){
     const index=design?.picture;
     const matching=index!==undefined;
     manifest=recipe;
-    withOpening=!!opening&&design==='opening'&&!!(recipe.shots?.length||portable&&recipe.handoff?.length);
+    raceOpening=design==='race-opening'||!!(portable&&manifest.race);
+    withOpening=!!opening&&(design==='opening'||design==='race-opening')&&!!(recipe.shots?.length||portable&&recipe.handoff?.length);
     data=readLand(recipe);
     plan=landSettings(data);
     grid=createGrid(plan);

@@ -589,6 +589,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
   height:44px;min-width:4.7rem;color:#ffe2a9;background:#22271f;
   border:1px solid #5b5747;border-radius:5px;cursor:pointer;padding:0 .6rem;font-weight:650
 }
+.ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) {flex-wrap:wrap}
+.ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) input {min-width:90px}
 .ip-start button[data-ip-try] {background:#20362e;color:#b9f3df;border-color:#517d6d}
 .ip-game {padding:0;margin:auto;width:min(1140px,98vw);height:94dvh;max-width:98vw;max-height:98dvh;
   border:1px solid var(--rule);border-radius:.75rem;background:#111411;color:var(--ink)}
@@ -629,6 +631,10 @@ body:has(.ip-game[open]) {overflow:hidden}
   .ip-start .ip-controls button {min-width:3.8rem;padding:0 .46rem;font-size:.92rem}
   .ip-start .ip-controls input {min-width:46px}
   .ip-start .ip-controls span {font-size:.8rem}
+}
+@media(max-width:560px){
+  .ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) input {flex-basis:calc(100% - 9.8rem)}
+  .ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) :is([data-ip-try],[data-ip-alternate]) {flex:1 0 42%}
 }
 @media(max-width:360px){
   .ip-start .ip-controls {flex-wrap:wrap}

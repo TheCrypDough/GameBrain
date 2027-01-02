@@ -29,7 +29,7 @@ export const genreTeams=[
     ask:'What should surprise the player each run, and what should survive defeat?',
     check:'Replay one seed, resume after a pickup and start a different run. Verify access, rewards and reset.'},
   {key:'racing',role:'racing-game-specialist',title:'Tune a racing sector',
-    terms:['racing game','racing sim','driving game','kart racer','kart racing','kart time trial','racing time trial','vehicle physics for racing','race track','racing games','driving games','racing specialist','vehicle handling'],
+    terms:['racing game','racing sim','driving game','kart racer','kart racing','3d race','3d racer','drivable race','hovercraft racer','hovercraft race','hovercraft racing','hovercraft time trial','race a hovercraft','drive a hovercraft','off road racing','kart time trial','racing time trial','vehicle physics for racing','race track','racing games','driving games','racing specialist','vehicle handling'],
     order:'@level-designer racing @test-engineer',
     ask:'Which corner should be rewarding to master, and what should happen after a missed gate?',
     check:'Run the same corner twice. Miss a gate, reverse through it and reset. Inspect lap eligibility and elapsed time.'}

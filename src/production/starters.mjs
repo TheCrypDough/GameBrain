@@ -7,6 +7,7 @@ import {challenges} from '../rule-lab/starter.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
 import {worldDirection,landscapeLead} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
+import {drivingPitch} from '../workspace/screen.mjs';
 import {setupDirection,playKinds,formats} from './plan.mjs';
 
 
@@ -50,7 +51,8 @@ export function fromPiece(store,target,key,editor,genre){
   const part=split<0?undefined:key.slice(split+1);
   const brief=setupText(saved,selected,part);
   const back={link,version:selected.version,piece:selected.id};
-  if(editor==='landscape')return {...landscapeSetup(saved,selected,part,brief),back};
+  if(editor==='landscape')return {...landscapeSetup(saved,selected,part,brief),
+    ...(playKinds.includes(selected.kind)&&drivingPitch(brief)&&{drive:true}),back};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
   if(editor==='rules'&&playKinds.includes(selected.kind)&&Object.hasOwn(challenges,genre))
@@ -101,11 +103,13 @@ export function preparedChoices(saved,row,part){
   }
   if(playable)choices.push(...screens);
   const {land,surface,travel,summary}=landscapeSetup(saved,row,part,text);
-  const landscape={label:'Playable landscape',path:'/landscape'+suffix,preview:{kind:'landscape',land,surface,travel},
-    summary:summary+' · Two shots · 4 s · Take control at the cut'};
+  const drive=interactive&&drivingPitch(text);
+  const landscape={label:drive?'3D time trial':'Playable landscape',path:'/landscape'+suffix,
+    preview:{kind:'landscape',land,surface,travel,...(drive&&{drive:true})},
+    summary:summary+(drive?' · 4 s opening · Hovercraft · 8 gates':' · Two shots · 4 s')};
   const scenic=['film','ad','trailer','short','series'].includes(row.kind)&&landscapeLead(landscapeText(saved,row,part,text));
-  if(row.kind==='interactive'||scenic)choices.unshift(landscape);
-  else choices.push(landscape);
+  if(!drive&&(row.kind==='interactive'||scenic))choices.unshift(landscape);
+  else if(!drive)choices.push(landscape);
   if(interactive){
     for(const genre of Object.keys(challenges)){
       const {label,summary,game}=challengeSetup(genre,text);
@@ -114,6 +118,7 @@ export function preparedChoices(saved,row,part){
       else choices.push(option);
     }
   }
+  if(drive)choices.unshift(landscape);
   return choices;
 }
 

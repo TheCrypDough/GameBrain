@@ -93,9 +93,9 @@
 .ls .ls-grade output {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 .ls .ls-grade p {font-size:.9rem;line-height:1.45;margin:.3rem 0 0}
 .ls .ls-transport {margin:.8rem 0 0;gap:14px;flex-wrap:nowrap}
+.ls .ls-transport:has([data-ls-watch]:not([hidden])) {flex-wrap:wrap;gap:8px}
 @media(max-width:570px){
-  .ls .ls-transport:has([data-ls-watch]:not([hidden])) {flex-wrap:wrap;gap:8px}
-  .ls .ls-transport [data-ls-watch] {flex-basis:100%}
+  .ls .ls-transport :is([data-ls-watch],[data-ls-watch-race]) {flex:1 0 42%;padding-inline:6px}
 }
 .ls .ls-transport input {flex:1 1 0;width:0;min-width:35px;margin:0;padding:0;accent-color:#fac06c;cursor:pointer}
 .ls .ls-time,.ls .ls-readout {font-variant-numeric:tabular-nums;font-size:.9rem}

@@ -219,7 +219,7 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
     ${draft?`<div class="ls-start" data-guide-clear>
       <b>First pass · 4 seconds</b>
       <span>${e(draft.summary)}</span>
-      <small>Your opening has two editable shots. Try the cut, then steer to the first gold stop. Save a project version to keep it.</small>
+      <small>Your opening has two editable shots. Try the cut, then steer ${draft.drive?'through the first gate':'to the first gold stop'}. Save a project version to keep it.</small>
     </div>`:''}
     <div class="ls-grid">
       <div class="ls-main">
@@ -229,7 +229,8 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
           <p data-ls-fallback hidden>3D needs WebGL 2. You can still edit and export the terrain and weather.</p>
         </div>
         <div class="ls-transport" data-guide-clear>
-          <button type="button" class="action" data-ls-watch hidden>Watch, then play</button>
+          <button type="button" class="${draft?.drive?'quiet':'action'}" data-ls-watch hidden>Watch, then play</button>
+          <button type="button" class="${draft?.drive?'action':'quiet'}" data-ls-watch-race hidden>Watch, then race</button>
           <button type="button" class="quiet" data-ls-play>Play weather</button>
           <input type="range" aria-label="Weather time in seconds" min="0" max="${duration}" step=".01" value="0" data-ls-scrub>
           <span class="ls-time" data-ls-time>0.0 / ${duration} s</span>
@@ -241,7 +242,7 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
           <button type="button" class="quiet" data-ls-view="water" aria-pressed="false">Low</button>
           <button type="button" class="quiet" data-ls-view="survey" aria-pressed="false">Above</button>
           <button type="button" class="action" data-ls-trip>Step inside</button>
-          <button type="button" class="quiet" data-ls-race>Race this landscape</button>
+          <button type="button" class="${draft?.drive?'action':'quiet'}" data-ls-race>Race this landscape</button>
           <button type="button" class="quiet" data-ls-direct>Plan camera moves</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
