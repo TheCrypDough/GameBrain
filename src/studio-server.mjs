@@ -214,6 +214,7 @@ import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
 import {compareMoments,placementOrigin} from './levels/compare-cuts.mjs';
 import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
+import {savedGameSource} from './levels/player-build.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {createPrintIntake} from './bloodshot/print-intake.mjs';
 import {createNativeFilmExport} from './levels/screening-kit.mjs';
@@ -4747,11 +4748,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const screening = prepareScreening(revisionId, build, origin, session);
           const scope = store.missions.scope(projectId);
-          const desktopGame = (flightProjects || launchProject || isStoryBuild(build)) && {
+          const savedGame = savedGameSource(store, projectId, revisionId);
+          const desktopGame = (savedGame || flightProjects || launchProject || isStoryBuild(build)) && {
             path, previous: store.missions.playerDesktop(projectId, revisionId),
             platform: runner.freezePlayerGame && runner.desktopStartupPlatform === runner.godotDesktopPlatform && runner.godotDesktopPlatform,
             scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope,
-            android: { previous: store.missions.playerAndroid(projectId, revisionId), configured: Boolean(runner.freezePlayerAndroid),
+            android: !savedGame && { previous: store.missions.playerAndroid(projectId, revisionId), configured: Boolean(runner.freezePlayerAndroid),
               scope: canRunGodotPackagedCheck(scope) && scope }
           };
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,

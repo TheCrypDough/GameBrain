@@ -3669,7 +3669,7 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
   const progress = previous && (previous.state === 'draft' ? 'Review draft'
     : previous.building === 'failed' || previous.testing === 'failed' ? 'Needs attention'
     : previous.state === 'paused' ? 'Paused' : previous.building === 'completed' ? 'Check startup' : 'Check build');
-  return `<details class="panel"${previous ? ' open' : ''}><summary>Build a desktop game${platform ? ' · ' + system(platform) : ''}</summary>
+  return `<details class="panel"${previous ? ' open' : ''}><summary id="desktop-game">Build a desktop game${platform ? ' · ' + system(platform) : ''}</summary>
     ${previous ? `<div class="row">
       <a href="${base}/missions/${e(previous.id)}">Latest ${system(previous.platform)} mission${previous.revisionId ? '' : ' · ' + progress}</a>
       ${previous.revisionId ? `<a href="${base}#revision-${e(previous.revisionId)}">Review startup · ${e(previous.outcome)}</a>` : ''}
