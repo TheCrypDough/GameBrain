@@ -592,6 +592,14 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) {flex-wrap:wrap}
 .ip-start .ip-controls:has([data-ip-alternate]:not([hidden])) input {min-width:90px}
 .ip-start button[data-ip-try] {background:#20362e;color:#b9f3df;border-color:#517d6d}
+.ip-pitch {width:min(940px,98vw);max-width:98vw;max-height:96dvh;overflow:auto;overscroll-behavior:contain;
+  padding:clamp(6px,2vw,18px);margin:auto;background:#101514;border:1px solid var(--edge);border-radius:10px}
+.ip-pitch::backdrop {background:#060b0ade}
+body:has(.ip-pitch[open]) {overflow:hidden}
+.ip-pitch header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.ip.ip-pitch header h2 {font-size:1.2rem}
+.ip.ip-pitch header+p {padding:9px 0 14px;color:var(--dim);font-size:.94rem}
+.ip.ip-pitch canvas {max-height:43svh}
 .ip-game {padding:0;margin:auto;width:min(1140px,98vw);height:94dvh;max-width:98vw;max-height:98dvh;
   border:1px solid var(--rule);border-radius:.75rem;background:#111411;color:var(--ink)}
 .ip-game[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}

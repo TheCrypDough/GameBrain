@@ -43,7 +43,7 @@ export async function viewFrame(payload,canvas,signal){
   if(plan.plate)pending.push(paint.loadImage(base+'/content/launch-clips/images/'+plan.plate.version));
   await Promise.all(pending);
   signal.throwIfAborted();
-  return {frames,fps,draw(n){
+  return {frames,fps,trial:{plan,figures,canvas,paint},draw(n){
     paint(n);
     return 'Shot '+(frameAt(plan,n).interval.index+1)+' of '+plan.shots.length;
   }};
