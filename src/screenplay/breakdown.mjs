@@ -1,4 +1,5 @@
 import {assetCodes,kinds} from '../references/codes.mjs';
+import {breakdownSubject} from './breakdown-review.mjs';
 
 const roles=new Map(Object.values(kinds));
 
@@ -45,7 +46,7 @@ export function scriptBreakdown(register,p,script,notes){
     scenes:scenes.map(({key,heading,script,privateCodes})=>({key,heading,coded:!!(script.length+privateCodes.length)}))};
 }
 
-export function breakdownPage({breakdown:data,url},root,e){
+export function breakdownPage({breakdown:data,replies=[],url},root,e){
   const script=url+'?script='+data.id,register=root+'/content/register';
   const total=data.rows.length,ready=data.rows.filter(r=>r.status==='ready').length;
   const tagged=data.scenes.filter(s=>s.coded).length;
@@ -70,7 +71,19 @@ export function breakdownPage({breakdown:data,url},root,e){
       <a class="quiet" href="${next}" data-toggle-notes>${data.notes?'Leave out private notes':'Include codes from private notes'}</a>
       <small>${data.notes?'Includes codes from direction notes. The notes themselves stay in the editor.':'Codes in private direction notes are excluded.'}</small>
     </div>
-    <details class="sb-key"${total?'':' open'}><summary>How to mark an asset</summary>
+    ${total?`<details class="sb-team" id="asset-team" data-guide-clear>
+      <summary>${replies.length?'Team replies · '+replies.length:'Ask the breakdown team'}</summary>
+      <p>Get checks from the Asset Librarian, Continuity Editor and specialists for the most-used asset types.</p>
+      <p>Share counts and types ${data.notes?'including marks from private notes':'from the page only'}. The script, names, codes and files stay here. Filters on this page do not narrow the counts.</p>
+      <a class="quiet" href="${root}/canvas?studioWork=${breakdownSubject(data.id,data.notes)}">Review team draft →</a>
+      ${replies.length?`<small>Latest replies for this version and view. Each check opens the current register results below.</small>
+        ${replies.map(({author,body,action})=>`<section>
+          <strong>${e(author)}</strong>
+          <p dir="auto">${e(body)}</p>
+          ${action?`<button type="button" class="quiet" data-team-check="${action.show}" data-type="${e(action.type||'')}">Show · ${e(action.label)}</button>`:''}
+        </section>`).join('')}`:''}
+    </details>`:''}
+    <details class="sb-key" data-guide-clear${total?'':' open'}><summary>How to mark an asset</summary>
       <p>Find the code in your Asset register. For example, use WD01 for a costume, WD01-2 for its second variant and WD01-2 v1 to keep that variant’s first revision. A code without a version follows the latest revision.</p>
       <p>Use Private direction notes to keep codes off the script page. Save your version, then include private codes here. This list checks the words you marked. It cannot spot an unmarked prop or verify what appeared on camera.</p>
     </details>

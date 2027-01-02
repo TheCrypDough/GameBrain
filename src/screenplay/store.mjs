@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {passageNotes,discussionMarks} from './review.mjs';
+import {breakdownReplies} from './breakdown-review.mjs';
 import {boardDialogue,speechStages} from './dialogue.mjs';
 import {stagePlays,playStages} from './stage-cut.mjs';
 import {scriptPlays} from './play.mjs';
@@ -180,6 +181,7 @@ export function createScreenplays(db,write,book){
   return {dialogue:(p,board,reading)=>boardDialogue(db,p,board,reading),speechStages:(p,path)=>speechStages(db,p,path),
     notes:(p,script,subject,token)=>passageNotes(db,p,script,subject,token),
     marks:(p,script)=>discussionMarks(db,p,script),
+    breakdownReplies:(p,script,notes)=>breakdownReplies(db,p,script,notes),
     open,save,decide,uses,stagePlays:(p,board,lab)=>stagePlays(db,p,board,lab),playStages:(p,id)=>playStages(db,p,id),
     film:(p,path,history)=>readScriptSelection(db,p,path,history),shelf:p=>list.all(p)};
 }

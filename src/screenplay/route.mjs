@@ -64,9 +64,11 @@ export async function serveScreenplays(p,project,root,base,tools){
   const id=query.get('script'),format=query.get('export');
   if(query.has('breakdown')){
     if(!id||query.size!==2||!['1','notes'].includes(query.get('breakdown')))invalid();
-    const breakdown=scriptBreakdown(store.assetRegister,p,scripts.open(p,id),query.get('breakdown')==='notes');
+    const script=scripts.open(p,id),notes=query.get('breakdown')==='notes';
+    const breakdown=scriptBreakdown(store.assetRegister,p,script,notes);
+    const replies=scripts.breakdownReplies(p,script,notes);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
-    return page(response,render({screenplay:{breakdown,url},base,root,project}));
+    return page(response,render({screenplay:{breakdown,replies,url},base,root,project}));
   }
   if(query.has('sequence')){
     if(!id||query.size!==2||query.get('sequence')!=='1')invalid();
