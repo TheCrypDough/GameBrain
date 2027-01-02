@@ -153,6 +153,7 @@ export function letteringPanel(saved,standalone=false,cut=false){
             <p role="status" data-bt-kept></p>
             <div class="bt-row">
               <a target="_blank" rel="noopener" data-bt-open-assembly hidden>Start a cut ↗</a>
+              <a target="_blank" rel="noopener" data-bt-open-take hidden>Log a take ↗</a>
               <a target="_blank" rel="noopener" data-bt-open-film hidden>Reframe ↗</a>
               <a target="_blank" rel="noopener" data-bt-open-play hidden>Follow a detail ↗</a>
               <a target="_blank" rel="noopener" data-bt-open-link hidden>Library ↗</a>

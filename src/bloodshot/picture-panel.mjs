@@ -196,6 +196,7 @@ export function picturePanel(base,frames,rate,timeline,e,rooms){
         </details>
         <div class="bp-kept" data-pair-result hidden>
           <strong data-pair-named></strong>
+          <a data-pair-take hidden target="_blank" rel="noopener">Log a take ↗</a>
           <a data-pair-film hidden target="_blank" rel="noopener">Reframe at B ↗</a>
           <a data-pair-play hidden target="_blank" rel="noopener">Make B playable ↗</a>
           <a data-pair-asset target="_blank" rel="noopener">View in Library ↗</a>

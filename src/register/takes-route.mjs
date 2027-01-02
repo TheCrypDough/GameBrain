@@ -1,3 +1,4 @@
+import {draftCue,fromPin,includesCue} from './from-pin.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export async function takeRoute([,p,board,version,shot,id,action],tools){
@@ -8,13 +9,27 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const path=board?base+'/'+board+'/'+version+'/'+shot:base;
   const back=row=>base+'/'+row.board+'/'+row.version+'/'+row.shot+'#take-'+row.id;
   const available=!!libraryFiles?.checkFootage;
-  if(query.size&&!(request.method==='GET'&&board&&query.size===1&&(query.get('reference')||query.get('finish'))))
+  const linked=query.has('from')&&!id;
+  const cue=query.has('take');
+  if(linked&&(!available||cue&&(!board||request.method!=='GET')))
+    throw new StudioError('Open this moment from the private Library.',409);
+  const source=linked?fromPin(store,p,query):null;
+  if(!linked&&query.size&&!(request.method==='GET'&&board&&query.size===1&&(query.get('reference')||query.get('finish'))))
     throw new StudioError('Choose one shot and one reference set.');
   if(request.method==='GET'&&!id){
     const data=board?takes.open(p,anchor,query.get('reference'),query.get('finish')):takes.index(p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; media-src 'self'; script-src 'self'; connect-src 'self'");
-    return page(response,render({...data,root,base,path,project,available}));
+    const suggestion=cue?draftCue(data.rows,anchor,source,query.get('take')):null;
+    return page(response,render({...data,root,base,path,project,available,source:cue?null:source,suggestion}));
+  }
+  if(request.method==='POST'&&source&&!board){
+    const fields=await formData(request,20000,['requestId','title','format','intent','name','picture']);
+    check();
+    store.library.videoSource(p,source.clip);
+    const b=store.storyboards.create(p,fields,null,false,{title:fields.name,picture:fields.picture});
+    const first=store.storyboards.get(p,b,1).shots[0];
+    return redirect(response,base+'/'+b+'/1/'+first.id+'?from='+source.token+'#log');
   }
   if(request.method!=='POST'||!board&&!id)throw new StudioError('Use the take log to continue.',405);
   const verify=(...args)=>libraryFiles.checkFootage(...args);
@@ -32,5 +47,8 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   }
   const fields=await formData(request,20000,['request','reference','file','stage','start','end','delta'],['finish']);
   check();
-  return redirect(response,back(await takes.log(p,anchor,fields,verify,check)));
+  const row=await takes.log(p,anchor,fields,verify,check);
+  const url=includesCue(row,source)&&!row.review?
+    path+'?from='+source.token+'&take='+row.id+'#take-'+row.id:back(row);
+  return redirect(response,url);
 }
