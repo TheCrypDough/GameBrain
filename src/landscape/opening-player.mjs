@@ -19,6 +19,7 @@ export function openingPlayer(root,paint,release){
   if(!panel)return;
   const toggle=panel.querySelector('button'),skip=panel.querySelector('[data-tr-skip]');
   const counter=panel.querySelector('span');
+  const scrub=panel.querySelector('[data-tr-frame]'),take=panel.querySelector('[data-tr-step]');
   let frames,frame,tick=0,epoch=0;
   function pause(){
     if(!frames)return;
@@ -44,7 +45,9 @@ export function openingPlayer(root,paint,release){
     frame=index;
     const item=frames[frame];
     paint(item);
+    scrub.value=String(frame+1);
     counter.textContent='Shot '+(item.index+1)+' · '+(frame+1)+' / '+frames.length;
+    scrub.setAttribute('aria-valuetext',counter.textContent);
   }
   function play(){
     const key=++epoch;
@@ -61,18 +64,31 @@ export function openingPlayer(root,paint,release){
   }
   toggle.onclick=()=>{if(frames){if(tick)pause();else play()}};
   skip.onclick=finish;
-  function start(file,site){
+  scrub.oninput=()=>{
+    if(!frames)return;
+    pause();
+    show(scrub.valueAsNumber-1);
+  };
+  take.onclick=()=>{
+    if(!frames||take.hidden)return;
+    const selected=frames[frame];
+    cancel();
+    release(selected,frame);
+  };
+  function start(file,site,back=null){
     cancel();
     frames=cameraFrames(file,site);
     if(!frames.length){cancel();return false;}
+    scrub.max=String(frames.length);
+    take.hidden=!!file.guest;
     panel.querySelector('p').textContent=file.guest?'The last shot cuts to your meeting. Choose a reply or move to explore.':
-      'Take control at the last shot. Use the arrows to look around and W A S D or touch to move.';
+      'Slide to a picture and take control, or wait for the cut. Use W A S D or touch to move.';
     panel.hidden=false;
     root.classList.add('tr-opening');
     root.scrollTop=0;
-    show(0);
+    show(back??0);
     toggle.focus({preventScroll:true});
-    if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)pause();
+    if(back!==null||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)pause();
     else play();
     return true;
   }

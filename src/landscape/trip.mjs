@@ -20,7 +20,12 @@ export function fieldTrip(root,recording){
   let site,player,scene,grid,plan,data,mapView,manifest,step,angle=0;
   const views=['Follow','Portrait','First person'];
   let opened=false,paused=true,last,request=0,time=0,lens=angles[0],fast=false;
-  let movie=null,previousControls;
+  let movie=null,previousControls,bookmark=null;
+  const back=el('back-shot');
+  function clearMark(){
+    bookmark=null;
+    back.hidden=true;
+  }
   const lensText=()=>Number(lens.toFixed(2))+' mm';
   const shown=new Set();
   const events=[];
@@ -136,7 +141,7 @@ export function fieldTrip(root,recording){
   }
   const paint=({view,second})=>scene.render({data,plan,grid,style:manifest.style,state:sampleEnvironment(plan.profile,second),view});
   const opening=openingPlayer(root,paint,land);
-  function land(last){
+  function land(last,index){
     if(!opened)return;
     const result=arrivalView(site,last,manifest.guest);
     controls.reset();
@@ -153,9 +158,14 @@ export function fieldTrip(root,recording){
     el('note').textContent=companion?'Meet the visitor. Choose a reply or move to explore.':
       player.flying?'You have control. Fly toward the gold stop or land on clear ground.':
       'You have control. Move toward the first gold stop.';
-    if(movie){
+    if(Number.isInteger(index)){
+      bookmark=index;
+      back.hidden=false;
+      back.textContent='Back to picture '+(index+1);
+    }
+    if(movie||bookmark!==null){
       const moved=Math.abs(player.up-last.view.up)>.005;
-      el('note').textContent=`Picture ${movie.index+1} · Weather ${time.toFixed(2)} s. `+
+      el('note').textContent=`Picture ${(movie?.index??bookmark)+1} · Weather ${time.toFixed(2)} s. `+
         (moved?'Height adjusted to stay clear of the ground, water or flight limit. ':'')+'Move to take control.';
     }
     draw();
@@ -166,7 +176,8 @@ export function fieldTrip(root,recording){
     freeze:()=>{pause();draw();},
     pose:()=>({...player,lens}),
     paint,
-    restore:()=>draw()
+    restore:()=>draw(),
+    invalidate:clearMark
   });
   const controls=tripControls(root,screen,{live:()=>opened&&!screening&&!opening?.active()&&!shots?.active(),play,turn,flight,toggle,nudge});
   const panel=meeting(root,id=>{
@@ -256,6 +267,7 @@ export function fieldTrip(root,recording){
     screen.setAttribute('aria-label',views[angle]+' view. Drag to look around.');
   }
   function reset(){
+    clearMark();
     if(withOpening||movie){
       fast=false;
       lens=angles[0];
@@ -288,6 +300,14 @@ export function fieldTrip(root,recording){
     cancelAnimationFrame(request);
     request=0;
   }
+  const sequence=()=>shots?{...manifest,shots:shots.list()}:manifest;
+  back.onclick=()=>{
+    if(!opened||screening||opening?.active()||shots?.active()||bookmark===null)return;
+    const at=bookmark;
+    pause();
+    reset();
+    opening.start(sequence(),site,at);
+  };
   function begin(){
     if(movie){
       pause();
@@ -296,8 +316,7 @@ export function fieldTrip(root,recording){
     }
     if(withOpening){
       pause();
-      const current=shots?{...manifest,shots:shots.list()}:manifest;
-      if(opening.start(current,site))return;
+      if(opening.start(sequence(),site))return;
     }
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
     cue();
@@ -305,6 +324,7 @@ export function fieldTrip(root,recording){
   function enter(recipe,design=false){
     close();
     if(movie)({lens,fast}=previousControls);
+    else if(!angles.includes(lens))lens=angles[0];
     movie=null;
     const index=design?.picture;
     const matching=index!==undefined;
