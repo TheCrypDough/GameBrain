@@ -62,6 +62,7 @@ export function fieldTrip(root,recording){
   }
   function pause(forCut=false){
     if(!forCut)resumeAfterCut=false;
+    race?.stopReview();
     opening?.pause();
     shots?.pause();
     controls.reset();
@@ -70,7 +71,7 @@ export function fieldTrip(root,recording){
     el('time').textContent='Resume';
   }
   function play(){
-    if(!opened||screening||opening?.active()||!paused||race?.done())return;
+    if(!opened||screening||opening?.active()||!paused||race?.reviewing()||race?.done())return;
     paused=false;
     last=performance.now();
     el('time').textContent='Pause';
@@ -188,7 +189,7 @@ export function fieldTrip(root,recording){
     restore:()=>draw(),
     invalidate:clearMark
   });
-  const controls=tripControls(root,screen,{live:()=>opened&&!screening&&!opening?.active()&&!shots?.active(),play,turn,flight,toggle,nudge});
+  const controls=tripControls(root,screen,{live:()=>opened&&!screening&&!race?.reviewing()&&!opening?.active()&&!shots?.active(),play,turn,flight,toggle,nudge});
   const panel=meeting(root,id=>{
     if(!companion||!opened||screening||opening?.active()||shots?.active())return;
     journey=null;

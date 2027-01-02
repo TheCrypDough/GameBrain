@@ -4,6 +4,7 @@ import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
 import {originalLand,landSettings} from '../src/landscape/plan.mjs';
 import {createGrid,landscapePlants} from '../src/landscape/grid.mjs';
+import {rideRecorder,replayMarks,replayCamera} from '../src/landscape/ride-reel.mjs';
 import {survey} from '../src/landscape/traversal.mjs';
 import {sampleEnvironment} from '../src/environment-sampler.mjs';
 import {trackFor,startRide,drive,recover,crossing,chase,rideStats} from '../src/landscape/rally.mjs';
@@ -64,6 +65,57 @@ test('cross from the front, recover the same gate, turn, reverse and clamp a lon
   assert.ok(+rideStats(course,ride).seconds>=2);
 });
 
+test('sample a real run at 24 fps without steering it or sweeping across a recovery',()=>{
+  const {plan,course}=setup(coast),r=startRide(course);
+  const reference=startRide(course),tape=rideRecorder(r);
+  const advance=dt=>{
+    const weather=sampleEnvironment(plan.profile,r.elapsed);
+    drive(course,r,auto,weather,dt,tape.sample);
+    drive(course,reference,auto,weather,dt);
+    assert.deepEqual(r,reference);
+  };
+  for(let i=0;i<6;i++)advance(.135);
+  recover(course,r);
+  recover(course,reference);
+  tape.sample(r);
+  const moved={...r};
+  assert.deepEqual(tape.pictures().at(-1),moved);
+  for(let i=0;i<200&&!r.complete;i++)advance(.167);
+  const pictures=tape.pictures();
+  assert.deepEqual(pictures.at(-1),r);
+  assert.equal(pictures[0].next,0);
+  assert.equal(r.complete,true);
+  const start=pictures.findIndex(p=>p.resets);
+  assert.ok(start>0);
+  assert.ok(Math.hypot(pictures[start].east-moved.east,pictures[start].north-moved.north)<.1);
+  assert.ok(Math.hypot(pictures[start-1].east-moved.east,pictures[start-1].north-moved.north)>4);
+  assert.deepEqual(replayMarks(pictures).map(([,name])=>name),['Start of replay','Return to gate 1',
+    'Gate 1','Gate 2','Gate 3','Gate 4','Gate 5','Gate 6','Gate 7','Finish']);
+  for(const [i,p] of pictures.entries()){
+    if(i<pictures.length-1)assert.equal(p.elapsed,i/24);
+    assert.equal(p.penalty,i<start?0:2);
+    for(const angle of ['chase','side','front','crane']){
+      const view=replayCamera(course,p,angle);
+      assert.ok(Object.values(view).every(Number.isFinite));
+      assert.ok(view.up>course.floor(view.east,view.north));
+    }
+  }
+  assert.deepEqual(r,reference);
+});
+
+test('hold at most 720 pictures and take the short turn across north',()=>{
+  const {course}=setup(),one=startRide(course);
+  one.heading=Math.PI-.01;
+  const tape=rideRecorder(one);
+  tape.sample({...one,elapsed:2/24,heading:-Math.PI+.01});
+  assert.ok(Math.abs(tape.pictures()[1].heading-Math.PI)<1e-6);
+  for(let i=3;i<2200;i++)tape.sample({...one,elapsed:i/24});
+  const kept=tape.pictures();
+  assert.equal(kept.length,720);
+  assert.equal(kept[0].elapsed,1480/24);
+  assert.equal(kept.at(-1).elapsed,2199/24);
+});
+
 test('open the race from a private landscape and hand back the original walk without saving',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:110000},async t=>{
   const {p,origin,accessKey,store}=await studio(t);
@@ -99,6 +151,32 @@ test('open the race from a private landscape and hand back the original walk wit
   await button('target').filter({hasText:'Finish'}).waitFor({timeout:75000});
   await page.keyboard.up('w');
   assert.equal(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+  const finish=await button('target').innerText();
+  await button('try').tap();
+  await button('marks').selectOption({label:'Gate 4'});
+  const current=await button('seek').inputValue();
+  await button('angle').selectOption('crane');
+  await el('screen').evaluate(c=>{c.beforeGates=c.toDataURL();});
+  assert.equal(await button('gates').isChecked(),false);
+  await button('gates').check();
+  assert.ok(await el('screen').evaluate(c=>c.beforeGates!==c.toDataURL()));
+  await button('angle').selectOption('front');
+  assert.equal(await button('seek').inputValue(),current);
+  assert.match(await button('count').innerText(),/Next gate 5/);
+  await page.keyboard.press('w');
+  assert.equal(await button('seek').inputValue(),current);
+  const photo=page.waitForEvent('download');
+  await button('still').tap();
+  const file=await photo;
+  assert.equal(file.suggestedFilename(),'ride-front-'+current+'.png');
+  assert.equal(await file.failure(),null);
+  await file.delete();
+  assert.ok(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await button('marks').selectOption({label:'Finish'});
+  await button('play').tap();
+  await button('count').filter({hasText:'Next gate 1'}).waitFor();
+  await button('back').tap();
+  assert.equal(await button('target').innerText(),finish);
   await el('reset').tap();
   await button('speed').filter({hasText:'0.00 s'}).waitFor();
   await el('exit').tap();

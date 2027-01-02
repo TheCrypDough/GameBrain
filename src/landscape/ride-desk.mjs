@@ -1,5 +1,7 @@
 import {trackFor,startRide,drive,recover,chase,rideStats,lineAt} from './rally.mjs';
 import {rallyModel} from './skimmer.mjs';
+import {rideRecorder} from './ride-reel.mjs';
+import {replayDesk} from './replay-desk.mjs';
 
 function mapPath(canvas,course){
   const ctx=canvas.getContext('2d');
@@ -45,6 +47,7 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   const get=key=>root.querySelector('[data-ride-'+key+']');
   const course=trackFor(site,plants);
   let ride=startRide(course),help=true,boost=false;
+  let reel=rideRecorder(ride);
   const map=mapPath(get('map'),course);
   const label=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   const note=get('note'),assist=get('help'),fast=get('boost'),returnGate=get('recover');
@@ -52,7 +55,9 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   const controls=screen.getAttribute('aria-describedby');
   const top=root.querySelector('[data-tr-time]');
   const title=root.querySelector('.tr-body h2'),oldTitle=title.textContent;
-  const arrow=get('compass');
+  const arrow=get('compass'),review=get('try');
+  const replay=replayDesk(root,{get,screen,course,paint,clock,pause,schedule,focus});
+  review.onclick=()=>{if(ride.moving)replay.open(reel.pictures());};
   function buttons(){
     assist.setAttribute('aria-pressed',String(help));
     assist.textContent=help?'Steering assist on':'Steering assist off';
@@ -63,11 +68,14 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   returnGate.onclick=()=>{
     if(!ride.moving||ride.complete)return;
     recover(course,ride);
+    reel.sample(ride);
     schedule();
     focus();
     crossing('rejoin','Gate '+(ride.next+1)+' · +2 s');
   };
   function draw(){
+    if(replay.active())return replay.draw();
+    review.disabled=!ride.moving;
     const {gap,speed,turn,seconds}=rideStats(course,ride);
     const target='Gate '+(ride.next+1)+' / '+course.gates.length;
     const side=Math.abs(turn)<=8?'Ahead':turn>0?'Right':'Left';
@@ -89,7 +97,9 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   }
   function reset(){
     pause();
+    replay.close();
     ride=startRide(course);
+    reel=rideRecorder(ride);
     schedule();
   }
   scene.setPlayer(world=>rallyModel(world,course));
@@ -100,11 +110,11 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   screen.setAttribute('aria-describedby','ride-controls');
   buttons();
   return {
-    draw,reset,done:()=>ride.complete,
+    draw,reset,done:()=>ride.complete,reviewing:replay.active,stopReview:replay.stop,
     advance(input,dt,weather){
       const forward=input.forward||input.tilt||0,right=input.right||input.pan||0;
       const prior=ride.next;
-      drive(course,ride,{forward,right,boost:boost||input.boost,help},weather(clock+ride.elapsed),dt);
+      drive(course,ride,{forward,right,boost:boost||input.boost,help},weather(clock+ride.elapsed),dt,reel.sample);
       if(ride.complete)pause();
       if(ride.next!==prior){
         const name=ride.complete?'lap':ride.next===1?'first-gate':ride.next===4?'halfway':null;
@@ -112,11 +122,12 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
       }
     },
     close(){
+      replay.dispose();
       root.classList.remove('tr-racing');
       screen.setAttribute('aria-describedby',controls);
       top.hidden=false;
       title.textContent=oldTitle;
-      assist.onclick=fast.onclick=returnGate.onclick=null;
+      assist.onclick=fast.onclick=returnGate.onclick=review.onclick=null;
       scene.setPlayer(null);
       restore();
     }

@@ -69,6 +69,33 @@ function previewBar(){
 
 function rideControls(race){
   return `<section class="tr-ride-panel" aria-label="Time trial">
+    <div data-ride-reel hidden>
+      <div class="tr-line">
+        <button type="button" data-ride-play>Play replay</button>
+        <button type="button" data-ride-back>Back to race</button>
+      </div>
+      <input data-ride-seek type="range" min="1" max="1" value="1" step="1" aria-label="Replay frame">
+      <p data-ride-count></p>
+      <div class="tr-line">
+        <label>Camera
+          <select data-ride-angle>
+            <option value="chase">Chase</option>
+            <option value="side">Alongside</option>
+            <option value="front">Looking back</option>
+            <option value="crane">Overhead</option>
+          </select>
+        </label>
+        <label>Jump to
+          <select data-ride-marks></select>
+        </label>
+      </div>
+      <div class="tr-line">
+        <label class="tr-gates"><input type="checkbox" data-ride-gates> Show gates</label>
+        <button type="button" data-ride-still>Save PNG</button>
+      </div>
+      <p id="ride-replay-help">Replay holds the last 30 seconds of driving at 24 frames per second. The clock here leaves out penalties and film breaks. Changing camera holds this frame.</p>
+      <p data-ride-status role="status"></p>
+    </div>
     <div class="tr-ride-pad" role="group" aria-label="Drive">
       <button type="button" data-ride-go="left" aria-label="Steer left">←</button>
       <button type="button" data-ride-go="right" aria-label="Steer right">→</button>
@@ -81,6 +108,7 @@ function rideControls(race){
       <button type="button" data-ride-recover disabled>Return to gate +2 s</button>
     </div>
     <p data-ride-note role="status"></p>
+    <div class="tr-line"><button type="button" data-ride-try disabled>Review run</button></div>
     <details><summary>How to drive</summary>
       <p id="ride-controls">Hold Go or W to accelerate. Steer with A and D or the arrow keys. Brake with S and keep holding to reverse. Shift adds thrust. P pauses the race clock.</p>
       <p>Cross each gold gate from the front. Follow the light posts. The gold arrow points to the next gate, even behind a ridge. With steering assist on, release the steering controls while accelerating to follow the circuit. Return to gate puts you on the next approach and adds two seconds.</p>
