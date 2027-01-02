@@ -11,7 +11,7 @@ import {worldOpening} from './move-design.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
-import {landKind,openingClock,readView,readLand,originalLand,landFields,landGroups,landSettings,duration} from './plan.mjs';
+import {snowAt,landKind,openingClock,readView,readLand,originalLand,landFields,landGroups,landSettings,duration} from './plan.mjs';
 import {createGrid,landscapePlants} from './grid.mjs';
 import {heightmap} from './heightmap.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
@@ -24,7 +24,7 @@ const notice=text=>{el('notice').textContent=text;};
 const fields=[...root.querySelectorAll('[data-land-key]')];
 const tips={
   Terrain:'Shuffle changes the layout. Keep the seed to try a new landform over the same hills and valleys.',
-  Sky:'Play the scene to see the wind push the canopy. Try Storm clearing and scrub back to the first second.',
+  Sky:'Play the scene to see the wind push the canopy. Try Snow flurries or Storm clearing, then scrub back to the first second.',
   Shore:'Use Above to see what floods. Steep slopes and wet ground leave gaps in the woodland.'
 };
 function tab(name){
@@ -96,7 +96,9 @@ function draw(now){
 function readout(state){
   scrub.value=String(second);
   el('time').textContent=second.toFixed(1)+' / '+duration+' s';
-  el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  Rain ${Math.round(state.rain)} mm/h  ·  Waves ${state.waveHeight.toFixed(2)} m`;
+  const sky=plan.snow?`Snow ${Math.round(snowAt(plan,state.time)*100)}%  ·  Visibility ${Math.round(state.visibility)} m`:
+    `Rain ${Math.round(state.rain)} mm/h`;
+  el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  ${sky}  ·  Waves ${state.waveHeight.toFixed(2)} m`;
 }
 function refresh(){
   const next=landSettings(data);

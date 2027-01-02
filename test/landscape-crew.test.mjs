@@ -17,13 +17,13 @@ import {landingKey,landingPath} from '../src/landscape/landing-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 
-async function opening(t,runner={}){
+async function opening(t,runner={},weather='lift'){
   const libraryFiles=createLibraryFiles({storageDirectory:join(tmpdir(),'gb-no-files-'+uuid())});
   const info=await studio(t,{runner,libraryFiles});
   const {p,store}=info;
   const start={east:-140,north:30,up:61,pitch:-17,heading:340,lens:24};
   const end={...start,north:12,lens:35,heading:5};
-  const data={kind:landKind,land:{...originalLand,seed:173262,weather:'lift'},frame:{turn:4,tilt:19,distance:185,clock:10},
+  const data={kind:landKind,land:{...originalLand,seed:173262,weather},frame:{turn:4,tilt:19,distance:185,clock:10},
     shots:[{start,end,frames:13,motion:'linear'},{start:end,frames:13,motion:'ease'}]};
   const take=store.landscapes.save(p,{id:uuid(),previous:null,copied:null,workflow:null,
     sources:[],title:'Hidden valley',data});
@@ -32,6 +32,17 @@ async function opening(t,runner={}){
   const subject='landing.'+take.id+'.'+pin+'.14';
   return {...info,base:'/studio/projects/'+p,subject,take,pin};
 }
+
+test('handoff proposals describe visible snow intensity at each picture without claiming rainfall',async t=>{
+  const {store,p,subject}=await opening(t,{},'blizzard');
+  const {question,parts}=studioWorkReview(store,p,subject);
+  assert.match(question,/Blizzard/);
+  assert.doesNotMatch(question,/mm\/h/);
+  const report=parts.landing['weather-systems-specialist'];
+  assert.match(report.Here,/m visibility and 86% snow intensity/);
+  assert.match(report.Earlier,/85% snow intensity/);
+  assert.match(report.Later,/88% snow intensity/);
+});
 
 test('a crew can discuss a pinned picture only in its original project at its own timing',async t=>{
   const {p,other,store,subject,take,pin,send,base}=await opening(t);

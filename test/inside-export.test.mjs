@@ -211,7 +211,7 @@ test('outdoor staging uses one real stop and pins the source landscape without e
 test('a portable playable scene keeps a three-dimensional location with no private source identifiers',
   {skip:!chrome,timeout:90000},async t=>{
   const {s,p,tmp,base,send,launch}=await stageHost(t);
-  const site=location(s,p),plan={...coverage(true),set:'location',site,shots:[shot('a',9),shot('stage',8),shot('b',10)]};
+  const site=location(s,p,'flurry'),plan={...coverage(true),set:'location',site,shots:[shot('a',9),shot('stage',8),shot('b',10)]};
   const film=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
   const settings=firstPlay(plan);
   const entry=base+'/actors/'+film.take+'/stage/'+film.id+'/inside';
@@ -222,6 +222,7 @@ test('a portable playable scene keeps a three-dimensional location with no priva
   const asset=await send(base+'/revisions/'+id+'/play/export?format=html');
   assert.equal(asset.status,200);
   const file=join(tmp,'location.html'),html=await asset.text();
+  assert.ok(html.includes('"weather":"flurry"'));
   for(const value of [p,site.id,'Private site',film.id,film.take])assert.ok(!html.includes(value),value);
   await writeFile(file,html);
   await playOffline(launch,file,settings);

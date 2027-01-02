@@ -186,6 +186,14 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     await review.close();
     await page.locator('.ls-ask summary').first().tap();
     await el('tab=Sky').tap();
+    await page.selectOption('[data-land-key=weather]','flurry');
+    await el('scrub').fill('8');
+    await page.waitForFunction(()=>document.querySelector('[data-ls-report]').textContent.includes('Snow 48%'));
+    const snow=await download('still');
+    await el('scrub').fill('12');
+    assert.ok(!(await download('still')).equals(snow));
+    await el('scrub').fill('8');
+    assert.ok((await download('still')).equals(snow),'flakes return to the same positions after a seek');
     await page.selectOption('[data-land-key=weather]','storm');
     await el('scrub').fill('16');
     await el('screen').press('ArrowRight');

@@ -1,4 +1,5 @@
 import * as T from '../cast/three.module.js';
+import {snowAt} from './plan.mjs';
 import {habitat} from './surfaces.mjs';
 import {environmentWaves} from '../environment/sampler.mjs';
 
@@ -33,7 +34,8 @@ export function light(u,land,plan,state){
   u.breeze.value.set(state.baseWindEast,state.gustStrength,-state.baseWindNorth);
   u.offset.value.set(state.windDriftEast,0,-state.windDriftNorth);
   u.drift.value.set(state.driftEast,0,-state.driftNorth);
-  u.rain.value=state.rain/78;
+  // Cloud cover and sun attenuation, never the water sampler's rain measurement.
+  u.rain.value=plan.snow?snowAt(plan,state.time):state.rain/78;
   u.visibility.value=state.visibility;
   u.level.value=plan.water;
   u.time.value=state.time;

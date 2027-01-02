@@ -299,7 +299,7 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
         <a href="${base}/content/environment">Weather and water →</a>
         <a href="${base}/content/terrain?source=procedural">Geographic terrain →</a>
       </div>
-      <p class="muted">The PNG stores elevation. The timeline stores wind, current, waves, visibility and rain for Weather and water. Distant scenery, the sky, live lighting, effects and the project look stay in Studio.</p>
+      <p class="muted">The PNG stores elevation. The timeline stores wind, current, waves, visibility and rain for Weather and water. Keep the recipe to restore falling snow. Distant scenery, the sky, live lighting, effects and the project look stay in Studio.</p>
     </details>
   </section><script type="module" src="/landscape/client.mjs"></script>`;
 }

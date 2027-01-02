@@ -3,7 +3,7 @@ import {reviewAnswers} from '../review-answers.mjs';
 import {choiceResult} from '../production/choice-exercise.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {sampleEnvironment} from '../environment-sampler.mjs';
-import {readLand,landSettings,landFields} from './plan.mjs';
+import {snowAt,readLand,landSettings,landFields} from './plan.mjs';
 import {createGrid} from './grid.mjs';
 import {floorAt} from './traversal.mjs';
 import {cameraFrames,maxFrames,fps} from './shots.mjs';
@@ -51,13 +51,14 @@ function measurements(data,window){
     const end=start+data.shots[index].frames-1;
     const lens=fixed(view.lens),pitch=fixed(view.pitch),height=fixed(view.up-floor);
     const visibility=Math.round(state.visibility),rain=fixed(state.rain);
+    const snow=plan.snow&&Math.round(snowAt(plan,second)*100)+'% snow intensity';
     const place='Picture '+n+' · ';
     evidence.cinematographer[name]=place+lens+' mm lens at '+pitch+'° pitch, '+height+' m above the surface.';
     evidence.editor[name]=place+'Shot '+(index+1)+' runs from picture '+start+' to '+end+'. '+(end-n)+' frames follow in this shot at '+fps+' fps.';
-    evidence['weather-systems-specialist'][name]=place+'The weather settings give '+visibility+' m visibility and '+rain+' mm/h of rain.';
+    evidence['weather-systems-specialist'][name]=place+'The weather settings give '+visibility+' m visibility and '+(snow||rain+' mm/h of rain')+'.';
     evidence['playability-specialist'][name]=place+'Control starts from a '+lens+' mm view, '+height+' m above the surface before any flight limits.';
     return name+' · '+place+'Shot '+(index+1)+' · '+lens+' mm · Pitch '+pitch+'° · '+
-      height+' m above surface · Visibility '+visibility+' m · Rain '+rain+' mm/h · Shot spans '+start+'–'+end;
+      height+' m above surface · Visibility '+visibility+' m · '+(snow||'Rain '+rain+' mm/h')+' · Shot spans '+start+'–'+end;
   })];
   return {assembly,evidence};
 }

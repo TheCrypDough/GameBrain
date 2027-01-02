@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {inflateSync} from 'node:zlib';
-import {landKind,landSettings,readLand,originalLand,landFields} from '../src/landscape/plan.mjs';
+import {snowAt,openingClock,landKind,landSettings,readLand,originalLand,landFields} from '../src/landscape/plan.mjs';
 import {createGrid,landscapePlants} from '../src/landscape/grid.mjs';
 import {heightmap} from '../src/landscape/heightmap.mjs';
 import {parseEnvironment,sampleEnvironment} from '../src/environment-sampler.mjs';
@@ -42,6 +42,24 @@ test('plant roots in the preview match the forest sent to a game and clear the w
   assert.deepEqual(landscapePlants(grid,{...plan,woodland:false}),[]);
   for(const [,,,height] of plants)assert.ok(height>plan.water);
 });
+test('snow varies with the shared clock without turning into rain in the water timeline',()=>{
+  const snow=weather=>landSettings({...originalLand,weather,bearing:'north',wind:'fresh'});
+  const flurry=snow('flurry'),blizzard=snow('blizzard');
+  assert.equal(snowAt(snow('fair'),5),0);
+  assert.equal(openingClock({weather:'flurry'}),4);
+  for(const plan of [flurry,blizzard]){
+    assert.ok(plan.profile.keyframes.every(frame=>frame.rain===0));
+    const state=sampleEnvironment(plan.profile,8);
+    assert.ok(state.windDriftNorth>80&&state.windDriftEast===0);
+    assert.equal(snowAt(plan,8),plan.snow[1]);
+    assert.equal(snowAt(plan,80),plan.snow[2]);
+  }
+  assert.ok(Math.abs(snowAt(flurry,4)-.32)<1e-9);
+  assert.ok(snowAt(flurry,16)<snowAt(flurry,8));
+  assert.equal(snowAt(blizzard,16),1);
+  assert.ok(sampleEnvironment(blizzard.profile,16).visibility<60);
+});
+
 test('only known recipe controls load and every menu choice makes an editable weather take',()=>{
   for(const [key,[,menu]] of Object.entries(landFields)){
     for(const value of menu?Object.keys(menu):[0,2147483647]){
