@@ -7474,6 +7474,12 @@ For an animation or a shared plan, save the optional rule first. For example, tr
 
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
+#### Take a first pass to Godot
+
+On any of the twelve game starters choose **Download Godot project**. You can do this before saving the idea, on a proposed piece or after a team comparison. The button takes the version on screen. Extract the ZIP and import **godot/project.godot** into Godot 4.8. Press F5. Open **index.html** to compare the original browser version. Try the same move twice. For example, see where the patrol spots you after changing its sight range.
+
+This downloads editable source and the original player, with no assignment, pitch, mission, play history or later attachments. Read **README.md** before building for a target platform. Engine edits stay in that folder.
+
 #### Try with the team
 
 On a saved plan, open a film, animation or game and choose **Try with the team**. Use **Other starting points** to try a different starter. On the idea page the link also appears with the variations for a saved piece that has no editor save yet.

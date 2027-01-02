@@ -5,6 +5,7 @@ import {mkdtemp,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {studio} from './fixtures/scene-studio.mjs';
+import {gameKit} from './fixtures/game-kit.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {firstOutput,suggestOutputs} from '../src/production/plan.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
@@ -335,6 +336,16 @@ for(const key of ['scene','stealth'])test('an approved '+key+' team returns sett
   assert.equal(await ui('variation').inputValue(),trial.after);
   assert.equal(await ui('clock').textContent(),clock);
   assert.ok((await ui('look').textContent()).includes(trial.check));
+  assert.equal(await ui('godot').isVisible(),key!=='scene');
+  if(key==='stealth'){
+    const [file]=await Promise.all([page.waitForEvent('download'),ui('godot').tap()]);
+    const copies=await gameKit(await file.path());
+    assert.equal(file.suggestedFilename(),'GameBrain-level.zip');
+    const viewed=JSON.parse(await ui('choice').locator('option:checked').getAttribute('data-setup'));
+    const expected={...viewed.picture.data,...viewed.changes.find(c=>c.key===trial.after).patch};
+    assert.deepEqual(JSON.parse(copies['level.json']),levelKind('stealth').pack(expected));
+    assert.ok(!copies['index.html'].includes('Unannounced'));
+  }
   const bookmark=await page.locator('[data-starter-view]').getAttribute('href');
   assert.ok(bookmark.endsWith('!pair')&&bookmark.includes('judge='+token));
   await page.goto(origin+link);

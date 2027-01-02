@@ -3,6 +3,8 @@ import {starterMovie} from '../figure/inside-save.mjs';
 import {standalone} from '../figure/portable.mjs';
 import {levelPlayer} from '../canvas-rehearsal.mjs';
 import {levelKind} from '../levels/kinds.mjs';
+import {downloadCourse} from '../levels/kit.mjs';
+import {downloadRules} from '../rule-lab/kit.mjs';
 import {controls} from '../rule-lab/play-page.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {raceHTML,walkHTML} from '../landscape/portable.mjs';
@@ -43,10 +45,20 @@ async function packageStarter(stage,preview){
   }
 }
 
-export async function downloadStarter(stage,response,read){
+export async function downloadStarter(stage,response,read,type='offline'){
   const preview=read();
+  if(type==='godot'&&!['level','rules'].includes(preview.kind))throw new StudioError('Choose a game for Godot.');
   const [kind,html]=await packageStarter(stage,preview);
-  if(!/^[a-z-]{1,32}$/u.test(kind)||!isDeepStrictEqual(preview,read()))throw new StudioError('Reopen this setup before downloading.',409);
+  function verify(){
+    if(!/^[a-z-]{1,32}$/u.test(kind)||!isDeepStrictEqual(preview,read()))throw new StudioError('Reopen this setup before downloading.',409);
+  }
+  verify();
+  if(type==='godot'){
+    response.setHeader('Cache-Control','private, no-store');
+    response.setHeader('X-Content-Type-Options','nosniff');
+    if(preview.kind==='rules')return downloadRules(response,preview.game,html,verify);
+    return downloadCourse(response,{genre:preview.genre,data:preview.data,created_at:Date.now()},html,verify);
+  }
   response.writeHead(200,{'Cache-Control':'private, no-store','Content-Type':'text/html; charset=utf-8',
     'Content-Disposition':'attachment; filename="GameBrain-'+kind+'.html"',
     'Content-Security-Policy':"default-src 'none'; sandbox; frame-ancestors 'none'",

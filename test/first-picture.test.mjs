@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
+import {gameKit,launchGame} from './fixtures/game-kit.mjs';
 import {firstPictures} from '../src/production/first-pass.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
@@ -207,7 +208,7 @@ test('the rules and specialist match a named genre without disclosing the brief'
   ])assert.equal(firstPictures(store,store.studioIdea(make(store,brief))).rows[0].label,label);
 });
 
-test('each game variation has one rule and reaches the same local player, file and private editor',async t=>{
+test('each game variation has one rule and reaches the same local player, file and private editor',{timeout:180000},async t=>{
   const {store,send}=await studio(t);
   const p=make(store,'A playable film with a squad of two units. A signal room with two switches. Private plot 9416.');
   const {rows,id,revision}=firstPictures(store,store.studioIdea(p));
@@ -239,11 +240,22 @@ test('each game variation has one rule and reaches the same local player, file a
     const expected={...row.picture[part],...patch};
     const entry=saved.rows[index].changes.find(c=>c.key===key);
     assert.equal((await send(entry.href)).status,200,entry.href);
+    const archive=await send(home+'?godot='+index+'~'+key);
+    assert.equal(archive.status,200,genre);
+    assert.match(archive.headers.get('cache-control'),/no-store/u);
+    assert.match(archive.headers.get('content-type'),/application\/zip/);
+    const files=await gameKit(archive);
+    for(const file of Object.values(files))for(const needle of ['Private plot',piece,id,revision,p])
+      assert.ok(!file.includes(needle),genre+' leaked '+needle);
+    const config=JSON.parse(files[level?'level.json':'godot/rules.json']);
+    assert.deepEqual(config,level?levelKind(genre).pack(expected):expected,genre);
+    await launchGame(files);
     for(const mode of ['option','offline']){
       const reply=await send(home+'?'+mode+'='+index+'~'+key);
       assert.equal(reply.status,200,key);
       const html=await reply.text();
       assert.doesNotMatch(html,/Private plot|"solution":/u);
+      if(mode==='offline')assert.equal(files['index.html'].toString(),html);
       const match=html.match(level?/data-lv-game="([^"]+)"/u:/data-gb-play="([^"]+)"/u);
       const actual=JSON.parse(match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'));
       assert.deepEqual(actual,level?levelKind(genre).pack(expected):expected,key);
@@ -267,6 +279,11 @@ test('play a late entry on a phone, reset to the chosen variation and change gam
   await el('[data-ip-choice]').selectOption('14');
   await el('[data-ip-variation]').selectOption('racinggates-2');
   assert.match(await el('[data-ip-summary]').innerText(),/8 → 7/u);
+  const [download]=await Promise.all([page.waitForEvent('download'),el('[data-ip-godot]').tap()]);
+  assert.equal(download.suggestedFilename(),'GameBrain-racing.zip');
+  const files=await gameKit(await download.path());
+  assert.deepEqual(JSON.parse(files['godot/rules.json']),{key:'racing',settings:{gates:7}});
+  assert.match(await el('[data-ip-download-note]').textContent(),/godot\/project\.godot/);
   await el('[data-ip-compare]').tap();
   assert.equal(await el('[data-ip-variation]').inputValue(),'');
   await el('[data-ip-compare]').tap();
@@ -639,7 +656,7 @@ test('one pitch can download each starter without taking the brief, crew or proj
       assert.ok(!html.includes(word),row.label+' leaked '+word);
   }
   assert.equal(names.size,15);
-  for(const extra of ['&offline=0&option=1','&offline=00','&offline=0&offline=0','&offline=17','&offline=-1'])
+  for(const extra of ['&godot=0&offline=0','&godot=0&option=0','&godot=14&godot=14','&godot=0','&offline=0&option=1','&offline=00','&offline=0&offline=0','&offline=17','&offline=-1'])
     assert.equal((await send(root+extra)).status,400);
   assert.ok(!(await send(root+'&offline=0',undefined,false)).ok);
   assert.equal((await send(root.replace(p,other)+'&offline=0')).status,409);
@@ -647,6 +664,7 @@ test('one pitch can download each starter without taking the brief, crew or proj
   assert.equal(store.missions.list(p,5).length,0);
   assert.equal((await send(base(p)+'/production/first',{id,revision,option:'1'})).status,303);
   assert.equal((await send(root+'&offline=0')).status,409);
+  assert.equal((await send(root+'&godot=14')).status,409);
   const plan=store.production.latest(p);
   const path=base(p)+'/production/'+plan.id+'/'+plan.outputs[0].id+'/setup';
   assert.equal((await send(path+'?offline=0')).status,200);
@@ -777,12 +795,17 @@ test('a temporary shared preview is private, scoped to one visible piece and exp
     assert.equal((await send(before+extra)).status,400);
   const game=before+'&piece=2';
   assert.equal((await send(game+'&option=0')).status,200);
+  const files=await gameKit(await send(game+'&godot=0'));
+  assert.ok(files['godot/Rules.gd']);
+  assert.ok(!files['index.html'].includes('Private phrase'));
+  assert.ok(!(await send(game+'&godot=0',undefined,false)).ok);
   const other=make(store,'A film. A game.');
   assert.equal((await send(game.replace(p,other))).status,409);
   assert.ok(!store.production.latest(p));
   assert.equal((await send(base(p)+'/production/start',{id:uuid(),seed,rule:''})).status,303);
   assert.equal((await send(game)).status,409);
   assert.equal((await send(game+'&option=0')).status,409);
+  assert.equal((await send(game+'&godot=0')).status,409);
 });
 
 test('previewing different parts of a pitch keeps the chosen editor and frame through a shared save',
