@@ -19,9 +19,10 @@ import {choiceKey,choicePath} from '../src/production/choice-meeting.mjs';
 import {choiceCrew} from '../src/production/choice-roles.mjs';
 import {variantExercise,variantResult} from '../src/production/choice-exercise.mjs';
 import {fromPiece} from '../src/production/starters.mjs';
+import {landKind} from '../src/landscape/plan.mjs';
 import {levelKind} from '../src/levels/kinds.mjs';
 
-async function saves(t,runner={}){
+async function saves(t,runner={},outdoors=false){
   const info=await studio(t,{runner});
   const {store,p}=info;
   const {production,levels}=store;
@@ -34,9 +35,17 @@ async function saves(t,runner={}){
     production.work.keep(p,'level',body,(values,token)=>levels.save(p,values,token));
     return production.work.list(p,piece.id).rows[0];
   }
-  const a=level('Private river',1,'Gallery'),b=level('Private ocean',2,'Hangar');
+  function landscape(title,weather,seed){
+    const {land}=fromPiece(store,p,piece.id,'landscape');
+    const data={kind:landKind,land:{...land,weather,seed},frame:{turn:18,tilt:24,distance:140,clock:5}};
+    const body={title,id:uuid(),production:piece.id,previous:null,workflow:null,copied:null,sources:[],data};
+    production.work.keep(p,'landscape',body,(values,token)=>store.landscapes.save(p,values,token));
+    return production.work.list(p,piece.id).rows[0];
+  }
+  const a=outdoors?landscape('Private river','mist',321):level('Private river',1,'Gallery');
+  const b=outdoors?landscape('Private ocean','lift',678):level('Private ocean',2,'Hangar');
   const prefix=['variant',plan.id,piece.id,a.id,b.id,''].join('.');
-  const subject=prefix+'pace',base='/studio/projects/'+p;
+  const subject=prefix+(outdoors?'weather':'pace'),base='/studio/projects/'+p;
   const link=base+'/production/'+plan.id+'/'+piece.id+'?compare='+a.id+'&with='+b.id;
   return {...info,production,piece,plan,a,b,prefix,subject,base,link};
 }
@@ -52,6 +61,12 @@ test('three different roles cover each game setting, shot and drawing choice',()
   assert.equal(crew('level','stealth','pace'),'npc-behavior-engineer');
   assert.equal(crew('level','quest','xpA'),'progression-designer');
   assert.equal(crew('level','scroll','rise'),'physics-engineer');
+  for(const [role,keys] of Object.entries({
+    'terrain-generation-specialist':['landform','seed','scale','relief'],
+    'weather-systems-specialist':['light','weather'],'wind-systems-specialist':['wind','bearing'],
+    'water-simulation-specialist':['surf','current','tide'],'foliage-physics-specialist':['trees'],
+    'environment-artist':['surface']
+  }))for(const key of keys)assert.equal(crew('landscape',null,key),role);
   assert.equal(crew('scene',null,'light'),'lighting-artist');
   assert.equal(crew('scene',null,'lens'),'cinematographer');
   assert.equal(crew('scene',null,'marks'),'animator');
@@ -62,6 +77,51 @@ test('three different roles cover each game setting, shot and drawing choice',()
   const body=read({side:'Both',why:'Timing matters.',check:'Try both.'});
   assert.equal(variantResult({body},{}),undefined);
   assert.equal(variantResult({testRole:'animator',body},{animator:'why'}).side,'Both');
+});
+
+test('a weather trial keeps the current terrain and does not change either save',{skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {store,p,origin,accessKey,piece,link,a,b,send,other}=await saves(t,{},true);
+  const pair=store.production.work.pair(p,piece.id,a.id,b.id);
+  assert.deepEqual(pair.alternatives.map(row=>row.key),['seed','weather']);
+  const token=[piece.id,a.id,b.id,'weather'].join('.');
+  const path=b.href+'?trySetting='+token;
+  assert.equal((await send(a.href+'?trySetting='+token)).status,404);
+  assert.equal((await send(path.replace(p,other))).status,404);
+  assert.equal((await send(path+'&trySetting='+token)).status,400);
+  assert.equal((await send(path.replace('weather','visit'))).status,404);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:800},hasTouch:true});
+  page.setDefaultTimeout(10000);
+  const el=s=>page.locator(s),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+link);
+  const choose=el('[data-try-form] select');
+  await choose.selectOption(token);
+  assert.match(await el('[data-choice-roles]').innerText(),/Weather Systems Specialist · Cinematographer · Playability Specialist/);
+  await el('[data-try-preview]').tap();
+  await page.waitForURL(u=>u.searchParams.get('trial')==='1');
+  await el('[data-view-frame][data-ready]').nth(1).waitFor();
+  const trial=JSON.parse(await el('[data-views]').getAttribute('data-view-trial'));
+  assert.deepEqual(trial,{key:'weather',value:'mist'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-try-form] button').tap();
+  await el('[data-landscape]:not([inert])').waitFor();
+  assert.equal(page.url(),origin+path);
+  assert.equal(await el('[data-land-key=weather]').inputValue(),'mist');
+  assert.ok(await el('[data-land-key=weather]').isVisible());
+  assert.equal(await el('[data-land-key=seed]').inputValue(),'678');
+  assert.match(await el('[data-try-change]').innerText(),/Storm clearing → Mist/);
+  assert.equal(store.production.work.list(p,piece.id).rows.length,2);
+  await el('[data-ls-pin]').tap();
+  await page.waitForURL(u=>!u.search&&u.pathname!==b.href);
+  const [newest,current,original]=store.production.work.list(p,piece.id).rows;
+  assert.deepEqual([current,original],[b,a]);
+  const input=store.landscapes.open(p,b.versionId).data;
+  assert.equal(input.land.weather,'lift');
+  assert.deepEqual(store.landscapes.open(p,newest.versionId).data,{...input,land:{...input.land,weather:'mist'}});
+  assert.deepEqual(errors,[]);
 });
 
 test('a private note and any new decision remain anchored to one control and one ordered pair',{skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
@@ -102,9 +162,9 @@ test('a private note and any new decision remain anchored to one control and one
   assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
-test('a fresh crew gets one comparison only and the creator can try a recommendation',async t=>{
+for(const outdoors of [false,true])test('a fresh crew gets one comparison only and the creator can try a recommendation · '+(outdoors?'weather':'patrol'),async t=>{
   const runner={},packets=[];
-  const {store,p,send,piece,subject,base,link,a,b}=await saves(t,runner);
+  const {store,p,send,piece,subject,base,link,a,b}=await saves(t,runner,outdoors);
   const root=await mkdtemp(join(tmpdir(),'gb-preview-crew-'));
   const live=process.env.GAMEBRAIN_TEST_CHOICE_OPENBOT;
   const model=live?createOllamaBackend({model:live}):{
@@ -142,8 +202,9 @@ test('a fresh crew gets one comparison only and the creator can try a recommenda
   assert.deepEqual(tasks.map(r=>r.run_state),Array(3).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   assert.ok(packets.length>=3&&packets.length<=6);
   for(const msg of packets){
-    assert.match(msg,/Before · 1/);
-    assert.match(msg,/Now · 2/);
+    assert.match(msg,outdoors?/Before · Mist/:/Before · 1/);
+    assert.match(msg,outdoors?/Now · Storm clearing/:/Now · 2/);
+    if(outdoors)assert.doesNotMatch(msg,/321|678/);
     assert.doesNotMatch(msg,/haunted|museum|private|secret ending|collection|Hangar|Gallery/iu);
     assert.equal(Object.values(review.parts.asks).filter(q=>msg.includes(q)).length,1);
   }
@@ -160,7 +221,7 @@ test('a fresh crew gets one comparison only and the creator can try a recommenda
   assert.doesNotMatch(html,/<script>bad/);
   if(!live){
     assert.match(html,/crew is split/);
-    assert.ok(html.includes(b.href+'?trySetting='+[piece.id,a.id,b.id,'pace'].join('.')));
+    assert.ok(html.includes(b.href+'?trySetting='+[piece.id,a.id,b.id,outdoors?'weather':'pace'].join('.')));
   }
   assert.equal((await send(link+'&reply='+token)).status,400);
   assert.equal(production.work.list(p,piece.id).rows.length,2);

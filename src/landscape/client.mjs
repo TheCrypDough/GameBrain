@@ -11,7 +11,7 @@ import {worldOpening} from './move-design.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
-import {landKind,readView,readLand,originalLand,landFields,landSettings,duration} from './plan.mjs';
+import {landKind,readView,readLand,originalLand,landFields,landGroups,landSettings,duration} from './plan.mjs';
 import {createGrid,landscapePlants} from './grid.mjs';
 import {heightmap} from './heightmap.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
@@ -387,6 +387,21 @@ if(ref.data){
   const {clock,position}=readView(ref.data);
   second=clock;
   camera.restore(position);
+}
+// Only a server-resolved setting is offered. Leave ref.data untouched
+// so neither a movie nor a playable build can mistake a trial for a save.
+const trial=root.querySelector('[data-try-change]');
+if(trial){
+  const {key,value}=JSON.parse(trial.dataset.tryChange);
+  if(key==='surface'){
+    surface=value;
+    el('surface').value=surface;
+  }else{
+    data[key]=value;
+    team.changed();
+    tab(landGroups.find(([,keys])=>keys.includes(key))[0]);
+  }
+  notice('Trying one change. Save a version to keep it or return to the comparison.');
 }
 const currentTake=()=>({data:snapshot(),sources:team.selected(),...(moves&&{camera:moves()})});
 const hold=()=>{edited();stop();};

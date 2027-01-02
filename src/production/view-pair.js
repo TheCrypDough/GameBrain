@@ -100,7 +100,8 @@ export async function showPair(root){
       if(delta&&index===0){
         const {key,index:i,value}=delta;
         const {kind,data,plan,clip}=payload;
-        const target=kind==='level'?data:kind==='scene'?(i===undefined?plan:plan.shots[i]):(i===undefined?clip:clip.poses[i]);
+        const target=kind==='landscape'?(key==='surface'?data:data.land):
+          kind==='level'?data:kind==='scene'?(i===undefined?plan:plan.shots[i]):(i===undefined?clip:clip.poses[i]);
         if(!Object.hasOwn(target,key)||typeof target[key]!==typeof value)throw Error('Choose a valid setting.');
         target[key]=value;
       }
