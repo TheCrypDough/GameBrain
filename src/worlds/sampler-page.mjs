@@ -1,3 +1,4 @@
+import {compareWords} from './change-words.mjs';
 import {firstPhrase,openingSuggestion} from './crew.mjs';
 import {e,layout} from '../studio-pages.mjs';
 
@@ -16,6 +17,16 @@ function history(path,{saved,versions,expired}){
   </section>`;
 }
 
+function edits(first,line){
+  const {original,suggestion}=compareWords(first,line);
+  const show=(parts,tag)=>parts.map(({changed,text})=>changed?`<${tag}>${e(text)}</${tag}>`:e(text)).join('');
+  return `<details class="opening-edits">
+    <summary>Compare words</summary>
+    <p>Yours · <bdi>${show(original,'del')}</bdi></p>
+    <p>Proposed · <bdi>${show(suggestion,'ins')}</bdi></p>
+  </details>`;
+}
+
 function writingRoom(p,{saved,replies}){
   if(!saved)return '<small>After saving, ask the crew how the first words lead into the film and the game.</small>';
   const link='/studio/projects/'+p+'/canvas?studioWork=sampler.'+saved.id;
@@ -25,12 +36,14 @@ function writingRoom(p,{saved,replies}){
     <small>Start with timing and format. You can choose to include the first words on Canvas. Save any edits you want them to see first.</small>
     ${replies.length?`<h2>Notes on version ${saved.number}</h2>
       ${first?`<p>Your opening · <bdi>${e(first)}</bdi></p>`:''}
+      <small>The crew may introduce new facts. Check who acts, what changes and what the reader knows.</small>
       <div class="story-replies">${replies.map(row=>{
         const text=first&&openingSuggestion(row);
         const room=text&&saved.passage.length-first.length+text.length<=4000;
         return `<article>
           <strong>${e(row.author)}</strong>
           <p dir="auto">${e(row.body)}</p>
+          ${text&&text!==first?edits(first,text):''}
           ${text&&text!==first?(room?`<button type="button" class="quiet" data-try-line="${e(text)}">Try this opening</button>`:
             '<small>This line would put the passage over 4,000 characters.</small>'):''}
         </article>`;

@@ -1,4 +1,5 @@
 import {reviewQuestions} from '../review-questions.mjs';
+import {hasPhrases} from '../bloodshot/word-lock.mjs';
 import {options} from '../skill-choices.mjs';
 
 const seats={
@@ -45,7 +46,7 @@ export const openingReview={
     const first=firstPhrase(row.passage);
     const words=first&&draft(first);
     return {title:'Private story',version:row.number,assembly,...draft(),
-      ...(words&&{direction:words.question,selectedParts:words.parts,selectionLabel:'Include my first words for rewrites'}),
+      ...(words&&{firstWords:first,direction:words.question,selectedParts:words.parts,selectionLabel:'Include my first words for rewrites'}),
       link:'/content/takes/'+row.take+'/story?draft='+row.id+'#crew',reopen:'Return to this opening',
       disclosure:'The crew gets length, clip duration and play format. Your title, credit, ending and media stay out. '+
         (words?'Inspect the optional excerpt before sending. With the original questions and separate replies you can try a suggestion on this version.':
@@ -56,20 +57,26 @@ export const openingReview={
 export function openingExercise(role,spec){
   if(!spec||!Object.hasOwn(seats,role))return;
   const field=spec.words?'opening':'exercise';
+  const terms=spec.terms??[];
+  const protect=terms.length?' Use all the phrases in wordsToKeep in the opening field. Do not replace any of them with synonyms.':'';
   const prompt=spec.words?
     'Offer a different opening in the same language, tense and point of view. Preserve the facts. Give just the proposed prose, with no instructions, labels, quotation wrapper or new plot events.':
     'Give a specific test the creator can try in one sentence. You have no excerpt. Do not invent story details.';
-  return options({[field]:null,why:null},prompt+
+  return options({[field]:null,why:null},prompt+protect+
     ' Explain the effect to look for in a second short sentence. Keep each field to one line under 180 characters.',
     answer=>{
       const change=answer[field].trim(),why=answer.why.trim();
       if(!clean(change)||!clean(why))return;
-      return (spec.words?'Opening':'Try')+' · '+change+'\nWhy · '+why;
+      if(terms.length&&!hasPhrases([change],terms))
+        return 'Needs revision · '+change+'\nMissing · '+terms.filter(term=>!hasPhrases([change],[term])).join(', ');
+      return (spec.words?'Opening':'Try')+' · '+change+'\nWhy · '+why+
+        (terms.length?'\nKept · '+terms.join(', '):'');
     },180);
 }
 
 export function openingSuggestion(reply){
   if(reply.kind!=='opening'||!Object.hasOwn(seats,reply.role))return;
-  const match=/^Opening · (.{1,180})\nWhy · (.{1,180})$/u.exec(reply.body);
-  if(match&&match.slice(1).every(value=>clean(value)&&value.trim()&&value.length<=180))return match[1];
+  const match=/^Opening · (.{1,180})\nWhy · (.{1,180})(?:\nKept · (.{1,112}))?$/u.exec(reply.body);
+  if(match&&match.slice(1,3).every(value=>clean(value)&&value.trim()&&value.length<=180)&&
+    (!match[3]||hasPhrases([match[1]],match[3].split(', '))))return match[1];
 }

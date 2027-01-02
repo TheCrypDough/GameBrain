@@ -1312,7 +1312,7 @@ async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=rev
     provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
     async complete({format}){
       const check=format.properties.opening?
-        {opening:'Under a copper sky, the last light wavered.',why:'Start with something we can follow.'}:
+        {opening:'Under a copper sky, the last light trembled.',why:'Start with something we can follow.'}:
         {test:format.properties.test.enum[0],reason:'The detail may change sides.'};
       return {complete:true,message:{role:'assistant',content:JSON.stringify(check)}};
     }
@@ -1360,18 +1360,22 @@ test('the opening crew proposes new first words on just one saved version and le
   assert.deepEqual(review.crew,['prose-writer','film-director','narrative-continuity-specialist','editor']);
   assert.ok(!review.question.includes(start));
   assert.ok(review.direction.includes(start));
-  const {packets}=await takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief:review.direction});
+  const {lockedQuestion}=await import('../src/bloodshot/word-lock.mjs');
+  const locked=lockedQuestion({start},review.direction,'last light, copper sky');
+  const {packets}=await takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief:locked});
   assert.ok(packets.length>=4&&packets.length<=8);
   for(const body of packets){
     for(const key of [p,file,dir,first,second,'Private production',source.title,source.credit,source.ending,
       'Keep this secret','The signal was for me','Another draft','Do not share','Private book'])assert.ok(!body.includes(key),key);
     assert.equal(Object.values(review.selectedParts.asks).filter(ask=>body.includes(ask)).length,1);
     assert.ok(body.includes(start));
+    assert.deepEqual(JSON.parse(body).wordsToKeep,['last light','copper sky']);
   }
   assert.equal(v.open(p,a.id,null).replies.length,0);
   const replies=v.open(p,a.id,first).replies;
   assert.equal(replies.length,4);
-  assert.ok(replies.every(r=>r.kind==='opening'&&r.body.startsWith('Opening · ')),JSON.stringify(replies));
+  assert.ok(replies.every(r=>r.kind==='opening'&&
+    (r.body.endsWith('Kept · last light, copper sky')||r.body.startsWith('Needs revision · '))),JSON.stringify(replies));
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
@@ -1388,15 +1392,25 @@ test('the opening crew proposes new first words on just one saved version and le
   assert.equal(await piece.isChecked(),false);
   await canvas.locator('[data-share-piece] summary').tap();
   assert.equal(await canvas.locator('[data-piece-text]').inputValue(),review.direction);
+  const terms=canvas.locator('[data-opening-terms]');
+  await terms.fill('lightning');
   await piece.check();
   await canvas.locator('[data-reference-crew]').tap();
-  assert.equal(await canvas.locator('#lc-text').inputValue(),review.direction);
+  assert.equal(await canvas.locator('#lc-text').inputValue(),'');
+  assert.match(await canvas.locator('[data-piece-info]').textContent(),/different words/);
+  await terms.fill('last light, copper sky');
+  await canvas.locator('[data-reference-crew]').tap();
+  assert.equal(await canvas.locator('#lc-text').inputValue(),locked);
   assert.deepEqual(await canvas.locator('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
     [...review.crew].sort());
   assert.equal(store.missions.list(p,4).length,1);
   await canvas.close();
   assert.equal(await el('.story-replies article').count(),4);
   assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+  const changes=el('.opening-edits').first();
+  await changes.locator('summary').tap();
+  assert.deepEqual(await changes.locator('bdi').allTextContents(),[start,await tryIt.getAttribute('data-try-line')]);
+  assert.ok(await changes.locator('del,ins').count()>0);
   await el('[name=consent]').check();
   await tryIt.tap();
   const changed=await text.inputValue();
@@ -1432,6 +1446,20 @@ test('crew reads only a bounded first sentence and formats valid proposals separ
   const reply=proposal.read(JSON.stringify({opening:'The lever shook.',why:'It draws the eye.'}));
   assert.equal(openingSuggestion({kind:'opening',role,body:reply}),'The lever shook.');
   assert.equal(openingSuggestion({kind:'sampler',role,body:reply}),undefined);
+  const keep=openingExercise(role,{words:true,terms:['lever']});
+  const wrong=keep.read(JSON.stringify({opening:'The handle shook.',why:'It draws the eye.'}));
+  assert.match(wrong,/Missing · lever/u);
+  assert.equal(openingSuggestion({kind:'opening',role,body:wrong}),undefined);
+  const {compareWords}=await import('../src/worlds/change-words.mjs');
+  const before='Ice, ice 🧊 茶と水!',after='ice 🧊 and 水!';
+  const {original,suggestion}=compareWords(before,after);
+  const render=parts=>parts.map(part=>part.text).join('');
+  const kept=parts=>render(parts.filter(x=>!x.changed));
+  assert.equal(render(original),before);
+  assert.equal(render(suggestion),after);
+  assert.equal(kept(original),kept(suggestion));
+  assert.ok(kept(original).includes('🧊'));
+  assert.throws(()=>compareWords('a'.repeat(281),after));
 });
 
 test('crew replies compare the reviewed trim after another decision without disturbing the main pair',
