@@ -420,7 +420,7 @@ import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
 import {assetRegister,registerSchema} from './register/store.mjs';
-import {takeSchema,takeStore} from './register/takes.mjs';
+import {takeSchema,takeFinishSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
 import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
@@ -428,7 +428,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 274;
+export const studioSchemaVersion = 275;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -750,6 +750,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 271) db.exec(locationRouteSchema);
       if (version <= 272) db.exec(locationFilmSchema);
       if (version <= 273) db.exec(pinReviewSchema);
+      if (version <= 274) db.exec(takeFinishSchema);
     });
   } catch (error) {
     db.close();

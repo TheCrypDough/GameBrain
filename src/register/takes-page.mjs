@@ -51,21 +51,40 @@ function directory({base,root,boards,rows},e){
     </div>`}`;
 }
 
-function record({root,path,files,shot,sets,selected,rows,available},e){
+function finishDetails({keeper,path},e){
+  return `<div class="tk-finish" data-guide-clear>
+    <p>Motion test <a href="#decision-${keeper.review_id}">${keeper.slate} · Decision ${keeper.review}</a>
+      ${keeper.mark_ms!==null?' · '+sec(keeper.mark_ms)+' s into the test':''}</p>
+    <small>${keeper.reference_id?`Using ${e(keeper.set_title)} · v${keeper.set_version}.`:'No reference set on this test.'}
+      Choose a different pinned clip or version. Set its own trim and review it separately.</small>
+    <div class="tk-line"><a href="/studio/library" target="_blank" rel="noopener">Library ↗</a>
+      <a href="${path}#log">Log independently</a></div>
+  </div>`;
+}
+function record({root,path,files,shot,sets,selected,rows,available,keeper},e){
   if(!available||!files.length)return `<p class="tk-top">${available?'Pin an MP4 or WebM to this project to log a take.':'Connect the managed Library on this host to log footage.'}
     <a href="/studio/library">Open Library →</a></p>`;
-  const original=files.find(f=>f.id===shot.video?.id);
-  return `<details class="tk-record" id="log"${!rows.length||selected?' open':''}>
-    <summary>${rows.length?'Log another take':'Log the first take'}</summary>
+  const original=!keeper&&files.find(f=>f.id===shot.video?.id);
+  if(keeper)files=files.filter(f=>f.id!==keeper.file);
+  if(keeper&&!files.length)return `<section class="tk-record" id="log"><h2>Log a full take</h2>
+    ${finishDetails({keeper,path},e)}<p>Pin the full version to this project, then
+      reload this page.</p></section>`;
+  return `<details class="tk-record" id="log"${!rows.length||selected||keeper?' open':''}>
+    <summary>${keeper?'Log a full take':rows.length?'Log another take':'Log the first take'}</summary>
     <form method="post" action="${path}" data-tk-save>
-      ${newRequest()}<div class="tk-grid">
+      ${newRequest()}${keeper?`
+        <input type="hidden" name="finish" value="${keeper.review_id}">
+        <input type="hidden" name="reference" value="${keeper.reference_id??''}">
+        <input type="hidden" name="stage" value="finish">
+        ${finishDetails({keeper,path},e)}`:''}
+      <div class="tk-grid">
       <label>Clip and version<select name="file" required>
         <option value="">Choose pinned footage</option>
         ${files.map(f=>option(f.id,f.title+' · '+f.label,original?.id,e)).join('')}</select></label>
-      <label>Shot references<select name="reference">${option('','No set attached',selected,e)}
-        ${sets.map(s=>option(s.id,s.title+' · v'+s.version,selected,e)).join('')}</select></label></div>
+      ${keeper?'<p>Full take · Review separately</p>':`<label>Shot references<select name="reference">${option('','No set attached',selected,e)}
+        ${sets.map(s=>option(s.id,s.title+' · v'+s.version,selected,e)).join('')}</select></label>`}</div>
       <div class="tk-fields">
-        <label>Take type<select name="stage">${choices(stages,'test',e)}</select></label>
+        ${keeper?'':`<label>Take type<select name="stage">${choices(stages,'test',e)}</select></label>`}
         <label>In · s<input type="number" name="start" value="${original?sec(shot.video.start):'0'}" min="0" max="3599.9" step=".001" required></label>
         <label>Out · s<input type="number" name="end" value="${original?sec(shot.video.end):''}" min=".1" max="3600" step=".001" required></label>
         <button type="button" class="quiet" data-measure="${root}/content/assembly?measure">Whole clip</button>
@@ -161,6 +180,20 @@ function monitors({rows,available,code},video,e){
   </section>`;
 }
 
+function sourceLink(row,available){
+  const test=row.motion;
+  if(!test)return '';
+  const marked=test.mark!==null&&row.mark_ms!==null;
+  const clocks=marked?test.mark+'/'+row.mark_ms:'0/0';
+  return `<div class="tk-finish" data-guide-clear>
+    <p>From <a href="#decision-${row.test_review}">${test.slate} · Decision ${test.revision}</a>
+      ${test.current?'':' · Later decision on test'}</p>
+    ${!test.pinned?'<small>Pin the original test again to compare.</small>':
+      available&&row.pinned?`<a data-finish-pair href="#pair/${test.id}/${row.id}/${clocks}/pair/50/-/-">
+        Compare ${marked?'marked moments':'from both starts'} →</a>`:''}
+  </div>`;
+}
+
 function takeCard({root,base,available,current},row,video,e){
   const action=base+'/'+row.id,boardPath=root+'/content/storyboards/'+row.board;
   function decision(h){
@@ -181,6 +214,9 @@ function takeCard({root,base,available,current},row,video,e){
     <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
     ${row.reference_id?` · <a href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
     <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
+    ${sourceLink(row,available)}
+    ${row.stage==='test'&&row.decision==='keep'&&row.pinned&&available?
+      `<a class="tk-full" href="${slot(base,row.board,row.version,row.shot)}?finish=${row.review_id}#log">Log a full take from this test →</a>`:''}
     ${row.review?decision(row.history[0]):''}
     ${row.decision==='keep'&&row.compatible&&row.pinned&&available&&!playing(video,row)?`<form action="${action}/place" method="post">
       ${newRequest()}<input type="hidden" name="review" value="${row.review_id}">

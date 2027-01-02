@@ -184,6 +184,9 @@ export function pairLinks(page,cards,sides,{stop,position,refresh,align,look}){
     message.textContent='Opened the saved comparison. Playback is paused and muted.';
     page.querySelector('#compare').scrollIntoView({block:'start'});
   }
+  for(const link of page.querySelectorAll('[data-finish-pair]'))link.onclick=()=>{
+    if(location.hash===link.hash)restore();
+  };
   window.addEventListener('hashchange',restore);
   restore();
 }

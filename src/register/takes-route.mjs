@@ -8,10 +8,10 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const path=board?base+'/'+board+'/'+version+'/'+shot:base;
   const back=row=>base+'/'+row.board+'/'+row.version+'/'+row.shot+'#take-'+row.id;
   const available=!!libraryFiles?.checkFootage;
-  if(query.size&&!(request.method==='GET'&&board&&query.size===1&&query.get('reference')))
+  if(query.size&&!(request.method==='GET'&&board&&query.size===1&&(query.get('reference')||query.get('finish'))))
     throw new StudioError('Choose one shot and one reference set.');
   if(request.method==='GET'&&!id){
-    const data=board?takes.open(p,anchor,query.get('reference')):takes.index(p);
+    const data=board?takes.open(p,anchor,query.get('reference'),query.get('finish')):takes.index(p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; media-src 'self'; script-src 'self'; connect-src 'self'");
     return page(response,render({...data,root,base,path,project,available}));
@@ -30,7 +30,7 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
     const used=await takes.place(p,id,fields,verify,check);
     return redirect(response,root+'/content/storyboards/'+used.board+'/'+used.version+'#shot-'+used.shot);
   }
-  const fields=await formData(request,20000,['request','reference','file','stage','start','end','delta']);
+  const fields=await formData(request,20000,['request','reference','file','stage','start','end','delta'],['finish']);
   check();
   return redirect(response,back(await takes.log(p,anchor,fields,verify,check)));
 }

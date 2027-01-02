@@ -45,6 +45,17 @@ export const takeSchema=`
   PRAGMA user_version=267;
 `;
 
+// One exact keeper decision may lead to several independently reviewed
+// full takes. A later change of mind never moves this historical link.
+export const takeFinishSchema=`
+  CREATE TABLE IF NOT EXISTS shot_take_finish (
+    take_id TEXT PRIMARY KEY REFERENCES shot_take(id),
+    review_id TEXT NOT NULL REFERENCES shot_take_review(id)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS shot_finish_by_review ON shot_take_finish(review_id);
+  PRAGMA user_version=275;
+`;
+
 export const stages={test:'Motion test',finish:'Full take'};
 export const decisions={hold:'Undecided',fix:'Needs a fix',keep:'Keeper'};
 const digits=n=>String(n).padStart(2,'0');
@@ -66,6 +77,7 @@ export function sameDirection(source,current){
 }
 
 const columns=`SELECT t.*,v.asset_id,a.title AS filename,v.label, p.version_id IS NOT NULL AS pinned,
+  link.review_id AS test_review,prior.take_id AS test_take,
   r.id AS review_id, COALESCE(r.revision,0) AS review, COALESCE(r.decision,'hold') AS decision,r.note,r.mark_ms,
   json_extract(f.direction,'$.title') AS set_title,f.version AS set_version,
   json_extract(b.content,'$.title') AS sequence,
@@ -74,6 +86,8 @@ const columns=`SELECT t.*,v.asset_id,a.title AS filename,v.label, p.version_id I
   JOIN library_version v ON v.id=t.file JOIN library_asset a ON a.id=v.asset_id
   LEFT JOIN project_library_version p ON p.project_id=t.project_id AND p.version_id=t.file
   LEFT JOIN shot_reference f ON f.id=t.reference_id
+  LEFT JOIN shot_take_finish link ON link.take_id=t.id
+  LEFT JOIN shot_take_review prior ON prior.id=link.review_id
   LEFT JOIN shot_take_review r ON r.take_id=t.id AND r.revision=(
     SELECT max(revision) FROM shot_take_review WHERE take_id=t.id)
   WHERE t.project_id=?`;
@@ -114,7 +128,15 @@ export function takeStore(db,write,{storyboards,library,refs}){
       .get(p,setId,board,version,shot);
     if(!row)throw new StudioError('Choose the reference set for this exact shot and storyboard version.',409);
   }
-  function open(p,anchor,selected=null){
+  function testKeeper(p,anchor,review){
+    const row=identity(review)&&db.prepare(columns+' AND r.id=?').get(p,review);
+    if(!row||row.board!==anchor.board||row.shot!==anchor.shot||row.version!==anchor.version||
+      row.stage!=='test'||row.decision!=='keep')
+      throw new StudioError('Choose the current keeper decision on a motion test for this exact shot.',409);
+    if(!row.pinned)throw unpinned();
+    return display(row);
+  }
+  function open(p,anchor,selected=null,finish=null){
     const {board,version,shot}=anchor;
     const origin=storyboards.shot(p,board,version,shot);
     const current=storyboards.get(p,board);
@@ -133,7 +155,18 @@ export function takeStore(db,write,{storyboards,library,refs}){
       r.history=[];
     }
     for(const d of decisions)byTake.get(d.take_id).history.push(d);
-    return {anchor,...origin,current,code:code(p,board,shot),sets,selected,rows,
+    for(const r of rows)if(r.test_review){
+      const test=byTake.get(r.test_take);
+      const decision=test.history.find(d=>d.id===r.test_review);
+      r.motion={id:test.id,slate:test.slate,pinned:test.pinned,revision:decision.revision,
+        mark:decision.mark_ms,current:test.review_id===decision.id};
+    }
+    const keeper=finish===null?null:testKeeper(p,anchor,finish);
+    if(keeper){
+      if(selected!==null)throw fresh();
+      selected=keeper.reference_id;
+    }
+    return {anchor,...origin,current,code:code(p,board,shot),sets,selected,rows,keeper,
       files:refs.pins(p).filter(f=>['video/mp4','video/webm'].includes(f.preview))};
   }
   function file(p,id){
@@ -157,23 +190,31 @@ export function takeStore(db,write,{storyboards,library,refs}){
 
   async function log(p,anchor,fields,verify,check){
     const {board,version,shot}=anchor;
-    const {request,file:id,reference}=fields;
+    const {request,file:id,reference,finish}=fields;
+    if(finish!==undefined&&!identity(finish))throw fresh();
     if(!identity(request)||reference!==''&&!identity(reference))throw fresh();
     storyboards.shot(p,board,version,shot);
     if(reference)matches(p,anchor,reference);
     const [start,end]=clipTimes(fields);
     const stage=choice(fields.stage,stages,'take type'),delta=plain(fields.delta,'take direction',1400);
     return verified(p,id,end,verify,check,()=>{
-      const prev=db.prepare('SELECT * FROM shot_take WHERE id=?').get(request);
+      const prev=db.prepare(`SELECT t.*,f.review_id AS test_review FROM shot_take t
+        LEFT JOIN shot_take_finish f ON f.take_id=t.id WHERE t.id=?`).get(request);
       if(prev){
-        if(prev.project_id!==p||prev.board!==board||prev.version!==version||prev.shot!==shot||prev.file!==id||
+        if(prev.project_id!==p||prev.test_review!==(finish??null)||prev.board!==board||prev.version!==version||prev.shot!==shot||prev.file!==id||
           prev.reference_id!==(reference||null)||prev.start_ms!==start||prev.end_ms!==end||prev.stage!==stage||prev.delta!==delta)
           throw fresh();
         return get(p,request);
       }
+      if(finish){
+        const keeper=testKeeper(p,anchor,finish);
+        if(stage!=='finish'||keeper.file===id||keeper.reference_id!==(reference||null))
+          throw new StudioError('Choose a different pinned version for the full take. Keep the motion test’s references.',409);
+      }
       const {n}=db.prepare('SELECT COALESCE(max(ordinal),0)+1 AS n FROM shot_take WHERE project_id=? AND board=? AND shot=?').get(p,board,shot);
       db.prepare('INSERT INTO shot_take VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(request,p,board,version,shot,code(p,board,shot),n,reference||null,id,start,end,stage,delta,new Date().toISOString());
+      if(finish)db.prepare('INSERT INTO shot_take_finish VALUES (?,?)').run(request,finish);
       return get(p,request);
     });
   }

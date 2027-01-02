@@ -28,6 +28,8 @@ if(search){
 
 const form=pick('[data-tk-save]');
 if(form){
+  function expand(){if(location.hash==='#log')form.closest('details').open=true}
+  expand();window.addEventListener('hashchange',expand);
   const {file,start,end}=form.elements;
   const out=form.querySelector('output'),measure=pick('[data-measure]');
   let changes=0;

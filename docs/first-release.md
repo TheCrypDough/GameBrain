@@ -187,6 +187,10 @@ Use **Wipe** to drag across the pictures, **Blend** to compare pose or **Differe
 
 After saving a decision, choose **Ask the crew about this decision**. Canvas prepares an editable question for the Continuity Editor, Asset Librarian and Film Director. Games also include Gameplay Designer. It uses the take type, duration, review time, decision and registered asset counts. The crew cannot see your footage. Include your note only if you choose to share it. Review the recipients and message before sending. Open the return link after a new review to see the original decision and its original mark.
 
+To follow a motion test into production, give it a **Keeper** decision. Choose **Log a full take from this test**. Pin a separate full take in the Library, choose its trim and describe any change. The new take keeps the original shot, board version, reference set and link to that keeper decision. Both continue to have their own review history. Changing the test’s decision before saving stops a new link.
+
+**Compare from both starts** opens the test on A and the full take on B. If you saved a time on both, **Compare marked moments** lines up the original keeper’s time with the latest mark on the full take. Placement on the board remains a separate choice. Schema 275 adds this link. Back up before upgrading and use the matching earlier backup to roll back.
+
 Production codes follow creation order for sequences, first appearance for shots and logging order for takes. Each take keeps its own directions, reference version and review history. A new version or reorder leaves the codes in place. Schema 267 adds the private log, decisions and placement records. Use a pre-upgrade backup to return to a previous Studio.
 
 ### Asset register
