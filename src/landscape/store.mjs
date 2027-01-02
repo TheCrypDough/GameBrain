@@ -33,6 +33,14 @@ export const landscapeBuildSchema=`
   PRAGMA user_version=204;
 `;
 
+// No marker means the original instant start, including every older build.
+export const landscapeOpeningSchema=`
+  CREATE TABLE IF NOT EXISTS landscape_opening(
+    revision_id TEXT PRIMARY KEY REFERENCES landscape_build(revision_id)
+  ) STRICT;
+  PRAGMA user_version=276;
+`;
+
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
 function check(ok,message='Review the landscape settings.',status=400){
   if(!ok)throw new StudioError(message,status);
@@ -136,6 +144,13 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks,
       return open(p,id);
     });
   }
+  function revisionName(p,version){
+    const base='Field trip · v'+version;
+    const used=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
+    let label=base;
+    for(let number=2;used.get(p,label);number++)label=base+' ('+number+')';
+    return label;
+  }
   function view(p,id,query){
     const saved=id?open(p,id):null;
     const actor=query.size===1&&query.has('actor')?query.get('actor'):null;
@@ -150,27 +165,45 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks,
     const crew=proposed?.key==='habitat'?proposed:saved?.workflow?source(p,saved.workflow):null;
     const moves=proposed?.key==='flyover'?proposed:saved?.camera?source(p,saved.camera.workflow,'flyover'):null;
     const projectStyle=stageProfile('project',looks.current(p));
-    return {saved,crew,moves,cast,playerId,meetings,visitId,history:history(p),apply:query.get('from'),projectStyle};
+    const built=saved?review(p,id):null;
+    const suggestion=saved&&!built?revisionName(p,saved.version):null;
+    return {saved,built,suggestion,crew,moves,cast,playerId,meetings,visitId,history:history(p),apply:query.get('from'),projectStyle};
   }
   function original(p,revision){
     return Boolean(db.prepare(`SELECT 1 FROM landscape_build b JOIN landscape_take t ON t.id=b.take
       JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.revision_id=?`)
       .get(p,revision));
   }
-  function built(p,id){
-    return db.prepare(`SELECT b.revision_id FROM landscape_build b JOIN landscape_take t ON t.id=b.take
-      JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND t.id=?`)
-      .get(p,id)?.revision_id??null;
+  function review(p,id){
+    const row=db.prepare(`SELECT b.revision_id AS id,o.revision_id IS NOT NULL AS opening
+      FROM landscape_build b JOIN landscape_take t ON t.id=b.take
+      JOIN revision r ON r.id=b.revision_id LEFT JOIN landscape_opening o ON o.revision_id=b.revision_id
+      WHERE t.project_id=? AND r.project_id=t.project_id AND t.id=?`).get(p,id);
+    return row?{id:row.id,opening:!!row.opening}:null;
   }
-  function build(p,id,label,files){
+  function built(p,id,opening=null){
+    const prior=review(p,id);
+    if(prior&&opening!==null)check(prior.opening===opening,
+      'This version has a different start. Reopen it or save a copy to change how play begins.',409);
+    return prior?.id??null;
+  }
+  function build(p,id,label,files,opening=false){
     return write(()=>{
       const saved=open(p,id);
       check(!built(p,id),'This landscape version has a build. Reopen the saved version.',409);
-      const notes=`Landscape · v${saved.version}. Walk, swim or fly to three stops. Change lenses to frame a shot.`;
+      check(!opening||saved.data.shots?.length,'Save camera shots for the opening.',409);
+      const start=opening?' Watch or skip the opening to take control.':'';
+      const notes=`Landscape · v${saved.version}.${start} Walk, swim or fly to three stops. Change lenses to frame a shot.`;
       const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
       db.prepare('INSERT INTO landscape_build VALUES(?,?)').run(id,revision);
+      if(opening)db.prepare('INSERT INTO landscape_opening VALUES(?)').run(revision);
       return revision;
     });
   }
-  return {open,save,history,view,original,built,build};
+  // The route selects the start. A retry can never substitute another
+  // start even if both builds have the same user-entered label.
+  function forRelease(opening){
+    return {open,built:(p,id)=>built(p,id,opening),build:(p,id,label,files)=>build(p,id,label,files,opening)};
+  }
+  return {open,save,history,view,original,built,build,review,forRelease};
 }

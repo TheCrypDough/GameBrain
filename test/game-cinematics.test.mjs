@@ -129,18 +129,22 @@ async function studio(t, playable = false, model, screeningClock, withQa = false
     const fields = { clip0, when0: 'move', move0: '1', label: 'Crossing', fingerprint: webBuildFingerprint(get(id)) };
     return { id, fields, path: route(id), save: async overrides => (await post(route(id), { ...fields, ...overrides })).split('=').at(-1) };
   }
-  async function open(id, mobile = false, args = []) {
+  async function visit(path,mobile=false,args=[]) {
     const { chromium } = await import('playwright-core');
     browser ??= await chromium.launch({ executablePath: chrome, chromiumSandbox: true, args });
     const page = await browser.newPage(mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } : {});
     page.setDefaultTimeout(8000);
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
-    await page.goto(origin + base + '/canvas?revision=' + id);
+    await page.goto(origin+path);
+    return page;
+  }
+  async function open(id, mobile = false, args = []) {
+    const page=await visit(base+'/canvas?revision='+id,mobile,args);
     await waitForReleaseInput(page);
     return { page, frame: page.frameLocator('iframe.web-player') };
   }
-  return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
+  return { store, project, scopeId, other, game, pin, open, visit, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
 }
 
 test('schema 99 keeps a saved project and starts with no invented player responses', async t => {
@@ -455,6 +459,75 @@ test('a saved visit cuts to film on the promise, errand, return and memory bound
       assert.equal(await line.textContent(),fields.greeting);
     }
     assert.deepEqual(errors,[]);
+});
+
+test('a landscape opens with saved shots on Canvas and keeps the start through a cut and offline export',live,async t=>{
+  const {landKind,originalLand,landSettings}=await import('../src/landscape/plan.mjs');
+  const {createGrid,landscapePlants}=await import('../src/landscape/grid.mjs');
+  const {worldOpening}=await import('../src/landscape/move-design.mjs');
+  const {root,store,project,other,base,send,route,get,post,clip0,visit}=await studio(t,true);
+  const plan=landSettings(originalLand),grid=createGrid(plan);
+  const shots=worldOpening(grid,plan,landscapePlants(grid,plan),'left');
+  const save=items=>store.landscapes.save(project,{id:randomUUID(),title:'Private hillside',workflow:null,
+    previous:null,copied:null,sources:[],data:{kind:landKind,land:originalLand,
+      frame:{turn:18,tilt:24,distance:140,clock:5},...(items&&{shots:items})}});
+  const take=save(shots),empty=save(),path=base+'/landscape/'+take.id;
+  const again=(end='/build-opening',source=path)=>send(source+end,{data:JSON.stringify({label:'Field trip · v1'})});
+  assert.equal((await again('/build-opening',path.replace(take.id,empty.id))).status,409);
+  assert.equal((await again('/build-opening',path.replace(project,other))).status,404);
+  assert.equal((await send(path+'/build-opening')).status,405);
+  const page=await visit(path,true,['--enable-unsafe-swiftshader']);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const errors=[],el=s=>page.locator(s);
+  page.on('pageerror',e=>errors.push(e.message));
+  await el('[data-landscape]:not([inert])').waitFor();
+  await el('.ls-film summary').tap();
+  const start=el('[data-ls-release] select');
+  assert.equal(await start.inputValue(),'play');
+  await start.selectOption('opening');
+  await el('[data-ls-release] button').tap();
+  await el('[data-ls-review]').waitFor();
+  const {id,opening}=store.landscapes.review(project,take.id);
+  assert.equal(opening,true);
+  assert.equal(store.landscapes.review(other,take.id),null);
+  assert.equal((await (await again()).json()).id,id);
+  assert.equal((await again('/build')).status,409);
+  assert.equal((await again('/build?q=bad')).status,400);
+  assert.equal(await el('[data-ls-film]').getAttribute('href'),route(id));
+  await page.reload();
+  assert.match(await el('[data-ls-started]').innerText(),/Starts with your saved camera opening/);
+  await el('[data-ls-canvas]').tap();
+  await page.waitForURL(url=>url.pathname===base+'/canvas'&&url.searchParams.get('revision')===id);
+  await waitForReleaseInput(page);
+  const frame=page.frameLocator('iframe.web-player');
+  const play=async host=>{
+    const opening=host.locator('[data-tr-opening]');
+    await opening.waitFor();
+    assert.match(await opening.innerText(),/Play opening/);
+    await host.locator('[data-tr-skip]').tap();
+    await host.locator('[data-tr-note]').filter({hasText:'You have control'}).waitFor();
+    assert.match(await host.locator('[data-tr-state]').innerText(),/Walking/);
+  };
+  await play(frame);
+  const fingerprint=webBuildFingerprint(get(id));
+  const cut=(await post(route(id),{when0:'takeoff',clip0,label:'After the opening',fingerprint})).split('=').at(-1);
+  assert.equal(webBuildFingerprint(get(id)),fingerprint);
+  const response=await send(base+'/revisions/'+cut+'/play/export?format=html');
+  assert.equal(response.status,200);
+  const file=join(root,'After the opening.html'),html=await response.text();
+  for(const value of ['Private hillside','Private credit',project,take.id])assert.ok(!html.includes(value));
+  await writeFile(file,html);
+  await page.goto('about:blank');
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url())});
+  await page.goto(pathToFileURL(file).href);
+  await play(page);
+  await el('[data-tr-flight]').tap();
+  const clip=el('#gb-cinematic[data-gb-event=takeoff]');
+  await clip.locator('#gb-skip').tap();
+  await clip.waitFor({state:'detached'});
+  assert.match(await el('[data-tr-state]').innerText(),/Flying/);
+  assert.deepEqual(errors,[]);
 });
 
 test('landscape routes pin a film to real movement, support a team comparison and return control offline',live,async t=>{

@@ -59,17 +59,25 @@ function versions(saved,history,apply,base,e){
   </div>`
 }
 
-function release(saved,built,canBuild,base,e){
+function release(saved,built,suggestion,canBuild,base,e){
   if(!saved||(!canBuild&&!built))return '';
-  const id=e(built??'');
+  const id=e(built?.id??'');
+  const shots=saved.data.shots;
   return `<details class="ls-exports ls-film"${built?' open':''}>
     <summary>Make v${saved.version} a playable film</summary>
     <p>Use the saved version. Cut to a Library scene on takeoff, landing, a lens change or a route stop. Ask the team to compare two moments.</p>
-    ${built?'':`<form data-ls-release method="post" class="ls-title">
-      <label>Private revision name<input required maxlength="80" name="label" value="Field trip · v${saved.version}"></label>
+    ${built?`<p data-ls-started>${built.opening?'Starts with your saved camera opening.':'Starts in play.'}${shots?.length?' To change the start, save a copy.':''}</p>`:
+      `<form data-ls-release method="post" class="ls-title">
+      <label>Private revision name<input required maxlength="80" name="label" value="${e(suggestion)}"></label>
+      ${shots?.length?`<label>How play begins
+        <select name="start">
+          <option value="play">Control immediately</option>
+          <option value="opening">Watch, then play · ${totalFrames(shots)} frames</option>
+        </select>
+      </label>`:''}
       <button type="submit" class="action">Build for review</button>
     </form>
-    <p class="muted">This saves a private browser game. ${saved.data.player?'It includes the player’s appearance and motion. ':''}${saved.data.visit?'The selected character’s appearance, name, playable lines and behavior will travel with it. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
+    <p class="muted">This saves a private browser game. Each saved version has one build. ${saved.data.player?'It includes the player’s appearance and motion. ':''}${saved.data.visit?'The selected character’s appearance, name, playable lines and behavior will travel with it. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
     <div class="ls-actions" data-ls-review${built?'':' hidden'}>
       <a data-ls-film href="${base}/revisions/${id}/cinematics">Add a film scene →</a>
       <a data-ls-canvas href="${base}/canvas?revision=${id}">Review on Canvas →</a>
@@ -141,7 +149,7 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
+export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,suggestion,canBuild,canBlend,printing,film,projectStyle},e){
   const source={...(draft&&{opening:{land:draft.land,surface:draft.surface,travel:draft.travel}}),
     meetings:meetings.map(({id,spec})=>({id,spec})),players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
@@ -223,7 +231,7 @@ export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meet
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     ${saved?`<p class="ls-stage"><a href="${base}${saved.data.player?'/actors/'+saved.data.player.id+'/stage':'/film-stage'}?landscape=${saved.id}" target="_blank" rel="noopener">Film here with actors ↗</a> · Uses saved version ${saved.version}${saved.data.player?' with your player as the lead':''}. Adjust the route stop and camera in Film stage.</p>`:''}
-    ${release(saved,built,canBuild,base,e)}
+    ${release(saved,built,suggestion,canBuild,base,e)}
     <details class="ls-exports"><summary>Export to Blender, Godot or another engine</summary>
       <div class="ls-output-options">
         <label>Vegetation
