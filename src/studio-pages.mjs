@@ -4013,7 +4013,7 @@ function editorialReview(base, path, item, scope, { note, candidates, canEdit, p
   </section><script src="/film-moment.js" defer></script>`;
 }
 
-export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
+export function findingPage(project, { item, noteCheck, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
   { currentChecks, filmReview, canReproduce, reporter, report, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
@@ -4023,6 +4023,8 @@ export function findingPage(project, { item, missions, retests, candidates, base
     <p><a href="${base}/review-rounds${item.clip_id?'?source=clip-'+e(item.clip_id):item.frame_ms!==null?'?source=video-'+e(item.revision_id):''}">Start a revision round</a></p>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
+      ${noteCheck?`<p><a href="${base}/checks/${e(noteCheck.note_id)}?show=${e(noteCheck.id)}#result-${e(noteCheck.id)}">Original check</a> ·
+        <a href="${base}/canvas?note=${e(noteCheck.note_id)}">Open original note${noteCheck.position_ms===null?'':' · marked at '+(noteCheck.position_ms/1000).toFixed(3)+' s'}</a></p>`:''}
       ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` :
         reporter ? `<a class="quiet" href="${base}/canvas?revision=${e(item.revision_id)}">Open reported version on Canvas</a>` : ''}</div>
     ${reporter ? `<details class="panel original-report"><summary>Audience report · ${e(feedbackKinds[reporter.kind])} · ${e(item.revision_label)}</summary>

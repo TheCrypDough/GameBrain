@@ -1,7 +1,7 @@
 .finish-desk {--tone:#9ddad2; padding-block:18px 68px; overflow-wrap:anywhere}
 .finish-desk header {padding-bottom:clamp(18px,3vh,34px); border-bottom:1px solid var(--rule)}
 .finish-desk header a,.finish-grid aside a,.finish-line a {display:inline-flex; min-height:44px; align-items:center; max-width:100%; text-decoration:none}
-.finish-desk header a,.finish-line a,.finish-grid aside a {color:var(--tone)}
+.finish-desk header a,.finish-line a:not(.action),.finish-grid aside a:not(.action) {color:var(--tone)}
 .finish-desk a:hover {text-decoration:underline}
 .finish-desk h1 {font-size:clamp(2rem,5vw,3.1rem);line-height:1.04;letter-spacing:-.045em;margin:.14em 0 0}
 .finish-grid {display:grid;grid-template-columns:minmax(238px,29%) minmax(0,1fr);gap:clamp(28px,5vw,76px);margin-top:28px}
@@ -34,6 +34,19 @@
 .finish-review,.finish-launch {padding-block:4px 12px}
 .finish-launch {padding-top:20px}
 .finish-desk .panel {margin-top:24px}
+[data-note-check] aside .prose,[data-note-check] #previous .prose {color:var(--ink)}
+[data-note-check] aside .finish-line {margin-block:14px}
+[data-note-check] fieldset {border:0;margin:0 0 18px;padding:0;min-width:0}
+[data-note-check] legend {font-size:1.26rem;line-height:1.4;font-weight:600;padding:0}
+[data-note-check] fieldset label {display:flex;gap:12px;align-items:flex-start;color:var(--ink);padding:10px 4px;min-height:44px;cursor:pointer;margin:0}
+[data-note-check] fieldset label:has(:checked) {color:var(--tone);background:var(--panel)}
+[data-note-check] fieldset label:has(:focus-visible) {outline:2px solid var(--accent)}
+[data-note-check] fieldset input {flex:0 0 18px;height:18px;min-height:18px;width:18px;padding:0;accent-color:var(--accent);margin:2px 0}
+[data-note-check] fieldset .prose {display:block;margin-top:4px}
+[data-note-check] #previous {margin-top:36px;scroll-margin-top:18px}
+[data-note-check] #previous article {padding-block:20px;border-bottom:1px solid var(--rule);scroll-margin-top:18px}
+[data-note-check] #previous article:target {border-left:3px solid var(--accent);padding-left:16px}
+[data-note-check] form {max-width:65ch}
 @media(max-width:720px){
   .finish-desk {padding-top:4px}
   .finish-grid {display:block;margin-top:12px}

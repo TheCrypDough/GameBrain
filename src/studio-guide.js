@@ -1323,6 +1323,10 @@
     ['Give someone a turn', 'Share the ZIP only if you can distribute the whole game, including the art, clips and hidden paths. It works without Studio and will not expire.', '#send-copy button'],
     ['Try it without coaching', 'Ask the player to open Feedback.html after extracting the ZIP. Let them try a move and tell you what happened in their own words.', '#return input'],
     ['Check the build', 'Try the action on the same build before saving a private note. The player chooses the moment. The feedback file has no recording or identity check.', '#check blockquote']]);
+  if (find('[data-note-check]')) add('Check a note', [
+    ['Revisit the same version', 'Open the saved source in a separate tab. Try to repeat what the player or viewer described before you decide.', '[data-original]'],
+    ['Describe your own test', 'Choose the suggestion you used, or do your own check. Say what you saw. You can save an uncertain result without passing or failing the version.', '#outcome'],
+    ['Compare attempts', 'Reproduced a problem? Open Send to Workbench and describe what should have happened. The team can use your description and observation.', '#previous']]);
   if (find('[data-review-copy]')) add('Offline screening', [
     ['Prepare a copy', 'Only share a movie and captions you can distribute. The ZIP stays playable without Studio. There is no expiry or recall.', '#send-copy button'],
     ['Return a response', 'Open Watch.html inside the extracted folder. Mark a point, save the feedback file and bring it back to this revision.', '#return input'],
