@@ -7322,7 +7322,7 @@ Return through **Compare settings** in Canvas. Each request stays with that orde
 
 The comparison shows silent 3D staging and body language, cel animation and level layouts. Follow a title to the original editor for lip sync, sound or live gameplay. Named settings appear below the pictures. Compare shots and drawings by their position in each version. Recording a test of a specific save keeps that version with the observation even after the next edit.
 
-For landscapes you can compare the camera shots, or the saved view if no shots were recorded. Check the light, terrain, weather, water and plant settings. To play, speak with a character or check a player, open the original.
+For landscapes you can compare the camera shots, or the saved view if no shots were recorded. Check the light, terrain, weather, water and plant settings. Choose **Try one setting from Before** to see how a different sky would look over the same route. **Preview just this change** compares the current save with that trial. **Prepare a crew question** drafts a private request for the specialist responsible for this setting, a cinematographer and a playability specialist. They see the setting and two values. You can open the trial in **Landscape** and save it separately. To play, speak with a character or check a player, open the original.
 
 Schema 251 adds links to saved scenes, drawings and levels. Schema 277 extends the same list to landscapes and preserves the earlier order. Back up Studio and its managed assets before updating. An older client needs its matching backup.
 

@@ -1,3 +1,4 @@
+import {landShapes,landForms} from '../landscape/roles.mjs';
 import {choiceFields} from '../workspace/decisions.mjs';
 import {workflows} from '../workspace/workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -8,6 +9,15 @@ const backups={
 };
 const labels={scroll:'Platformer',shooter:'First person',stealth:'Stealth',quest:'RPG',life:'Life sim',voxel:'Voxel'};
 function assignments(kind,genre,key){
+  if(kind==='landscape'){
+    const owner=Object.keys(landShapes).find(role=>landForms[landShapes[role]].some(field=>field[0]===key));
+    return [
+      [owner??(key==='seed'?'terrain-generation-specialist':'environment-artist'),
+        'Explain what this change does to the route and where to look for a problem.'],
+      ['cinematographer','Compare how the horizon and subject might read as the camera moves. Give a frame check.'],
+      ['playability-specialist','Plan a test at the moment control returns. Can a new player find the first stop?']
+    ];
+  }
   if(kind==='level'){
     const designer=choiceFields(workflows.get(genre)).find(f=>f.key===key)?.role??backups[genre];
     const partner=designer===backups[genre]?'gameplay-designer':backups[genre];
@@ -36,6 +46,6 @@ function assignments(kind,genre,key){
 export function choiceCrew(kind,genre,option){
   const roles=assignments(kind,genre,option.key);
   const asks=Object.fromEntries(roles.map(([role,ask])=>[role,findSpecialist(role).name+' · '+ask]));
-  const label=kind==='scene'?'Film stage':kind==='drawing'?'Cel animation':labels[genre];
+  const label=kind==='scene'?'Film stage':kind==='drawing'?'Cel animation':kind==='landscape'?'Landscape':labels[genre];
   return {label,asks,names:roles.map(([role])=>findSpecialist(role).name)};
 }

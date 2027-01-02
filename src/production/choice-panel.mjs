@@ -18,7 +18,7 @@ export function choiceMenu(view,e){
       <select name="trySetting">${options.map(o=>`<option data-trial="${e(o.trial)}" data-roles="${e(o.roles)}" data-question="${e(o.question)}"
         value="${e(o.value)}"${pick===o?' selected':''}>${e(o.title)}</option>`).join('')}</select>
     </label>
-    <button class="action">Try in ${b.kind==='scene'?'Film stage':b.kind==='drawing'?'Cel Studio':'Level Studio'}</button>
+    <button class="action">Try in ${b.kind==='scene'?'Film stage':b.kind==='drawing'?'Cel Studio':b.kind==='landscape'?'Landscape':'Level Studio'}</button>
     <a href="${e(pick.trial)}" data-try-preview>Preview just this change →</a>
     <small>Start with Now. Both original saves stay intact.</small>
     <div class="pp-advisers">

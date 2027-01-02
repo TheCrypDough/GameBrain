@@ -1,3 +1,5 @@
+import {landFields} from '../landscape/plan.mjs';
+import {readSurface,surfaces} from '../landscape/surfaces.mjs';
 import {levelKind} from '../levels/kinds.mjs';
 import {exposures,maxFrames} from '../cels/model.mjs';
 import {lights,marks,sizes,moves,focusModes,heights,lenses,formats} from '../figure/stage.mjs';
@@ -12,7 +14,12 @@ export function offers(kind,a,b){
     if(from===undefined||to===undefined)return;
     options.push({id:index===undefined?key:key+'-'+index,key,label,index,was,now,from,to});
   }
-  if(kind==='level'){
+  if(kind==='landscape'){
+    add('surface','Ground and canopy',readSurface(a),readSurface(b),k=>surfaces[k]);
+    for(const [key,[label,options]] of Object.entries(landFields)){
+      add(key,label,a.land[key],b.land[key],value=>options?options[value]:String(value));
+    }
+  }else if(kind==='level'){
     if(a.genre!==b.genre)return [];
     for(const [key,[label,values]] of Object.entries(levelKind(a.genre).options)){
       if(values.includes(a.data[key])&&values.includes(b.data[key]))add(key,label,a.data[key],b.data[key]);

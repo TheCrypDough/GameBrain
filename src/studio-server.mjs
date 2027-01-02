@@ -2610,8 +2610,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const planned=url.searchParams.has('piece');
           if(planned&&(id||url.searchParams.size!==1))throw new StudioError('Open one piece or a saved landscape.');
           const draft=planned?fromPiece(store,p,url.searchParams.get('piece'),'landscape'):null;
-          const pieceBack=draft?.back??store.production.work.back(p,'landscape',id);
-          return page(response,landscapePage({project,draft,back:pieceBack,...store.landscapes.view(p,id,planned?new URLSearchParams():url.searchParams),
+          const trial=url.searchParams.get('trySetting');
+          if(trial!==null&&(!id||url.searchParams.size!==1))throw new StudioError('Choose one setting on a saved landscape.');
+          const pieceBack=draft?.back??store.production.work.back(p,'landscape',id,trial);
+          return page(response,landscapePage({project,draft,back:pieceBack,
+            ...store.landscapes.view(p,id,planned||trial!==null?new URLSearchParams():url.searchParams),
             canBlend:!!landscapeExporter,
             printing:!!(filmPrinter?.ready&&filmPrinter.landscape&&libraryFiles),
             film:id&&libraryFiles?store.landscapeMovies.find(p,id):null,
