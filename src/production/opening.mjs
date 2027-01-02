@@ -119,7 +119,7 @@ function startPiece(row,base,saved,latest,e){
   }[row.kind]??guideFor(row).first;
   const go=latest?latest.href:open;
   const editor=latest&&{level:'Level Studio',drawing:'Cel Studio',scene:'Film stage',landscape:'Landscape'}[latest.kind];
-  return `<section class="is-make" data-piece-view id="make-${row.id}" aria-labelledby="choose-${row.id}">
+  return `<section class="is-make" data-piece-view${setup&&!latest?` data-ip-url="${plan}/setup"`:''} id="make-${row.id}" aria-labelledby="choose-${row.id}">
     ${latest?`<h2>${e(latest.title)}</h2>
       <p>${e(latest.label)} · ${e(latest.detail)} · Plan v${latest.planVersion}</p>`:
       `<p>${e(direction)}</p>${setup?`<small>${e(setup.summary)}</small>`:''}`}

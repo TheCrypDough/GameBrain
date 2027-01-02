@@ -1,5 +1,5 @@
 import { creativeGuides } from './creative-guide.mjs';
-import {picturePanel,picturePlayers} from './production/first-pass.mjs';
+import {picturePanel,picturePlayers,sharedPictures} from './production/first-pass.mjs';
 import {crewPreview} from './workspace/opening-crew.mjs';
 import {pitchGuest,guestTask} from './idea-specialist.mjs';
 import {guestForm} from './idea-specialist-page.mjs';
@@ -436,14 +436,16 @@ export function ideaRoom(project, idea, options) {
   const resume = chosen || options.saved;
   const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e,options.draftId):'';
   const first=!resume&&!current&&!idea.direction&&!together?options.firstPictures?.():null;
+  const pictures=first??sharedPictures(together?.outputs);
+  if(pictures?.levels||first?.rows.some(r=>r.picture.kind==='level'))options.allowPlayer?.();
   const pictureFirst=preview&&!together?.saved&&together?.outputs.some(r=>['animation','feature','stopmotion'].includes(r.kind));
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
-    <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">${first?'<span class="ip-long">Production </span><span class="ip-plan">plan</span>':'Production plan'}</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
+    <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">${pictures?'<span class="ip-long">Production </span><span class="ip-plan">plan</span>':'Production plan'}</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
       <a href="${base}/canvas">Canvas</a></nav>
     <h1>${idea.direction ? e(project.title) : together?kickoffTitle(together):first?'Your first pass':'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
-    ${picturePanel(base,first,e)}
+    ${picturePanel(base,pictures,e)}
     ${pictureFirst?preview:''}
     ${!idea.direction?launch:''}
     ${pictureFirst?'':preview}
@@ -452,5 +454,5 @@ export function ideaRoom(project, idea, options) {
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
     <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
     ${idea.direction?launch:''}
-    </div>${picturePlayers(first,e)}${!current&&!idea.direction?'<script defer src="/idea-specialist.js"></script>':''}<script defer src="/idea-progress.js"></script>`, 'studio');
+    </div>${picturePlayers(pictures,e)}${!current&&!idea.direction?'<script defer src="/idea-specialist.js"></script>':''}<script defer src="/idea-progress.js"></script>`, 'studio');
 }

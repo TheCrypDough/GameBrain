@@ -144,6 +144,96 @@ test('walk into a picture and make a playable choice without leaving the idea or
   assert.ok(!store.production.latest(p));
 });
 
+test('a shared rule preserves the distinct settings of the film and game and routes to the active project',async t=>{
+  const {store,send}=await studio(t);
+  const brief='A book. A film on an autumn coast. A stealth game in a forest.';
+  const p=make(store,brief);
+  const page=await (await send(base(p)+'/idea')).text();
+  const seed=page.match(/name="seed" value="([^"]+)"/)[1];
+  const rule='Always sunset. A private detail.';
+  assert.equal((await send(base(p)+'/production/start',{seed,id:uuid(),rule})).status,303);
+  const plan=store.production.latest(p),[book,film,game]=plan.outputs;
+  const path=row=>base(p)+'/production/'+plan.id+'/'+row.id+'/setup';
+  assert.equal((await send(path(book))).status,404);
+  assert.equal((await send(path(film),null,false)).status,303);
+  assert.equal((await send(path(film)+'?option=0')).status,400);
+  assert.equal((await send(path(game)+'?option=0&option=0')).status,400);
+  const child=store.production.separate(p,film.id);
+  const data=await (await send(path(film))).json();
+  assert.equal(data.rows[0].href,base(child)+'/landscape?piece='+film.id);
+  assert.equal(data.rows[0].picture.land.light,'dusk');
+  assert.equal(data.rows[0].picture.land.landform,'coast');
+  assert.equal(data.rows[0].picture.surface,'autumn');
+  assert.doesNotMatch(JSON.stringify(data),/Always sunset|private detail|stealth game/);
+  const [stage]=data.rows.filter(r=>r.picture.kind==='scene');
+  assert.deepEqual(stage.picture.plan,fromPiece(store,child,film.id,'stage').plan);
+  const gameView=await (await send(path(game))).json();
+  const level=gameView.rows[0];
+  assert.equal(level.picture.genre,'stealth');
+  assert.equal(level.href,base(p)+'/levels?piece='+game.id+'&genre=stealth');
+  assert.equal((await send(path(game)+'?option=0')).status,200);
+  assert.equal((await send(path(game).replace(base(p),base(child)))).status,409);
+  const other=make(store,brief);
+  const newPage=await (await send(base(other)+'/idea')).text();
+  const otherSeed=newPage.match(/name="seed" value="([^"]+)"/)[1];
+  const id=uuid();
+  await send(base(other)+'/production/start',{id,seed:otherSeed,rule});
+  assert.equal((await send(path(game).replace(base(p),base(other)).replace(plan.id,id))).status,404);
+});
+
+test('changing pieces keeps the private rule and the last editor and frame for each piece',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s),errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  const p=make(store,'A book. A film on an autumn coast. A stealth game in a forest.');
+  const tab=name=>page.getByRole('tab',{name,exact:true});
+  const ready=async text=>{
+    await el('[data-ip-title]').filter({hasText:text+' ·'}).waitFor();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-message]').textContent);
+    assert.ok(await el('[data-ip-frame] canvas').isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  };
+  const rule='Always sunset.';
+  await page.goto(origin+base(p)+'/idea');
+  await el('[name=directionNote]').fill('Draft for later');
+  await el('[name=rule]').fill(rule);
+  await el('[data-start-together] button').tap();
+  await tab('Film').tap();
+  await ready('Film');
+  assert.match(await el('[data-ip-summary]').innerText(),/Coast · Sunset/);
+  await el('[data-ip-choice]').selectOption({label:'Cel Studio'});
+  await ready('Film');
+  await el('[data-ip-scrub]').press('End');
+  const clock=await el('[data-ip-clock]').innerText();
+  assert.notEqual(clock.split(' ')[0],'1');
+  await tab('Game').tap();
+  await ready('Game');
+  assert.match(await el('[data-piece-go]:visible').innerText(),/Stealth level/);
+  await el('[data-ip-try]').tap();
+  await page.frameLocator('[data-ip-game] iframe').locator('[data-lv-stats]').waitFor();
+  await el('[data-ip-back]').tap();
+  await tab('Book').tap();
+  assert.equal(await el('[data-saved-picture]').isVisible(),false);
+  assert.equal(await el('[data-piece-go]:visible').getAttribute('href'),base(p)+'/manuscript');
+  await tab('Film').tap();
+  await ready('Film');
+  assert.equal(await el('[data-ip-clock]').innerText(),clock);
+  assert.equal(await el('[data-shared-rule]').textContent(),rule);
+  assert.equal(await el('[name=directionNote]').inputValue(),'Draft for later');
+  assert.deepEqual(posts,[origin+base(p)+'/production/start']);
+  const film=store.production.latest(p).outputs[1];
+  await el('[data-piece-go]:visible').tap();
+  await page.waitForURL(origin+base(p)+'/cels?piece='+film.id);
+  assert.deepEqual(errors,[]);
+});
+
 test('preview nine alternatives on a phone and open the film without dispatch or an earlier save',
   {skip:!chrome,timeout:60000},async t=>{
   const {store,origin,accessKey}=await studio(t),p=make(store),root=origin+base(p);

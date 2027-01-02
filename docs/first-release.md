@@ -7312,6 +7312,8 @@ In **Studio → Explore this idea**, try “A playable film. On the autumn coast
 
 Try **Watch & play**. Let the camera take you to the path or choose **Skip to play**. Walk to the first gold marker. **Back to idea** returns to your original preview frame. Switch to **RPG quest → Play level** to meet the keeper and choose how to travel. Each of the six levels runs in its own temporary player. Closing it discards that run.
 
+For an animation or a shared plan, save the optional rule first. For example, try “A book. A film on an autumn coast. A stealth game in a forest.” Give them a common rule such as “Always sunset.” Switch between the book, film and game. The manuscript stays available. Each visual piece without an editor save has a preview, its own settings and an editor link. While this page stays open, switching away and back remembers the editor and preview frame. A piece with a saved version offers **Resume** instead.
+
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
 ### Compare two saves

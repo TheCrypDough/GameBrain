@@ -1,11 +1,13 @@
 import {viewFrame} from './view-frame.js';
 
-const form=document.querySelector('[data-first-picture]');
+const saved=document.querySelector('[data-saved-picture]');
+const form=saved??document.querySelector('[data-first-picture]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
 const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get('message');
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
 const test=get('try'),game=document.querySelector('[data-ip-game]');
-let controller,view,frame=0,tick=0,explore;
+let controller,view,frame=0,tick=0,explore,active;
+const recalled=new Map();
 
 function pause(){
   cancelAnimationFrame(tick);
@@ -19,7 +21,7 @@ function unavailable(){
   host.hidden=controls.hidden=true;
   host.replaceChildren();
   view=null;
-  status.textContent='Preview unavailable. Save the plan to try this setup in the editor.';
+  status.textContent=saved?'Preview unavailable. Try this setup in the editor.':'Preview unavailable. Save the plan to try this setup in the editor.';
 }
 
 function draw(n){
@@ -34,13 +36,19 @@ function draw(n){
   }catch{unavailable()}
 }
 
-async function select(){
+async function select(position=0){
   pause();
   controller?.abort();
   controller=new AbortController();
   const {signal}=controller;
   view=null;
-  const {picture,label,summary,tip}=JSON.parse(choice.selectedOptions[0].dataset.setup);
+  const {picture,label,summary,tip,href}=JSON.parse(choice.selectedOptions[0].dataset.setup);
+  if(saved){
+    const link=active.querySelector('[data-piece-go]');
+    link.href=href;
+    link.textContent='Open '+label+' →';
+    remembered().label=label;
+  }
   get('summary').textContent=summary;
   get('tip').textContent=tip;
   const canvas=document.createElement('canvas');
@@ -71,7 +79,7 @@ async function select(){
     scrub.hidden=steps===0;
     play.hidden=!view.frames;
     status.textContent='';
-    draw(0);
+    draw(Math.min(position,steps));
   }catch{if(!signal.aborted)unavailable()}
 }
 
@@ -110,8 +118,8 @@ test.onclick=async()=>{
   frame.title='Try the '+label+' starter';
   frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
   frame.referrerPolicy='no-referrer';
-  const url=new URL(form.action);
-  url.searchParams.set('revision',form.elements.revision.value);
+  const url=new URL(saved?active.dataset.ipUrl:form.action,location.href);
+  if(!saved)url.searchParams.set('revision',form.elements.revision.value);
   url.searchParams.set('option',choice.value);
   frame.src=url.href;
   game.querySelector('#ip-level').textContent=label;
@@ -141,7 +149,7 @@ play.onclick=()=>{
   tick=requestAnimationFrame(advance);
 };
 scrub.oninput=()=>{pause();draw(scrub.valueAsNumber)};
-choice.onchange=select;
+choice.onchange=()=>select();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pagehide',event=>{
   pause();
@@ -150,5 +158,58 @@ window.addEventListener('pagehide',event=>{
   if(world?.open)world.close();
   if(!event.persisted)controller?.abort();
 });
-window.addEventListener('pageshow',event=>{if(event.persisted)select()});
-select();
+function remembered(){
+  const key=active.dataset.ipUrl;
+  if(!recalled.has(key))recalled.set(key,{});
+  return recalled.get(key);
+}
+
+// One renderer for the whole plan. The book, custom work and pieces
+// with an existing save retain their own first action. Keep the ordinary
+// editor link usable before loading and if a preview request fails.
+async function showPiece(){
+  const next=document.querySelector('[data-piece-view]:not([hidden])');
+  if(next===active)return;
+  pause();
+  controller?.abort();
+  if(active&&view)remembered().frame=frame;
+  view=null;
+  form.hidden=true;
+  host.replaceChildren();
+  active=next;
+  if(!next?.dataset.ipUrl)return;
+  controller=new AbortController();
+  const {signal}=controller;
+  const previous=remembered();
+  try{
+    const result=await fetch(next.dataset.ipUrl,{signal});
+    if(!result.ok||result.redirected)throw Error();
+    const {rows,title}=await result.json();
+    if(signal.aborted)return;
+    next.querySelector('[data-ip-error]')?.remove();
+    get('title').textContent=title+' · Start in';
+    choice.replaceChildren(...rows.map((row,i)=>{
+      const option=new Option(row.label,String(i));
+      option.dataset.setup=JSON.stringify(row);
+      return option;
+    }));
+    choice.selectedIndex=Math.max(0,rows.findIndex(row=>row.label===previous.label));
+    next.querySelector('.is-actions').before(form);
+    form.hidden=false;
+    await select(previous.frame??0);
+  }catch{
+    if(signal.aborted)return;
+    if(!next.querySelector('[data-ip-error]')){
+      const note=document.createElement('p');
+      note.dataset.ipError='';
+      note.setAttribute('role','status');
+      note.textContent='Preview unavailable. Check the plan for changes or reopen the idea.';
+      next.querySelector('.is-actions').before(note);
+    }
+  }
+}
+window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden)select(frame)});
+if(saved){
+  document.addEventListener('idea-piece',showPiece);
+  showPiece();
+}else select();

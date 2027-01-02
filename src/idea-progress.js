@@ -305,6 +305,7 @@ function choosePiece(section){
       tab.setAttribute('aria-selected',String(selected));
       panels[i].hidden=!selected;
     });
+    document.dispatchEvent(new Event('idea-piece'));
   }
   picker.setAttribute('role','tablist');
   tabs.forEach((tab,i)=>{
