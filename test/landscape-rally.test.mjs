@@ -6,7 +6,7 @@ import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
 import {originalLand,landSettings} from '../src/landscape/plan.mjs';
 import {createGrid,landscapePlants} from '../src/landscape/grid.mjs';
-import {rideRecorder,replayMarks,replayCamera} from '../src/landscape/ride-reel.mjs';
+import {rideRecorder,replayMarks,replayCamera,suggestAngles,cameraAt,changeAngle} from '../src/landscape/ride-reel.mjs';
 import {survey} from '../src/landscape/traversal.mjs';
 import {sampleEnvironment} from '../src/environment-sampler.mjs';
 import {trackFor,startRide,drive,recover,crossing,chase,rideStats} from '../src/landscape/rally.mjs';
@@ -103,6 +103,22 @@ test('sample a real run at 24 fps without steering it or sweeping across a recov
     }
   }
   assert.deepEqual(r,reference);
+});
+
+test('pick camera cuts from the recorded action and keep their timing across a trim',()=>{
+  const frames=Array.from({length:96},(_,i)=>({next:i>=78?7:i>=50?4:i>=19?1:0,wet:i>=33,resets:0}));
+  const cuts=suggestAngles(frames,0,95);
+  assert.deepEqual(cuts.map(s=>[s.at,s.angle]),[[0,'chase'],[19,'side'],[50,'crane'],[78,'front']]);
+  const changed=changeAngle(cuts,40,'front');
+  assert.deepEqual([39,40,49,50,80].map(i=>cameraAt(changed,i)),['side','front','front','crane','front']);
+  assert.deepEqual(changeAngle(changed,40,null),cuts);
+  assert.equal(cameraAt(changeAngle(changed,0,'side'),0),'side');
+  assert.equal(cameraAt(cuts,0),'chase');
+  assert.equal(suggestAngles(frames,10,25).length,1);
+  const recovery=frames.map((r,i)=>({...r,resets:i>42?1:0}));
+  const returned=suggestAngles(recovery,0,95);
+  assert.equal(cameraAt(returned,43),'chase');
+  assert.ok(returned.every((s,i)=>!i||s.at-returned[i-1].at>=12));
 });
 
 test('hold at most 720 pictures and take the short turn across north',()=>{
@@ -241,6 +257,29 @@ test('open the race from a private landscape and hand back the original walk wit
   assert.equal(await file.failure(),null);
   await file.delete();
   assert.ok(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await button('angle').selectOption('crane');
+  await button('angles').locator('summary').tap();
+  await button('suggest').tap();
+  assert.equal(await button('edit').isChecked(),true);
+  assert.ok(await button('list').locator('option').count()>1);
+  await button('undo').tap();
+  assert.equal(await button('edit').isChecked(),false);
+  assert.equal(await button('angle').inputValue(),'crane');
+  await button('edit').check();
+  await button('seek').fill('36');
+  await button('angle').selectOption('side');
+  const timeline=button('list').locator('option:enabled');
+  assert.deepEqual(await timeline.allTextContents(),['1 · Overhead','36 · Alongside']);
+  await button('seek').fill('35');
+  assert.equal(await button('angle').inputValue(),'crane');
+  await button('list').selectOption('1');
+  assert.equal(await button('seek').inputValue(),'36');
+  await button('remove').tap();
+  assert.equal(await button('angle').inputValue(),'crane');
+  await button('undo').tap();
+  assert.equal(await button('angle').inputValue(),'side');
+  assert.ok(await page.locator('[data-trip]').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await button('angles').locator('summary').tap();
   await button('marks').selectOption({label:'Finish'});
   await button('play').tap();
   await button('count').filter({hasText:'Next gate 1'}).waitFor();

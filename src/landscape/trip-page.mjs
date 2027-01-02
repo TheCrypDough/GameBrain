@@ -94,6 +94,22 @@ function rideControls(race){
         <label class="tr-gates"><input type="checkbox" data-ride-gates> Show gates</label>
         <button type="button" data-ride-still>Save PNG</button>
       </div>
+      <details class="tr-film-range" data-ride-angles>
+        <summary data-ride-layout>Edit angles</summary>
+        <div class="tr-line">
+          <label class="tr-gates"><input type="checkbox" data-ride-edit> Use cuts</label>
+          <button type="button" data-ride-suggest>Suggest cuts</button>
+          <button type="button" data-ride-undo disabled>Undo</button>
+        </div>
+        <p data-ride-tip hidden></p>
+        <div data-ride-layers hidden>
+          <label>Jump to shot
+            <select data-ride-list></select>
+          </label>
+          <button type="button" data-ride-remove>Remove this cut</button>
+        </div>
+        <p>Suggestions need one second and cover the full replay. Turn cuts off to try one camera. Leaving review clears the edit.</p>
+      </details>
       </div>
       ${race?'':`<details class="tr-film-range" data-ride-film hidden>
         <summary>Make a clip</summary>
@@ -108,7 +124,7 @@ function rideControls(race){
           <button type="button" data-ride-watch>Preview trim</button>
           <button type="button" data-ride-print>Save video</button>
         </div>
-        <p>Silent · 24 fps · MP4 or WebM. Uses this camera and gate setting. Save before leaving.</p>
+        <p>Silent · 24 fps · MP4 or WebM. Uses your camera choices and gate setting. Save before leaving.</p>
       </details>
       <div data-ride-progress hidden>
         <button type="button" data-ride-cancel>Cancel export</button>
