@@ -7363,8 +7363,9 @@ export function screeningEditPage(project, source, settings) {
   return layout('Revise this moment', `
     <div class="${settings.experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
       <h1>Revise this moment</h1>${markedScreening(base, review, !settings.experiment?.direction)}</div>
-    ${source.viewer && !settings.experiment ? `<section class="panel">
-      <a href="${base}/revisions/${e(review.revisionId)}/first-screening?response=${e(review.noteId)}">Return to the viewer’s mark</a>
+    ${!settings.experiment ? `<section class="panel" data-copy-mark>
+      ${source.viewer?`<a href="${base}/revisions/${e(review.revisionId)}/first-screening?response=${e(review.noteId)}">Return to the viewer’s mark</a>`:
+        `<a href="${base}/canvas?studioWork=retest.${e(review.noteId)}">Plan a retest with the crew</a>`}
       <h2>Try one change privately</h2>
       ${copyScreeningAction(base, review, settings.copyId)}
     </section>` : ''}
@@ -7611,7 +7612,7 @@ export function joinPage(p,id,model){
 }
 
 export function cutPage(project, { cut, feedback, script, trims, scene, landscape, opening, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
-  cueTrials = [], canCompare, screening, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
+  cueTrials = [], canCompare, screening, screenedMark, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -7653,6 +7654,16 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
       ${scene ? `<a href="${base}/actors/${e(scene.take)}/stage/${e(scene.id)}">Source scene · Scene ${scene.number}</a>` : ''}
       ${highlight ? `<a href="${base}/encounters/${e(highlight.take)}/runs/${e(highlight.run)}/clips/${e(highlight.id)}">Source highlight · Clip ${highlight.number}</a>` : ''}
       ${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
+    ${screenedMark?`<section class="panel" data-screened-mark data-guide-clear>
+      <h2>Review copy</h2>
+      <p>Original screening · <bdi>${e(screenedMark.label)}</bdi> · ${(screenedMark.ms/1000).toFixed(3)} s · Shot ${screenedMark.clip}</p>
+      <div class="row">
+        ${bloodshot&&screenedMark.focus?`<a class="action" data-edit-mark
+          href="${path}/bloodshot?rate=${screenedMark.focus.rate}#shot-${screenedMark.clip-1}-${screenedMark.focus.offset}-${screenedMark.stamp}">Edit at frame ${screenedMark.focus.frame}</a>`:''}
+        <a href="${base}/canvas?note=${e(screenedMark.id)}">Replay original mark</a>
+        <a href="${base}/content?note=${e(screenedMark.id)}">Direction &amp; alternate cuts</a>
+      </div>
+    </section>`:''}
     ${experiment ? `<section class="panel film-direction" id="screening-copy">
       ${experimentSummary(base, experiment, true)}
       <div><h2>${experiment.path ? 'Edit the outcome' : 'Edit a copy of the screening'}</h2>

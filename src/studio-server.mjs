@@ -4048,7 +4048,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const findingId = url.searchParams.get('finding');
           let note = noteId && store.canvasNote(projectId, noteId);
           if (noteId !== null && !note) throw new StudioError('This Canvas note is unavailable in this project.', 404);
-          if (note) note.experiment = store.releaseExperiment(projectId, noteId);
+          if(note){
+            note.experiment=store.releaseExperiment(projectId,noteId);
+            if(note.source==='preview'&&note.position_ms!==null&&!note.experiment)
+              note.canRecut=note.position_ms<store.content.recutDuration(projectId,note.revision_id);
+          }
           if (questionId !== null) {
             if (note) throw new StudioError('Choose one Canvas post.');
             note = store.canvasQuestionView(projectId, questionId);
@@ -8195,6 +8199,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; connect-src 'self'; script-src '${guideHash}' '${filmCueHash}'`);
             const details = content.details(projectId, cutId);
             details.bloodshot=!!libraryFiles;
+            if(!details.experiment)details.screenedMark=content.screeningMark(projectId,cutId,details);
             details.filmCueHash=filmCueHash;
             details.filmedDialogue=content.stageCaptions(projectId,cutId);
             const scope = store.missions.scope(projectId);
