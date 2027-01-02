@@ -11,14 +11,19 @@ export async function matchRoute([,p,id,v],tools){
     const choices=fields.picks.split(',').map(value=>'set='+value);
     return redirect(response,path+'?'+choices.join('&')+'#decision-'+note);
   }
+  const screening=id&&query.size===1&&query.get('keepers')==='1';
+  if(screening&&!libraryFiles?.checkFootage)throw new StudioError('Connect the private Library on this host first.',409);
+  if(screening&&request.method==='POST'){
+    const fields=await formData(request,2048,['request','selected']);
+    const placed=await store.takes.placeKeepers(p,id,version,fields,(...args)=>libraryFiles.checkFootage(...args),check);
+    return redirect(response,base+'/'+id+'/'+placed+'#shoot');
+  }
   if(request.method!=='GET')throw new StudioError('Open a shot comparison to continue.',405);
   if(id&&query.size===1&&query.has('crew')){
     const note=query.get('crew');
     const rows=store.matches.replies(p,note,id,version,project.media==='game');
     return tools.reply(response,{id:note,rows});
   }
-  const screening=id&&query.size===1&&query.get('keepers')==='1';
-  if(screening&&!libraryFiles?.checkFootage)throw new StudioError('Connect the private Library on this host first.',409);
   const picks=query.getAll('set');
   const use=query.get('use');
   if(!screening&&(query.has('use')?(!id||query.size!==1||!use):picks.length!==query.size)||(!id&&picks.length))throw new StudioError('Choose the reference sets from one board.');

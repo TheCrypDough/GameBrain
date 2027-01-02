@@ -1,4 +1,10 @@
-import {sameDirection} from './takes.mjs';
+import {isDeepStrictEqual} from 'node:util';
+
+export function sameDirection(source,current){
+  const selected=current.shots.find(s=>s.id===source.shot.id);
+  const look=s=>[s.title,s.picture,s.notes,s.still?.id,s.standIn];
+  return Boolean(selected&&source.board.format===current.format&&isDeepStrictEqual(look(selected),look(source.shot)));
+}
 
 // A single shot log scan for a selected version or the current project.
 // Keep board + shot identity even when two boards share a placement id.

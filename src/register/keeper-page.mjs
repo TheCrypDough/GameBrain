@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {decisions,stages} from './takes.mjs';
 
 const seconds=n=>Number((n/1000).toFixed(3))+' s';
@@ -64,6 +65,12 @@ export function keeperPage(view,e){
             <button type="button" class="quiet" data-next disabled>Next</button>
           </div>
           <p data-count></p>
+          ${ready.length?`<form data-place method="post" action="${path}?keepers=1">
+            <input type="hidden" name="request" value="${randomUUID()}">
+            <input type="hidden" name="selected" value="" autocomplete="off">
+            <button disabled>Place selected keepers</button>
+            <small>Fills open shots in a new version. You can return to v${board.version}.</small>
+          </form>`:''}
         </section>
         <section aria-label="Shot choices">
           <div class="kr-picks">

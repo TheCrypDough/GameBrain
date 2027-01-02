@@ -159,6 +159,12 @@ Open **Shoot progress** on a storyboard. Read down the shots in edit order. The 
 
 Check and repair links follow the selected reference sets. Use **Compare selected sets** to refresh them. A clean comparison says nothing about a missing prop in the actual footage. Rehearse the scene or open the rough cut options when every shot has a pinned clip.
 
+### Screen keepers together
+
+Open **Shoot progress → Screen keepers** when a shot has a waiting keeper. Play one shot, open **Trim & note** to try a marked moment, or choose **Select full takes** and then **Screen selection**. Add a motion test only when you want to include it. Clear picks to hear just the existing trims. Playback starts muted. The strip shows the shot order and marks skipped positions with dots. Pause, scrub or step to the next shot. This is a browser preview, so the next clip may take a moment to load.
+
+**Place selected keepers** fills only the chosen openings in a single new version. The button shows the number of new placements. The studio checks the current board, the exact keeper decisions and the pinned files again. If a decision or source has changed, reopen Shoot progress before choosing again. Existing clips stay put, even if one needs to be pinned again. The earlier version is still available. After placement check the original reference sets in **Match shots** and use **Rough cut options** when all shots have footage.
+
 ### Plan a shot with the crew
 
 In **Shoot progress**, pick any shot and select **Draft a shot plan**. The studio suggests the first gap without a keeper. The Film Director proposes a rehearsal. The Continuity Editor checks a detail. The Asset Librarian looks for a way to reuse work. A Supervising Sound Editor proposes a listening test, or a Gameplay Designer checks how control returns after watching or skipping.

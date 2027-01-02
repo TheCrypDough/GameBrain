@@ -148,6 +148,26 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
     return save(boardId,version+1,content);
   }
 
+  // Each accepted placement is written in the transaction with its review.
+  // A screening fills gaps only. The single-take editor can replace footage.
+  function placeRows(p,id,expected,rows,emptyOnly){
+    if(!db.isTransaction)throw new Error('Place the take with its review.');
+    const board=get(p,id);
+    if(board.version!==expected||!rows.length||new Set(rows.map(r=>r.shot)).size!==rows.length)
+      throw new StudioError('Reopen the current storyboard first.',409);
+    let changed=false;
+    for(const {shot:shotId,file,start_ms:start,end_ms:end} of rows){
+      const shot=board.shots.find(s=>s.id===shotId),source=mediaVersion(p,file,videos,'footage');
+      if(!source||!shot||emptyOnly&&shot.video)throw new StudioError('Reopen the current storyboard first.',409);
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>3600000||end-start<100)
+        throw new StudioError('Check the trim on this take.');
+      if(shot.video?.id===source.id&&shot.video.start===start&&shot.video.end===end)continue;
+      shot.video={...source,start,end};
+      changed=true;
+    }
+    return changed?save(id,expected+1,boardContent(board)):board.version;
+  }
+
   function fromSource(projectId,id,fields,shots){
     if(!db.isTransaction)throw new Error('Save the sequence and its origin together.');
     project(projectId);
@@ -171,16 +191,11 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
       return fromSource(projectId,randomUUID(),fields,shots);
     },
     // Preserve the exact placement, still, cues and every other take.
-    placeTake(p,id,expected,shotId,versionId,start,end){
-      if(!db.isTransaction)throw new Error('Place the take with its review.');
-      const board=get(p,id);
-      const shot=board.shots.find(s=>s.id===shotId),source=mediaVersion(p,versionId,videos,'footage');
-      if(!source||!shot||board.version!==expected)throw new StudioError('Reopen the current storyboard first.',409);
-      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>3600000||end-start<100)
-        throw new StudioError('Check the trim on this take.');
-      if(shot.video?.id===source.id&&shot.video.start===start&&shot.video.end===end)return board.version;
-      shot.video={...source,start,end};
-      return save(id,expected+1,boardContent(board));
+    placeTake(p,id,expected,shot,file,start_ms,end_ms){
+      return placeRows(p,id,expected,[{shot,file,start_ms,end_ms}],false);
+    },
+    placeKeepers(p,id,expected,rows){
+      return placeRows(p,id,expected,rows,true);
     },
     placeStoryFilm(projectId,id,versionId,trims){return placeFilm(projectId,id,versionId,trims,4)},
     fromStoryRoute(projectId,fields,shots,versionId,trims){

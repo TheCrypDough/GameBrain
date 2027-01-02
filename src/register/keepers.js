@@ -13,6 +13,14 @@ function update(){
   play.disabled=!chosenRows.length;
   get('[data-count]').textContent=chosenRows.length+' of '+slots.length+' shots · '+seconds(run)+
     (tests?' · Motion tests included · '+tests:'')+(slots.length>chosenRows.length?' · Skips empty and unselected shots.':'');
+  const form=get('[data-place]');
+  if(form){
+    const picks=slots.filter(chosen).map(r=>r.querySelector('input').value);
+    form.elements.selected.value=picks.join(',');
+    const action=form.querySelector('button');
+    action.disabled=!picks.length;
+    action.textContent=picks.length?'Place '+picks.length+' keeper'+(picks.length===1?'':'s')+' on a new version':'Place selected keepers';
+  }
   const tape=get('.kr-tape');
   tape.replaceChildren();
   for(const row of slots){
@@ -163,6 +171,12 @@ get('[data-full]')?.addEventListener('click',()=>{
 get('[data-clear]')?.addEventListener('click',()=>{
   for(const box of root.querySelectorAll('li input'))box.checked=false;
   reset();
+});
+get('[data-place]')?.addEventListener('submit',event=>{
+  if(!event.currentTarget.elements.selected.value)return event.preventDefault();
+  close();
+  event.currentTarget.querySelector('button').disabled=true;
+  now.textContent='Checking the selected files…';
 });
 window.addEventListener('pageshow',reset);
 reset();
