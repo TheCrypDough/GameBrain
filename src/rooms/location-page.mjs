@@ -43,7 +43,7 @@ function editor(survey){
         <div class="fl-row">
           <button class="action" data-preview>Watch climb</button><button data-reverse>Start upstairs</button>
           <button data-restart>Reset</button>
-          <label>Light<select data-time><option value="afternoon">Day</option><option value="sunset">Sunset</option><option value="blue">Dusk</option></select></label>
+          <label>Light<select data-time><option value="afternoon">Day</option><option value="sunset">Sunset</option><option value="blue">Dusk</option><option value="lantern">Stair lights</option></select></label>
         </div>
         <p class="fl-tip">Drag to look. Use the thumb pad or W A S D to move. Q and E turn. Try coming back down.</p>
       </section>

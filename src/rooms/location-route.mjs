@@ -24,7 +24,7 @@ export function advance(stage,pose,input){
 export function route(stage,fields){
   const {flight,down,light,lens,input}=fields??{};
   const leg=stage.flights[flight];
-  if(!Number.isInteger(flight)||!leg||typeof down!=='boolean'||!['afternoon','sunset','blue'].includes(light)||
+  if(!Number.isInteger(flight)||!leg||typeof down!=='boolean'||!['afternoon','sunset','blue','lantern'].includes(light)||
       ![65,81,96].includes(lens)||input!==null&&(!Array.isArray(input)||input.length<1||input.length>=limit))throw invalid();
   const frames=[];
   if(input===null){

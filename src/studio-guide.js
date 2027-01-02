@@ -1151,6 +1151,7 @@
     ['Record your own', 'Record my walk starts from the selected landing. Walk, turn and stop at the image you want a player to find. Undo recording brings back the last move.', '[data-route-editor] #record'],
     ['Keep the camera move', 'Save this route at 24 frames a second. Changing the lens or light creates a new take when you save again.', '[data-route-editor] #keep'],
     ['Make a movie', 'Render a saved route in silence or with footsteps. Pause to draw a frame note or match that moment in 3D. Save again after changing the light to compare the two films.', '[data-walk-film]'],
+    ['Compare a look', 'Change the lens or light on a saved route. Drag the divider or use the buttons to compare at the same picture. Playback shows the trial. Reset or save separately.', '#look-match'],
     ['Ask about this moment', 'Pause a saved route. Ask the location team to check a lens, lighting, the way through or the moment you take control. The team receives measurements only.', '[data-picture-crew]'],
     ['Keep a working scene', 'Open this set in another editor saves one ZIP. Use Film in the Godot project and choose Walk here on any picture. You can also edit levels in Blender or take the models to your engine.', '[data-set-kit]'],
     ['Give someone the camera', 'Use a saved route for a game on Canvas. The player can follow the marks, match the last shot or take control while watching. Review all the geometry before making a copy.', '[data-walk-game]']]);

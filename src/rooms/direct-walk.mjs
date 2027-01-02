@@ -24,12 +24,91 @@ function invite(){
   crew.textContent='Ask the location team · Picture '+(index+1);
 }
 const board=$('stage'),state={walking:false};
-let light,engine,frames=[],index=0,previous=null;
+let engine,frames=[],index=0,previous=null;
 let tick=0,play=null,recording=null;
 const controls=movement($,state,{within:root,refresh:paint,pause:hold});
 const keep=$('keep'),button=keep.querySelector('button');
 let pauseFilms;
 const changes=()=>JSON.stringify(data)!==original;
+const over=$('look-before-image'),wipe=$('look-wipe');
+const sameMove=()=>initial.fields&&data.flight===initial.fields.flight&&data.down===initial.fields.down&&data.input===initial.fields.input;
+const trial=()=>!recording&&sameMove()&&(data.lens!==initial.fields.lens||data.light!==initial.fields.light);
+const before=document.createElement('canvas');
+let cached=null;
+function nameOf({lens,light}){
+  const label=Array.from($('light').options).find(o=>o.value===light).textContent;
+  return lens+'° · '+label;
+}
+function reveal(){
+  if(!wipe||!trial()||play!==null||!cached){over.hidden=true;return;}
+  const percent=Number(wipe.value),w=before.width,h=before.height,edge=Math.round(w*percent/100);
+  if(over.width!==w||over.height!==h){over.width=w;over.height=h;}
+  const g=over.getContext('2d');
+  g.clearRect(0,0,w,h);
+  if(edge)g.drawImage(before,0,0,edge,h,0,0,edge,h);
+  if(percent>0&&percent<100){
+    const size=Math.max(1,Math.round(w/560));
+    g.fillStyle='#20170d88';g.fillRect(edge-size,0,3*size,h);
+    g.fillStyle='#ffdc9c';g.fillRect(edge,0,size,h);
+  }
+  over.hidden=!percent;
+  wipe.setAttribute('aria-valuetext',percent+'% saved, '+(100-percent)+'% new');
+  for(const [key,value] of [['before',100],['split',50],['after',0]])
+    $('look-'+key).setAttribute('aria-pressed',String(percent===value));
+}
+function drawLook(pose,width,height){
+  if(trial()&&play===null){
+    // Keep one small raster of this exact pose. Moving the divider never
+    // recreates the renderer, replays the route or resamples the camera.
+    const stamp=index+'/'+Math.round(width)+'/'+Math.round(height);
+    if(cached!==stamp){
+      engine.relight(initial.fields.light);
+      engine.draw({...pose,fov:initial.fields.lens},width,height);
+      before.width=board.width;before.height=board.height;
+      before.getContext('2d').drawImage(board,0,0);
+      cached=stamp;
+    }
+  }
+  engine.relight(data.light);
+  engine.draw(pose,width,height);
+  reveal();
+}
+function compare(){
+  if(!wipe)return;
+  const visible=trial();
+  $('look-match').hidden=!visible;
+  button.textContent=visible?'Save new look':'Save route';
+  if(!visible){
+    cached=null;over.hidden=true;wipe.value=50;
+    before.width=over.width=1;
+    return;
+  }
+  $('look-left').textContent='Saved · '+nameOf(initial.fields);
+  $('look-right').textContent='New · '+nameOf(data);
+  if(wipe.value==='100')wipe.value=50;
+}
+if(wipe){
+  wipe.oninput=()=>{if(play!==null){hold();paint();}else reveal();};
+  for(const [key,value] of [['before',100],['split',50],['after',0]])
+    $('look-'+key).onclick=()=>{wipe.value=value;wipe.oninput();};
+  $('look-reset').onclick=()=>{
+    hold();data=initial.fields;setup(index);
+    $('lens').focus({preventScroll:true});
+  };
+}
+for(const option of root.querySelectorAll('[data-trial]')){
+  option.onclick=()=>{
+    if(changes()||recording)return;
+    hold();
+    const value=option.dataset.trial;
+    const key=Number(value)?'lens':'light';
+    data={...data,[key]:key==='lens'?Number(value):value};
+    setup(Number(option.dataset.atPicture)-1);
+    board.scrollIntoView({block:'center'});
+    wipe.focus({preventScroll:true});
+  };
+}
+
 function message(text){$('cue').textContent=text;}
 function sync(){
   const newer=changes(),active=!!recording;
@@ -46,21 +125,24 @@ function sync(){
   button.disabled=active||!!initial.fields&&!newer;
   keep.elements.record.value=JSON.stringify(data);
   versions.disabled=active;
-  invite();
+  compare();invite();
 }
-function setup(){
+let routed=null;
+function setup(picture=0){
   for(const k of keys)$(k).value=k==='down'?data.down?'down':'up':data[k];
-  ({frames}=route(stage,data));
-  index=0;state.pose={...frames[0]};
-  $('scrub').max=frames.length-1;$('scrub').value=0;
-  if(!engine||light!==data.light){
-    engine?.dispose();
-    light=data.light;
+  if(routed&&routed.input===data.input&&routed.flight===data.flight&&routed.down===data.down){
+    if(routed.lens!==data.lens)frames=frames.map(p=>({...p,fov:data.lens}));
+  }else ({frames}=route(stage,data));
+  routed=data;
+  index=Math.min(picture,frames.length-1);state.pose={...frames[index]};
+  $('scrub').max=frames.length-1;$('scrub').value=index;
+  $('watch').textContent=index>0&&index<frames.length-1?'Continue':'Play route';
+  if(!engine){
     const quality=innerWidth<720?'fast':'full';
-    engine=world(board,stagePlan(stage),{quality,time:light,geometry:architecture(stage,quality)});
+    engine=world(board,stagePlan(stage),{quality,time:data.light,geometry:architecture(stage,quality)});
   }
   sync();paint();
-  message((data.input?'Recorded walk':'Automatic move')+' · '+frames.length+' frames at 24 fps. Try a different lens or light.');
+  message(trial()?'Drag to compare. Playback shows the new look. Save to keep it as a separate route.':(data.input?'Recorded walk':'Automatic move')+' · '+frames.length+' frames at 24 fps. Try a different lens or light.');
 }
 function paint(){
   if(!tick&&!document.hidden&&engine)tick=requestAnimationFrame(draw);
@@ -112,7 +194,7 @@ function draw(time){
   const width=board.clientWidth,h=board.clientHeight;
   if(width&&h){
     const ratio=Math.min(devicePixelRatio,1280/width,900/h);
-    engine.draw(state.pose,width*ratio,h*ratio);
+    drawLook(state.pose,width*ratio,h*ratio);
   }
   if(recording||play!==null)paint();
 }
@@ -146,7 +228,7 @@ for(const k of keys)$(k).onchange=()=>{
   hold();
   if(k==='flight'||k==='down')automatic();
   data={...data,[k]:k==='down'?$(k).value==='down':k==='light'?$(k).value:Number($(k).value)};
-  setup();
+  setup(k==='lens'||k==='light'?index:0);
 };
 versions.onchange=()=>{
   const id=versions.value;versions.value=version;
@@ -160,7 +242,11 @@ let submitting=false;
 window.addEventListener('beforeunload',e=>{
   if(!submitting&&(recording||changes())){e.preventDefault();e.returnValue='';}
 });
-keep.addEventListener('submit',()=>{submitting=true;});
+keep.addEventListener('submit',()=>{
+  keep.elements.picture.disabled=!trial();
+  keep.elements.picture.value=String(index+1);
+  submitting=true;
+});
 window.addEventListener('pageshow',()=>{submitting=false;paint();});
 window.addEventListener('pagehide',e=>{if(!e.persisted)engine?.dispose();});
 new ResizeObserver(paint).observe(board);

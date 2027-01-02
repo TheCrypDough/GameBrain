@@ -95,7 +95,32 @@ export function architecture({layers,flights},quality='full',splitCeilings=false
   return scene;
 }
 
-export function stagePlan({layers}){
+// A renderer with indirect light sees considerably less sky through the
+// floor opening than the realtime view. Two editable, diffused bounces
+// light the risers from the lower room and the top landing.
+export function stairFill(set,time){
+  const [color,gain]={afternoon:['#fff1de',1],sunset:['#ffdaac',.83],blue:['#c6dcff',.45],lantern:['#ffca85',1.1]}[time];
+  const spots=set.flights.flatMap((f,i)=>[false,true].map(upper=>{
+    const [east,north]=through(f,upper?-.18:.16,(upper?-.04:-.37)*f.run);
+    const fraction=upper?.81:.36;
+    const [x,n]=through(f,0,(fraction-.5)*f.run);
+    const h=f.base+(upper?f.rise+1:Math.min(f.rise-.27,.15*f.rise+2.23));
+    const direction=[x-east,f.base+f.rise*fraction-h,north-n];
+    return {name:'Bounce_'+(i+1)+(upper?'_high':'_low'),color,watts:Math.round(gain*(upper?105:82)),
+      width:.94,height:.55,eye:[east,h,-north],forward:direction.map(n=>n/Math.hypot(...direction))};
+  }));
+  if(time==='lantern')for(const [i,f] of set.flights.entries()){
+    const [e,n]=through(f,-.28,-f.run/2-.22);
+    const [x,z]=through(f,.06,-f.run/2-.78);
+    const height=Math.min(f.rise-.42,2.42);
+    const direction=[x-e,-height,n-z];
+    spots.push({name:'Landing_'+(i+1),color,watts:62,width:.72,height:.55,
+      eye:[e,f.base+height,-n],forward:direction.map(v=>v/Math.hypot(...direction))});
+  }
+  return spots;
+}
+
+export function stagePlan({layers,flights}){
   const items=key=>layers.flatMap(({plan,base})=>plan[key].map(obj=>({...obj,levelBase:base})));
-  return {...layers[0].plan,walls:items('walls'),floors:items('floors'),props:items('props'),stops:[]};
+  return {...layers[0].plan,walls:items('walls'),floors:items('floors'),props:items('props'),stops:[],stairLights:stairFill({flights},'lantern')};
 }

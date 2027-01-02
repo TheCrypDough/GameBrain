@@ -12,6 +12,7 @@ function tests({prior,picture,after,next,light,lens}){
   const lights={
     day:'Try Day · Can you trace each change of level without waiting for motion?',
     sunset:'Try Sunset · Check whether a warm edge separates the way forward from a wall.',
+    lantern:'Try Stair lights · Check each tread against the darker landing before the handoff.',
     dusk:'Try Dusk · Check whether the landing still reads in silhouette.'
   };
   delete lights[light];

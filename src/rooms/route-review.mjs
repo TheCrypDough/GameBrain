@@ -9,7 +9,7 @@ export function routeKey(subject){
   return {id:match[1],picture:Number(match[2])};
 }
 
-const lightName={afternoon:'day',sunset:'sunset',blue:'dusk'};
+const lightName={afternoon:'day',sunset:'sunset',blue:'dusk',lantern:'lantern'};
 const position=v=>v.climb===null?'floor '+(v.level+1):'stairs '+(v.climb+1);
 
 export const routeReview={

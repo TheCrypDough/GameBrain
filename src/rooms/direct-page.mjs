@@ -96,6 +96,29 @@ function kitPanel(base,take,exporter){
   </details>`;
 }
 
+// Only a known, bounded look can be auditioned. A suggestion never writes
+// controls, a new route or a URL. The creator must choose its button first.
+function trial(reply){
+  const prefix='Picture '+reply.picture+' · Try ';
+  if(!reply.body.startsWith(prefix))return '';
+  const line=reply.body.slice(prefix.length).split(' · ')[0];
+  const options=reply.author==='Cinematographer'?{'65°':65,'81°':81,'96°':96}:
+    reply.author==='Lighting Artist'?{Day:'afternoon',Sunset:'sunset',Dusk:'blue','Stair lights':'lantern'}:{};
+  if(!Object.hasOwn(options,line))return '';
+  return `<button type="button" data-trial="${options[line]}" data-at-picture="${reply.picture}">Try ${line} here</button>`;
+}
+
+function comparePanel(){
+  return `<div class="lw-match" id="look-match" hidden>
+    <div class="fl-row"><span id="look-left"></span><span id="look-right"></span></div>
+    <input type="range" id="look-wipe" min="0" max="100" value="50" aria-label="Reveal saved look from the left">
+    <div class="fl-row">
+      <button id="look-before">Saved</button><button id="look-split">Split</button><button id="look-after">New</button>
+      <button id="look-reset">Reset look</button>
+    </div>
+  </div>`;
+}
+
 function crewPanel(base,take,replies){
   if(!take)return '';
   return `<div class="lw-crew" id="location-team" hidden>
@@ -107,7 +130,7 @@ function crewPanel(base,take,replies){
       ${replies.map(r=>`<section><div class="fl-row">
         <button type="button" data-picture="${r.picture}">Picture ${r.picture}</button>
         <strong>${e(r.author)}</strong><a href="${base}/missions/${e(r.mission)}">Mission</a></div>
-        <p>${e(r.body)}</p></section>`).join('')}</details>`:''}
+        <p>${e(r.body)}</p>${trial(r)}</section>`).join('')}</details>`:''}
   </div>`;
 }
 
@@ -131,6 +154,7 @@ function directorPage({base,path,place,list,take,replies,clean,games,ready,films
         <section>
           <div class="fl-view">
             <canvas data-stage id="stage" tabindex="0" aria-label="3D set. Move with W A S D. Drag to look around. Q and E turn."></canvas>
+            <canvas id="look-before-image" width="1" height="1" aria-hidden="true" hidden></canvas>
             <output data-at id="at">${label}</output>
             <button id="cut" class="action" hidden>Stop</button>
             <div data-pad id="pad" aria-hidden="true" hidden><div data-knob id="knob"></div></div>
@@ -140,6 +164,7 @@ function directorPage({base,path,place,list,take,replies,clean,games,ready,films
             <input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Route frame">
             <output id="clock"></output>
           </div>
+          ${take?comparePanel():''}
           <p role="status" id="cue"></p>
           ${crewPanel(base,take,replies)}
         </section>
@@ -147,14 +172,14 @@ function directorPage({base,path,place,list,take,replies,clean,games,ready,films
           <div class="fl-fields">
             <label>Staircase<select id="flight">${options.join('')}</select></label>
             <label>Start<select id="down"><option value="up">Below</option><option value="down">Above</option></select></label>
-            <label>Light<select id="light"><option value="afternoon">Day</option><option value="sunset">Sunset</option><option value="blue">Dusk</option></select></label>
+            <label>Light<select id="light"><option value="afternoon">Day</option><option value="sunset">Sunset</option><option value="blue">Dusk</option><option value="lantern">Stair lights</option></select></label>
             <label>Field of view<select id="lens"><option value="65">65° · Close</option><option value="81" selected>81° · Walk</option><option value="96">96° · Wide</option></select></label>
           </div>
           <div class="fl-row"><button id="record" disabled>Record my walk</button>
             <button id="restore" hidden>Undo recording</button>
             <button id="auto" hidden>Use automatic move</button></div>
           <p id="instructions">Use the camera move above or record from this landing. Walk with the thumb pad or W A S D. Drag to look, or turn with Q and E. Up to 20 seconds. No microphone or screen recording.</p>
-          <form method="post" action="${path}" id="keep"><input type="hidden" name="record">
+          <form method="post" action="${path}" id="keep"><input type="hidden" name="record"><input type="hidden" name="picture" disabled>
             <button class="action" disabled>Save route</button></form>
           <p id="version">${take?'Changes save as a new route.':'Keep the route to make a film or a game.'}</p>
         </aside>
@@ -187,9 +212,11 @@ export async function directWalk([,p,id,key,action],tools){
   response.setHeader('Cache-Control','private, no-store');
   if(query.size)throw new StudioError('Open a route on a saved location.');
   if(request.method==='POST'&&!key){
-    const {record}=await formData(request,110000,['record']);
+    const {record,picture}=await formData(request,110000,['record'],['picture']);
     check();
-    return redirect(response,path+'/'+book.save(p,id,record));
+    if(picture!==undefined&&!/^[1-9]\d{0,2}$/.test(picture))throw new StudioError('Choose a picture from this new take.');
+    const saved=book.save(p,id,record,Number(picture??0));
+    return redirect(response,path+'/'+saved+(picture?'#picture-'+picture:''));
   }
   const printing=Boolean(tools.filmPrinter?.ready&&tools.libraryFiles);
   const links=rows=>rows.map(m=>({...m,review:!!tools.reviewMedia?.attachPin}));
