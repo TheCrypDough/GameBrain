@@ -27,6 +27,34 @@ function edits(first,line){
   </details>`;
 }
 
+function groupNotes(first,replies){
+  const groups=new Map();
+  for(const row of replies){
+    const text=first&&openingSuggestion(row);
+    // Group only verbatim alternatives. The explanations and any protections
+    // still belong to the named person and their original request.
+    const key=text||row;
+    if(!groups.has(key))groups.set(key,{text,notes:[]});
+    const body=text?row.body.slice(row.body.indexOf('\n')+1).replace(/^Why · /u,''):row.body;
+    groups.get(key).notes.push({author:row.author,body});
+  }
+  return [...groups.values()];
+}
+
+function proposal(saved,first,{text,notes},index){
+  const change=text&&text!==first;
+  const room=change&&saved.passage.length-first.length+text.length<=4000;
+  return `<article>
+    ${text?`<p class="story-rewrite" id="opening-${index}" dir="auto">${e(text)}</p>`:''}
+    ${text&&text===first?'<small>Keeps your original opening</small>':''}
+    ${change?edits(first,text):''}
+    ${room?`<button type="button" class="quiet" data-try-line="${e(text)}" aria-pressed="false" aria-describedby="opening-${index}">Try this opening</button>`:
+      change?'<small>This line would put the passage over 4,000 characters.</small>':''}
+    ${notes.map(note=>`<div class="story-reason"><strong>${e(note.author)}</strong>
+      <p dir="auto">${e(note.body)}</p></div>`).join('')}
+  </article>`;
+}
+
 function writingRoom(p,{saved,replies}){
   if(!saved)return '<small>After saving, ask the crew how the first words lead into the film and the game.</small>';
   const link='/studio/projects/'+p+'/canvas?studioWork=sampler.'+saved.id;
@@ -36,20 +64,10 @@ function writingRoom(p,{saved,replies}){
     <small>Start with timing and format. You can choose to include the first words on Canvas. Save any edits you want them to see first.</small>
     ${replies.length?`<h2>Notes on version ${saved.number}</h2>
       ${first?`<p>Your opening · <bdi>${e(first)}</bdi></p>`:''}
-      <small>The crew may introduce new facts. Check who acts, what changes and what the reader knows.</small>
-      <div class="story-replies">${replies.map(row=>{
-        const text=first&&openingSuggestion(row);
-        const room=text&&saved.passage.length-first.length+text.length<=4000;
-        return `<article>
-          <strong>${e(row.author)}</strong>
-          <p dir="auto">${e(row.body)}</p>
-          ${text&&text!==first?edits(first,text):''}
-          ${text&&text!==first?(room?`<button type="button" class="quiet" data-try-line="${e(text)}">Try this opening</button>`:
-            '<small>This line would put the passage over 4,000 characters.</small>'):''}
-        </article>`;
-      }).join('')}</div>
       <button type="button" class="quiet" data-original-line hidden>Restore my opening</button>
-      <small role="status" data-trial-note></small>`:''}
+      <small role="status" data-trial-note></small>
+      <small>Check who acts, what changes and what the reader knows. Matching proposals share one comparison.</small>
+      <div class="story-replies">${groupNotes(first,replies).map((group,i)=>proposal(saved,first,group,i)).join('')}</div>`:''}
   </section>`;
 }
 
