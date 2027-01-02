@@ -30,9 +30,10 @@
 .sc-breakdown details a { display:block; padding-inline-start:18px }
 .sc-breakdown details small { display:block }
 @media(max-width:680px){
-  .sc-breakdown .sb-filters { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) }
-  .sc-breakdown .sb-filters label:first-child { grid-column:1/-1; padding-right:68px; grid-row:1 }
-  .sc-breakdown .sb-filters button { grid-row:1; grid-column:2; justify-self:end }
+  .sc-breakdown .sb-filters { grid-template-columns:minmax(0,1fr) minmax(0,.5fr) auto }
+  .sc-breakdown .sb-filters label:first-child { grid-column:1/3; grid-row:1 }
+  .sc-breakdown .sb-filters label:nth-child(3) { grid-column:2/-1 }
+  .sc-breakdown .sb-filters button { grid-row:1; grid-column:3 }
   .sc-breakdown .sb-filters select { padding-inline:4px; text-overflow:ellipsis }
 }
 .script-desk { --page:#f8f4eb; --type:#201e1a; --edge:clamp(.85rem,2.5vw,1.7rem) }

@@ -1,4 +1,5 @@
 import {inspect,alignControls,pairLinks} from './inspect.js';
+import {motionStrip} from './strip.mjs';
 
 const page=document.querySelector('[data-take-log]');
 const pick=s=>page.querySelector(s);
@@ -73,9 +74,10 @@ function startPlayer(){
   const position=s=>s.offset+Number(scrub.value);
   const origin=s=>s.start+s.offset;
   const look=inspect(page);
+  const resetStrip=motionStrip(page,scrub,active,{stop,seek});
   const sync=alignControls(page,sides,cards,{stop,align,position});
   function align(a,b){
-    stop();
+    stop();resetStrip();
     const common=Math.min(a,b);
     for(const [i,s] of sides.entries())s.offset=(i?b:a)-common;
     const length=Math.min(...active().map(s=>s.end-origin(s)));

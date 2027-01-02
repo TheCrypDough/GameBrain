@@ -136,6 +136,8 @@ test('the breakdown team returns usable checks to this script and view only',{ti
   assert.equal(await el('#asset-team').evaluate(el=>el.open),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   const search=el('.sb-filters input');
+  const field=await search.boundingBox(),clear=await el('[data-clear]').boundingBox();
+  assert.ok(field.x+field.width<clear.x);
   await search.fill('Nothing');
   await el('[data-team-check][data-type=Wardrobe]').tap();
   assert.equal(await search.inputValue(),'');
