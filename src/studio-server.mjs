@@ -140,7 +140,7 @@ import {serveAtlas} from './figure/atlas-route.mjs';
 import {serveHighlight} from './encounter/clip-route.mjs';
 import {serveReplay} from './encounter/replay-route.mjs';
 import {landscapeMovie} from './landscape/movie-route.mjs';
-import {walkHTML} from './landscape/portable.mjs';
+import {walkHTML,handoffHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
 import {landscapeRuntime,blenderRuntime} from './landscape/runtime.mjs';
 import {createPerformanceExporter} from './figure/stage-blender.mjs';
@@ -782,7 +782,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|build-opening|movie|crew|opening\\.html|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|build-opening|movie|crew|handoff\\.html|opening\\.html|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(crew|build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2576,6 +2576,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response,action==='blender'?await blenderRuntime():await landscapeRuntime());
           }
           if(output){
+            if(output==='handoff.html'){
+              if(method!=='GET')throw new StudioError('Download from the saved movie.',405);
+              const pin=url.searchParams.get('movie'),n=url.searchParams.get('picture');
+              if(url.searchParams.size!==2||!pin||!/^[1-9]\d{0,2}$/u.test(n))
+                throw new StudioError('Choose a handoff in a saved movie.');
+              function current(){
+                if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                  throw new StudioError('Sign in again to download this handoff.',401);
+                const film=libraryFiles&&store.landscapeMovies.byPin(p,pin);
+                if(film?.take!==id||+n>film.frames)throw new StudioError('Choose a pinned movie in this project.',404);
+              }
+              current();
+              return await releaseLandscape(p,id,'play.html',{request,response,store,check:current},{
+                game:({data})=>handoffHTML(data,Number(n)),book:store.landscapes,filename:'GameBrain-handoff-'+n+'.html'
+              });
+            }
             if(url.search)throw new StudioError('Open a saved landscape.');
             if(output==='crew'){
               if(method!=='GET')throw new StudioError('Open the crew replies on a movie.',405);

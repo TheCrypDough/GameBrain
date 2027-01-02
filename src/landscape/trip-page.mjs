@@ -84,7 +84,7 @@ export function tripPanel(escape,data=null,rehearsing=false){
         <div class="tr-cross" aria-hidden="true"></div>
       </div>
       ${portable||rehearsing?'':previewBar()}
-      ${rehearsing&&!idea||portable&&!data.shots?'':`<section data-tr-opening hidden aria-label="Camera opening">
+      ${rehearsing&&!idea||portable&&!data.shots&&!data.handoff?'':`<section data-tr-opening hidden aria-label="Camera opening">
         <div class="tr-line">
           <button type="button">Pause opening</button>
           <button type="button" data-tr-step>Take control here</button>

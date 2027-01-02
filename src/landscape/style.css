@@ -38,8 +38,25 @@
 .ls .ls-movie p {line-height:1.5;margin:.5rem 0}
 .ls .ls-movie video {width:100%;aspect-ratio:16/9;border-radius:6px;background:#0e1618;margin:.6rem 0}
 .ls .ls-movie [hidden] {display:none}
+.ls .ls-movie video {display:block}
+.ls .ls-shot-strip {display:flex;gap:4px;margin-bottom:4px}
+.ls .ls-shot-strip button {min-width:0;flex:1 1 0;padding:.25rem .1rem;line-height:1.25;min-height:44px;background:#1c2724;color:#cee2db;border:0;border-bottom:3px solid #3a5a51;border-radius:4px 4px 0 0;font-size:.9rem}
+.ls .ls-shot-strip button span {display:block;white-space:nowrap;font-size:.79rem;font-weight:400;font-variant-numeric:tabular-nums}
+.ls .ls-shot-strip button[aria-current=true] {color:var(--accent);background:#322b21;border-bottom-color:var(--accent);font-weight:700}
+.ls .ls-shot-strip button:enabled:hover {color:white;background:#31453e}
+.ls .ls-cue {display:flex;align-items:center;gap:.25rem .6rem;flex-wrap:wrap;margin-top:3px}
+.ls .ls-cue [data-movie-position] {flex:auto}
+.ls .ls-cue button {padding:.52rem .72rem}
+.ls .ls-cue button:last-of-type {flex:1 0 auto}
+.ls .ls-review-links,.ls .ls-movie-files {display:flex;gap:.2rem 1rem;align-items:center;flex-wrap:wrap}
+.ls .ls-review-links a {font-size:.94rem}
+.ls .ls-match .ls-movie-files {gap:.45rem}
+.ls .ls-movie-files a {border-radius:6px;justify-content:center;flex:1 1 auto;padding:.4rem .58rem;border:1px solid #48635e;text-decoration:none;background:#1c2825;font-size:.91rem;color:#c7f2e7;font-weight:560}
+.ls .ls-movie-files a:hover {border-color:var(--accent)}
+.ls .ls-match [data-movie-prev],.ls .ls-match [data-movie-next] {border:1px solid #465a53;color:var(--ink);background:#1e2624;font-size:1rem;border-radius:6px}
+.ls .ls-match button:disabled {opacity:.55}
 .ls .ls-suggestions {padding:.55rem .75rem;border:1px solid var(--rule);border-radius:8px;margin:.7rem 0}
-.ls .ls-suggestions summary {padding:.55rem 0;cursor:pointer;color:var(--mint)}
+.ls .ls-suggestions summary {min-height:44px;padding:.55rem 0;cursor:pointer;color:var(--mint)}
 .ls .ls-suggestions article {border-top:1px solid var(--rule);padding:.8rem 0}
 .ls .ls-suggestions p {white-space:pre-wrap;overflow-wrap:anywhere}
 .ls .ls-match {padding:.2rem 0 .55rem}

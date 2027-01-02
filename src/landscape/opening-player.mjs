@@ -20,7 +20,7 @@ export function openingPlayer(root,paint,release){
   const toggle=panel.querySelector('button'),skip=panel.querySelector('[data-tr-skip]');
   const counter=panel.querySelector('span');
   const scrub=panel.querySelector('[data-tr-frame]'),take=panel.querySelector('[data-tr-step]');
-  let frames,frame,tick=0,epoch=0;
+  let frames,frame,tick=0,epoch=0,custom=false;
   function pause(){
     if(!frames)return;
     epoch++;
@@ -38,8 +38,9 @@ export function openingPlayer(root,paint,release){
   function finish(){
     if(!frames)return;
     const last=frames.at(-1);
+    const index=custom?frames.length-1:undefined;
     cancel();
-    release(last);
+    release(last,index);
   }
   function show(index){
     frame=index;
@@ -77,11 +78,13 @@ export function openingPlayer(root,paint,release){
   };
   function start(file,site,back=null){
     cancel();
-    frames=cameraFrames(file,site);
+    custom=!!file.handoff;
+    frames=custom?file.handoff:cameraFrames(file,site);
     if(!frames.length){cancel();return false;}
     scrub.max=String(frames.length);
     take.hidden=!!file.guest;
-    panel.querySelector('p').textContent=file.guest?'The last shot cuts to your meeting. Choose a reply or move to explore.':
+    panel.querySelector('p').textContent=custom?'Take control on picture '+frames.length+' or choose an earlier picture. Skip takes you to the planned handoff.':
+      file.guest?'The last shot cuts to your meeting. Choose a reply or move to explore.':
       'Slide to a picture and take control, or wait for the cut. Use W A S D or touch to move.';
     panel.hidden=false;
     root.classList.add('tr-opening');

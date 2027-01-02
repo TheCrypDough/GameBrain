@@ -329,7 +329,7 @@ export function fieldTrip(root,recording){
     const index=design?.picture;
     const matching=index!==undefined;
     manifest=recipe;
-    withOpening=!!opening&&design==='opening'&&!!recipe.shots?.length;
+    withOpening=!!opening&&design==='opening'&&!!(recipe.shots?.length||portable&&recipe.handoff?.length);
     data=readLand(recipe);
     plan=landSettings(data);
     grid=createGrid(plan);

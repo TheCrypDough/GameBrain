@@ -58,8 +58,9 @@ function matchControls(el,video,ref,enter,base,pinned){
   const {shots}=ref.data;
   const count=totalFrames(shots);
   const clamp=value=>Math.max(0,Math.min(value,count-1));
+  const strip=[...el('match').querySelectorAll('[data-movie-shot]')];
   const seek=el('seek'),position=el('position'),step=el('enter');
-  const notes=el('notes'),ask=el('ask');
+  const notes=el('notes'),ask=el('ask'),handoff=el('handoff');
   const visible=()=>!video.error&&!video.seeking&&video.readyState>=2;
   const current=()=>clamp(pictureFrame(video.currentTime,fps));
   let tick=0;
@@ -67,16 +68,23 @@ function matchControls(el,video,ref,enter,base,pinned){
     const valid=visible(),index=current();
     step.disabled=!valid;
     const id=pinned()?.id;
-    ask.hidden=notes.hidden=!valid||!video.paused||!id;
+    handoff.hidden=ask.hidden=notes.hidden=!valid||!video.paused||!id;
     if(notes.hidden){
       notes.removeAttribute('href');
       ask.removeAttribute('href');
+      handoff.removeAttribute('href');
     }else{
+      handoff.href=base+'/landscape/'+ref.id+'/handoff.html?movie='+id+'&picture='+(index+1);
+      handoff.textContent='Playable to '+(index+1)+' ↓';
+      handoff.title='Download an offline opening that gives control at picture '+(index+1);
+      handoff.setAttribute('aria-label','Download playable to picture '+(index+1)+' without cast or visitors');
       ask.href=base+'/canvas?studioWork=landing.'+ref.id+'.'+id+'.'+(index+1);
-      ask.textContent='Ask the crew about picture '+(index+1)+' ↗';
+      ask.textContent='Ask the crew ↗';
+      ask.setAttribute('aria-label','Ask the crew about picture '+(index+1));
       ask.title='Review a draft in Canvas about when to give the player control. Opens a new tab.';
       notes.href=base+'/content/frame-notes/'+id+'#landscape-'+index;
-      notes.textContent='Review frame '+index+' in Frame notes ↗';
+      notes.textContent='Frame notes ↗';
+      notes.setAttribute('aria-label','Frame notes for picture '+(index+1)+', review frame '+index);
       notes.title='Picture '+(index+1)+' is frame '+index+' in review. Notes start at frame 0. Opens a new tab.';
     }
     seek.disabled=video.readyState<1||!!video.error;
@@ -88,6 +96,11 @@ function matchControls(el,video,ref,enter,base,pinned){
     }
     let shot=0,last=shots[0].frames;
     while(index>=last&&shot+1<shots.length)last+=shots[++shot].frames;
+    for(const [i,button] of strip.entries()){
+      button.disabled=false;
+      const active=String(i===shot);
+      if(button.getAttribute('aria-current')!==active)button.setAttribute('aria-current',active);
+    }
     seek.value=String(index+1);
     position.textContent=`Shot ${shot+1} · Picture ${index+1} / ${count}`;
     seek.setAttribute('aria-valuetext',position.textContent);
@@ -97,6 +110,10 @@ function matchControls(el,video,ref,enter,base,pinned){
     video.pause();
     video.currentTime=(clamp(index)+.25)/fps;
     read();
+  }
+  for(const [i,button] of strip.entries()){
+    const start=totalFrames(shots.slice(0,i));
+    button.onclick=()=>jump(start);
   }
   function update(){
     cancelAnimationFrame(tick);
@@ -154,6 +171,7 @@ export function movieControls(root,ref,snapshot,hold,enter){
   matchControls(el,video,ref,index=>{hold();enter(index);},base,()=>film?.pinned?film:null);
 
   function display(){
+    el('how').hidden=!!film;
     if(el('print'))el('print').hidden=!!film;
     el('pin').hidden=!film||!!film.pinned;
     el('match').hidden=video.hidden=el('download').hidden=!film?.pinned;

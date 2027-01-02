@@ -2,7 +2,7 @@ import {keepWithPiece} from '../production/work-page.mjs';
 import {settingFields} from '../workspace/setting-fields.mjs';
 import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
-import {totalFrames} from './shots.mjs';
+import {totalFrames,fps} from './shots.mjs';
 import {castMenu,visitMenu} from './cast.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus,cameraMenus} from './crew.mjs';
@@ -94,33 +94,41 @@ function moviePanel(saved,printing,film,e){
   return `<section class="ls-movie" data-ls-movie="${e(JSON.stringify(film??null))}" aria-label="Landscape movie">
     <h2>Film · saved v${saved.version}</h2>
     <p class="ls-meta">${frames} frames · 24 fps · 1280 × 720 · Silent MP4</p>
-    <p>Render these saved shots into your Library. Save any new changes as a version first.</p>
+    <p data-movie-how>Render these saved shots into your Library. Save any new changes as a version first.</p>
     <video controls playsinline preload="metadata" data-movie-player aria-label="Rendered landscape movie" hidden></video>
     <div class="ls-match" data-movie-match hidden data-guide-clear>
+      <div class="ls-shot-strip" role="group" aria-label="Jump to a shot">
+        ${saved.data.shots.map(({frames},i)=>`<button type="button" data-movie-shot="${i}" aria-label="Start of shot ${i+1}, ${frames} frames" disabled>Shot ${i+1}<span>${Number((frames/fps).toFixed(2))} s</span></button>`).join('')}
+      </div>
       <div class="ls-actions">
         <button type="button" data-movie-prev aria-label="Previous movie frame" disabled>−1</button>
         <input type="range" min="1" max="${frames}" step="1" value="1" aria-label="Movie frame" data-movie-seek disabled>
         <button type="button" data-movie-next aria-label="Next movie frame" disabled>+1</button>
       </div>
-      <div class="ls-actions">
-        <button type="button" class="action" data-movie-enter disabled>Step into this frame</button>
+      <div class="ls-cue">
         <span data-movie-position></span>
+        <button type="button" class="action" data-movie-enter disabled>Step into this frame</button>
+      </div>
+      <div class="ls-review-links">
         <a data-movie-ask target="_blank" rel="noopener" hidden>Ask about control</a>
         <a data-movie-notes target="_blank" rel="noopener" hidden>Frame notes</a>
       </div>
+      <div class="ls-movie-files">
+        <a data-movie-handoff download hidden>Download playable</a>
+        <a data-movie-download download hidden>Full MP4 ↓</a>
+      </div>
+      <p>The playable file gives you control at this picture. It includes scenery only. Your full movie stays intact.</p>
       <details class="ls-suggestions" data-movie-suggestions>
         <summary>Crew replies</summary>
         <p role="status" data-movie-feedback></p>
         <div data-movie-results></div>
         <button type="button" class="quiet" data-movie-refresh>Refresh replies</button>
       </details>
-      <p>Explore the saved scenery at this moment. Restart returns to this frame. Your current edits stay in the editor.</p>
     </div>
     <div class="ls-actions">
       ${printing?'<button type="button" class="action" data-movie-print>Render MP4</button>':!film?
         '<p>Enable the local Library and film renderer to make a movie.</p>':''}
       <button type="button" class="action" data-movie-pin hidden>Pin this movie again</button>
-      <a data-movie-download download hidden>Download MP4</a>
       <button type="button" class="quiet" data-movie-cut hidden>Start a cut from these shots</button>
       <a data-movie-edit hidden>Open cut →</a>
     </div>
