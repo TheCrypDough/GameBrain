@@ -31,7 +31,8 @@ export function playRules(view,base,e){
   const {game,revision,id,version,canBuild}=view;
   const assignment=base+'/workspace/'+id;
   return `<article class="rp-page">
-    <nav><a href="${assignment}">← Assignment ${version}</a><a href="${assignment}/rules">Change rules</a></nav>
+    <nav>${view.back?`<a href="${e(view.back.link)}#piece-work">← Production plan v${view.back.version}</a>`:''}
+      <a href="${assignment}">← Assignment ${version}</a><a href="${assignment}/rules">Change rules</a></nav>
     ${controls(game,e)}
     ${invitePanel(view,base,e)}
     <section class="rp-deliver">

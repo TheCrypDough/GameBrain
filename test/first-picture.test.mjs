@@ -128,6 +128,101 @@ test('play a late entry on a phone, then open its exact settings and reset to th
   assert.deepEqual(errors,[]);
 });
 
+test('a tuned game and its crew commit together, cannot be adopted and keep private reward text out of comparisons',async t=>{
+  const {store,p,other,send}=await studio(t);
+  const {production,workflows}=store;
+  const plan=production.save(p,{id:uuid(),parent:null,vision:'Keep it private',outputs:[
+    firstOutput('game'),{...firstOutput('game'),name:'Second'},firstOutput('film')]});
+  const [piece,second,film]=plan.outputs;
+  const start=piece=>base(p)+'/workspace/challenge?genre=runmap&piece='+piece.id;
+  const request=uuid(),settings={rooms:5,seed:677,reward:'Secret lantern',keeps:'Hidden stone'};
+  const choice={request,fields:JSON.stringify(settings),production:piece.id};
+  const records=()=>production.work.list(p,piece.id).rows;
+  const keep=async()=>send(start(piece),choice);
+  assert.equal((await send(start(film),{...choice,production:film.id})).status,400);
+  assert.equal((await send(start(second),choice)).status,400);
+  assert.equal((await send(start(piece).replace(p,other),choice)).status,404);
+  assert.throws(()=>production.work.keepRules(p,piece.id,request,token=>{
+    workflows.rules.start(p,{request,key:'runmap',fields:settings},token);
+    throw new Error('Stop after team save');
+  }),/Stop after team/);
+  assert.equal(workflows.history(p).items.length,0);
+  assert.deepEqual(records(),[]);
+  const result=await keep();
+  assert.equal(result.status,303);
+  const [saved]=records(),id=saved.versionId;
+  assert.equal(saved.kind,'rules');
+  assert.equal(saved.href,result.headers.get('location'));
+  assert.equal((await keep()).headers.get('location'),saved.href);
+  assert.equal((await send(start(second),{...choice,production:second.id})).status,409);
+  assert.equal((await send(start(piece),{request,fields:choice.fields})).status,409);
+  assert.equal(workflows.ruleGames.open(p,id).game.settings.reward,settings.reward);
+  assert.equal(production.work.atStart(p,plan.id).get(piece.id).versionId,id);
+  const link=base(p)+'/production/'+plan.id+'/'+piece.id;
+  const picture=await send(link+'/picture?work='+saved.id);
+  assert.equal(picture.status,200);
+  assert.doesNotMatch(await picture.text(),/Secret lantern|Hidden stone|Keep it private/);
+  production.record(p,piece.id,{id:uuid(),stage:'study',result:'revise',proof:'work',label:saved.id,where:'Studio',
+    observed:'Five rooms are short.',keep:'Keep the key.',next:'Try nine rooms.'});
+  const [note]=production.output(p,piece.id).notes;
+  assert.equal(note.evidence.versionId,id);
+  assert.doesNotMatch(JSON.stringify(note.evidence),/Secret lantern|Hidden stone/);
+  const standalone={request:uuid(),fields:choice.fields};
+  assert.equal((await send(start(piece),standalone)).status,303);
+  assert.equal((await send(start(piece),{...standalone,production:piece.id})).status,409);
+  assert.deepEqual(records(),[saved]);
+  const changed={...settings,rooms:9};
+  const {verify}=await import('../src/rule-lab/checks.mjs');
+  const {facts}=verify('runmap',changed);
+  const draft={request:uuid(),settings:changed,facts,wire:false,solution:false,replace:true};
+  const next=production=>send(base(p)+'/workspace/'+id+'/rules',{data:JSON.stringify({...draft,production})});
+  assert.equal((await next(second.id)).status,409);
+  assert.equal((await next(piece.id)).status,201);
+  assert.equal((await next(piece.id)).status,201);
+  assert.equal((await next(undefined)).status,409);
+  assert.equal(records().length,2);
+  const [latest]=records();
+  const {comparison:[a,b]}=production.work.pair(p,piece.id,saved.id,latest.id);
+  assert.equal(a.settings.Rooms,'5');
+  assert.equal(b.settings.Rooms,'9');
+  assert.equal(workflows.history(p).items.length,3);
+  assert.equal(store.missions.list(p,1).length,0);
+});
+
+test('a creator reopens two starting boards after editing the rules and returns to one move review',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {store,origin,accessKey}=await studio(t),p=make(store,'A racing game with five gates.');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(10000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s);
+  await page.goto(origin+base(p)+'/idea');
+  await el('[data-first-picture] [type=submit]').tap();
+  assert.ok(await el('input[name=production]').isChecked());
+  await el('[data-rp-save] button:enabled').tap();
+  await page.getByText('Change rules',{exact:true}).tap();
+  await el('[data-rl="shell"]:enabled').waitFor();
+  assert.ok(await el('[data-rl=keep-piece]').isChecked());
+  await el('[data-rl-input=gates]').fill('7');
+  await el('[data-rl=replace]').check();
+  await el('[data-rl=save]').tap();
+  await page.waitForURL(/workspace\/[a-f0-9-]{36}$/u);
+  await page.goto(page.url()+'/play-rules');
+  await el('a[href$="#piece-work"]').first().tap();
+  await el('#compare-saves summary').first().tap();
+  await page.getByText('Compare versions',{exact:true}).tap();
+  await el('[data-view-frame][data-ready] svg').nth(1).waitFor();
+  assert.deepEqual(await el('[data-view-label]').allTextContents(),['0 / 5 gates','0 / 7 gates']);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await el('svg [id]').evaluateAll(rows=>new Set(rows.map(r=>r.id)).size===rows.length),true);
+  await el('[data-open-specialists]').first().tap();
+  await el('[id=direction-crew]').waitFor();
+  assert.equal(await el('[data-rp=measure]').innerText(),'0 / 7 gates');
+  assert.equal(store.missions.list(p,1).length,0);
+});
+
 test('the server rejects foreign, stale and malformed starts and preserves shared rules',async t=>{
   const {store,send}=await studio(t);
   const p=make(store),other=make(store);

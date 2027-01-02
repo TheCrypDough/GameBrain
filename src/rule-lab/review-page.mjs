@@ -14,7 +14,7 @@ export function invitePanel(view,base,e){
   const {options,recent,game,id,briefLimit}=view;
   const group=crew=>options.filter(o=>!!o.crew===crew).map(o=>`<option value="${o.id}">${e(o.label)}</option>`).join('');
   const payload={game,options,briefLimit};
-  return `<section data-rn-invite="${e(JSON.stringify(payload))}" class="rn" data-path="${base}/workspace/${id}">
+  return `<section id="direction-crew" data-rn-invite="${e(JSON.stringify(payload))}" class="rn" data-path="${base}/workspace/${id}">
     <h2>Review a move with the team</h2>
     <p data-rn="latest" class="rn-muted"></p>
     <button data-rn="pin" type="button" disabled>Hold this move</button>

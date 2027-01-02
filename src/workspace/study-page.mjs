@@ -169,6 +169,8 @@ export function studyPanel(info,e,title){
           <label class="rl-check" hidden><input data-rl="single" type="checkbox"><span></span></label>
           ${info.offers?`<label class="rl-check" hidden><input data-rl="credit" type="checkbox" checked>
             <span>Keep both versions and the contributors privately<br><small></small></span></label>`:''}
+          ${info.origin?.piece?`<label class="rl-check"><input data-rl="keep-piece" type="checkbox" checked>
+            Keep the new game with the piece in plan v${info.origin.version}</label>`:''}
           <p data-rl="notice" role="status"></p>
           <button type="button" class="rl-save" data-rl="save">Save a new assignment →</button>
           <small>Private to this project. Saving sends no message and starts no mission.</small>

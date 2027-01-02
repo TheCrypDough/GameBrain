@@ -42,7 +42,7 @@ export function studyAssignments(db,write,open,keep,{topics,record,describe,acce
       inputs:(plan.inputs??[]).map(item=>({field:item.field,text:passage(item)})),
       saved:saved?describe(saved):null};
   }
-  function save(p,parent,body){
+  function save(p,parent,body,transaction){
     check(body&&typeof body==='object'&&!Array.isArray(body)&&
       Object.keys(body).every(k=>k==='choice'||keys.includes(k)||optional.includes(k))&&keys.every(key=>Object.hasOwn(body,key))&&
       flags.every(k=>typeof body[k]==='boolean')&&typeof body.request==='string'&&
@@ -70,7 +70,7 @@ export function studyAssignments(db,write,open,keep,{topics,record,describe,acce
       remember(result.id,accepted,body.wire);
       if(Object.hasOwn(body,'choice'))choices.keep(p,parent,editor,accepted.settings,body.choice,result.id);
       return {id:result.id,request:body.request};
-    });
+    },transaction);
   }
   return {card,inspect,save};
 }

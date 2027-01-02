@@ -267,8 +267,33 @@ test('schema 276 work keeps exact links and order when a landscape follows two l
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
     assert.deepEqual(check.prepare('SELECT rowid FROM production_work ORDER BY rowid').all().map(r=>r.rowid),[3,6,7]);
   }finally{check.close()}
+  // Also upgrade the four-column table, including the landscape and
+  // any rowid gaps, before adding a rules game.
+  const previous=new DatabaseSync(path);
+  try{
+    previous.exec(`ALTER TABLE production_work RENAME TO linked;
+      DROP INDEX production_work_piece;
+      CREATE TABLE production_work AS SELECT id,output_id,project_id,scene,drawing,level,landscape FROM linked WHERE 0;
+      INSERT INTO production_work(rowid,id,output_id,project_id,scene,drawing,level,landscape)
+        SELECT rowid,id,output_id,project_id,scene,drawing,level,landscape FROM linked;
+      DROP TABLE linked;
+      PRAGMA user_version=278;`);
+  }finally{previous.close()}
   store=openStudio(path);
   assert.deepEqual(levels(),[world,...before]);
+  const request=uuid();
+  store.production.work.keepRules(p,piece.id,request,token=>
+    store.workflows.rules.start(p,{request,key:'racing',fields:{gates:8}},token));
+  const [game]=levels();
+  assert.equal(game.kind,'rules');
+  assert.equal(store.workflows.ruleGames.open(p,game.versionId).game.settings.gates,8);
+  store.close();
+  store=null;
+  const updated=new DatabaseSync(path,{readOnly:true});
+  try{
+    assert.deepEqual(updated.prepare('SELECT rowid FROM production_work ORDER BY rowid').all().map(r=>r.rowid),[3,6,7,8]);
+    assert.deepEqual(updated.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{updated.close()}
 });
 
 test('linking a landscape cannot attach an unrelated save or carry authoring details into pictures',async t=>{

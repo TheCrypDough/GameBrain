@@ -25,12 +25,15 @@ export async function newGame(project,{request,response,query,store,check,formDa
     return {...challengeSetup(key,pitch),back:{link:'/studio/projects/'+p+'/idea'}};
   }
   if(request.method==='POST'){
-    const data=await formData(request,8192,['request','fields']);
+    const data=await formData(request,8192,['request','fields'],planned?['production']:[]);
     let fields;
     try{fields=JSON.parse(data.fields);}catch{throw new StudioError('Check each game setting.');}
     check();
-    setup();
-    const {id}=store.workflows.rules.start(p,{request:data.request,key,fields});
+    const {back}=setup();
+    const piece=data.production??null;
+    if(piece!==null&&piece!==back?.piece)throw new StudioError('Reopen your production plan.');
+    const {id}=store.production.work.keepRules(p,piece,data.request,token=>
+      store.workflows.rules.start(p,{request:data.request,key,fields},token));
     return redirect(response,'/studio/projects/'+p+'/workspace/'+id+'/play-rules');
   }
   if(request.method!=='GET')throw new StudioError('Open the game editor.',405);
@@ -85,6 +88,7 @@ export function tuneGame({key,game,back,piece,request},base,e){
         <form method="post" data-rp-save>
           <input type="hidden" name="request" value="${request}">
           <input type="hidden" name="fields">
+          ${back?.piece?`<label class="rp-attach"><input type="checkbox" checked name="production" value="${e(back.piece)}">Keep this save with the piece</label>`:''}
           <button type="submit" disabled>Save private game →</button>
         </form>
         <p>Keep the rules and an unsent team brief. Play again, review a move with the crew or download a copy.</p>

@@ -1,3 +1,5 @@
+import {playable} from '../rule-lab/starter.mjs';
+import {editions} from '../rule-lab/play.mjs';
 import {choiceMeeting} from './choice-meeting.mjs';
 import {offers} from './borrow.mjs';
 import {settingsFor} from './work-settings.mjs';
@@ -23,8 +25,12 @@ export const pieceWorkSchema=`
 // Version 251 enforced one of three editor FKs in a table-level CHECK.
 // Preserve both link identity and the insertion order used for paging and
 // Resume. This runs in the Studio migration transaction, before any writers.
-export function addLandscapeWork(db){
-  if(!db.prepare('PRAGMA table_info(production_work)').all().some(c=>c.name==='landscape')){
+export function upgradePieceWork(db){
+  const fields=db.prepare('PRAGMA table_info(production_work)').all().map(c=>c.name);
+  if(!fields.includes('rules')){
+    // Include existing landscape saves on a 277/278 upgrade. A pre-277
+    // project can go straight from its three editor columns to all five.
+    const copy='rowid,id,output_id,project_id,scene,drawing,level'+(fields.includes('landscape')?',landscape':'');
     db.exec(`
       CREATE TABLE production_work_next(
         id TEXT PRIMARY KEY,
@@ -34,19 +40,21 @@ export function addLandscapeWork(db){
         drawing TEXT UNIQUE REFERENCES cel_version(id),
         level TEXT UNIQUE REFERENCES level_take(id),
         landscape TEXT UNIQUE REFERENCES landscape_take(id),
-        CHECK((scene IS NOT NULL)+(drawing IS NOT NULL)+(level IS NOT NULL)+(landscape IS NOT NULL)=1)
+        rules TEXT UNIQUE REFERENCES rule_trial(workflow),
+        CHECK((scene IS NOT NULL)+(drawing IS NOT NULL)+(level IS NOT NULL)+(landscape IS NOT NULL)+(rules IS NOT NULL)=1)
       ) STRICT;
-      INSERT INTO production_work_next(rowid,id,output_id,project_id,scene,drawing,level)
-        SELECT rowid,id,output_id,project_id,scene,drawing,level FROM production_work;
+      INSERT INTO production_work_next(${copy}) SELECT ${copy} FROM production_work;
       DROP TABLE production_work;
       ALTER TABLE production_work_next RENAME TO production_work;
       CREATE INDEX production_work_piece ON production_work(output_id);
     `);
   }
-  db.exec('PRAGMA user_version=277');
+  db.exec('PRAGMA user_version=279');
 }
 
+const ruleSource='SELECT project_id FROM crew_workflow WHERE id=?';
 const sources={
+  rules:ruleSource,
   landscape:'SELECT project_id FROM landscape_take WHERE id=?',
   scene:'SELECT a.project_id FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE s.id=?',
   drawing:'SELECT project_id FROM cel_version WHERE id=?',
@@ -56,18 +64,24 @@ const conflict=()=>{throw new StudioError('This version already belongs to a dif
 const joined=` FROM production_work w JOIN production_output o ON o.id=w.output_id
   JOIN production_plan p ON p.id=o.plan_id`;
 const details=`SELECT w.rowid AS place,w.id,w.output_id AS piece,w.project_id AS project,p.version AS planVersion,
-  p.id AS plan,p.project_id AS owner,w.scene,w.drawing,w.level,w.landscape,s.take,s.number,
+  p.id AS plan,p.project_id AS owner,w.scene,w.drawing,w.level,w.landscape,w.rules,cw.definition->>'$.key' AS challenge,s.take,s.number,
   coalesce(json_extract(s.settings,'$.title'),d.name,json_extract(l.settings,'$.title'),g.title) AS title,
-  coalesce(d.version,l.version,g.version) AS version,l.genre,json_extract(l.settings,'$.route') AS route,
+  coalesce(d.version,l.version,g.version,cw.version) AS version,l.genre,json_extract(l.settings,'$.route') AS route,
   json_array_length(coalesce(s.settings,g.settings),'$.shots') AS shots,
   (SELECT sum(json_extract(value,'$.frames')) FROM json_each(coalesce(s.settings,g.settings),'$.shots')) AS duration,
-  d.frames,d.fps,coalesce(s.created_at,d.created_at,l.created_at,g.created_at) AS created_at`+
+  d.frames,d.fps,coalesce(s.created_at,d.created_at,l.created_at,g.created_at,cw.created_at) AS created_at`+
   joined+` LEFT JOIN performance_scene s ON s.id=w.scene
   LEFT JOIN cel_version d ON d.id=w.drawing
   LEFT JOIN level_take l ON l.id=w.level
-  LEFT JOIN landscape_take g ON g.id=w.landscape`;
+  LEFT JOIN landscape_take g ON g.id=w.landscape
+  LEFT JOIN crew_workflow cw ON cw.id=w.rules AND cw.project_id=w.project_id`;
 function describe(row){
   const {id,project,planVersion,piece,level,drawing,scene,landscape,number,version,title,take,created_at}=row;
+  if(row.rules){
+    const [name,tag,game]=editions[row.challenge];
+    return {id,piece,planVersion,project,kind:'rules',versionId:row.rules,label:'Game v'+version,title:name,
+      detail:game+' · '+tag,created:created_at,href:'/studio/projects/'+project+'/workspace/'+row.rules+'/play-rules'};
+  }
   const path=scene?'/actors/'+take+'/stage/'+scene:drawing?'/cels/'+drawing:landscape?'/landscape/'+landscape:'/levels/'+level;
   const label=scene?'Scene '+number:(drawing?'Drawing':landscape?'Landscape':'Level')+' v'+version;
   const kinds={scroll:'Platformer',voxel:'Voxel',stealth:'Stealth',life:'Life sim',quest:'RPG',shooter:'First person'};
@@ -83,7 +97,7 @@ export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
   // A retry may confirm the original link. It can never attach an existing
   // save to a new piece. Both records commit inside the editor transaction.
   function keep(target,kind,payload,save){
-    if(!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
+    if(kind==='rules'||!Object.hasOwn(sources,kind))throw new Error('Unsupported editor.');
     if(!payload||!Object.hasOwn(payload,'production'))return save(payload);
     const {production,...fields}=payload,key=id(fields.id),piece=id(production);
     return inLineup(db,write,token=>{
@@ -100,6 +114,27 @@ export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
       if(result.id!==key||lookup.get(key)?.project_id!==target)conflict();
       if(!existing)db.prepare('INSERT INTO production_work(id,output_id,project_id,'+kind+') VALUES(?,?,?,?)')
         .run(randomUUID(),piece,target,key);
+      return result;
+    });
+  }
+  // A challenge receives its workflow ID inside the write. The retry
+  // key is per project. A repeated POST cannot move or adopt an old game.
+  function keepRules(target,piece,request,save,parent=null){
+    if(typeof request!=='string'||piece!==null&&typeof piece!=='string')throw new StudioError('Check the game and piece.');
+    return inLineup(db,write,token=>{
+      if(piece!==null&&parent!==null&&back(target,'rules',parent)?.piece!==piece)conflict();
+      if(piece!==null&&!playKinds.includes(startingPiece(target,id(piece)).selected.kind))
+        throw new StudioError('Choose a game or an interactive piece.');
+      const prior=db.prepare('SELECT id FROM crew_workflow WHERE project_id=? AND request=?').get(target,request);
+      const result=save(token);
+      if(prior){
+        const link=db.prepare('SELECT project_id,output_id FROM production_work WHERE rules=?').get(result.id);
+        if(prior.id!==result.id||(link?.output_id??null)!==piece||link&&link.project_id!==target)conflict();
+      }else if(piece!==null){
+        if(db.prepare(ruleSource).get(result.id)?.project_id!==target)conflict();
+        db.prepare('INSERT INTO production_work(id,output_id,project_id,rules) VALUES(?,?,?,?)')
+          .run(randomUUID(),piece,target,result.id);
+      }
       return result;
     });
   }
@@ -183,7 +218,7 @@ export function pieceWork(db,write,{row,id,startingPiece,actors,latestId}){
     const meeting=choiceMeeting(db,owner,selected,result,decision,reply);
     return {...result,alternatives:result.available?result.alternatives:[],meeting};
   }
-  return {list,atStart,keep,back,evidence,compare,source,pair};
+  return {list,atStart,keep,keepRules,back,evidence,compare,source,pair};
 }
 
 function resolve(db,owner,chosen,link){
@@ -207,6 +242,11 @@ export function savedPair(db,owner,selected,from,to){
   return {comparison,alternatives,genre:b.kind==='level'?inputs[1].genre:null,available:b.project===(selected.project??owner)};
 }
 function controls(db,{kind,project,versionId}){
+  if(kind==='rules'){
+    const saved=db.prepare(`SELECT w.definition->>'$.key' AS key,r.settings FROM rule_trial r
+      JOIN crew_workflow w ON w.id=r.workflow WHERE w.project_id=? AND w.id=?`).get(project,versionId);
+    return playable(saved.key,JSON.parse(saved.settings));
+  }
   if(kind==='level'){
     const {genre,settings}=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(project,versionId);
     return {genre,data:JSON.parse(settings)};

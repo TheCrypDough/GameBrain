@@ -1075,6 +1075,8 @@ Describe a single game in **My idea**. Try “A kart racer with seven gates” o
 
 To play immediately, open **Level Studio → Racing, puzzles & more**. **Change game** offers six short games. Try a few moves, change a rule and choose **Apply & replay**. Invalid settings leave the last working game playable. **Save private game** keeps the applied rules in a single unsent team assignment. It opens a fresh playthrough for review or download. Your practice moves and the solution to a puzzle stay out of the brief.
 
+When starting from a production, leave **Keep this save with the piece** checked to see the game on the plan. **Change rules** on a saved game can keep another version there. In **Compare two saves**, see the opening boards and the settings that changed. Open a game for its full reward names or to review a move. Uncheck the option to keep a separate experiment.
+
 To start from an assignment instead, open one of the six genre teams below or ask its genre specialist individually. Save the assignment, then open **Rule lab** on that version. The settings start as examples. They do not read your brief. Change them, then step through what happens.
 
 - **Switch puzzle** checks whether the goal is reachable, plays your sequence and can show a shortest solution. Each switch flips every light marked 1 in its pattern. If you enable solution sharing, every member sees the answer. Otherwise the fixed instructions include the rule and a clue. To attempt it fresh, remove any inherited solution field. Review your own brief for spoilers too. A teammate can still solve it or propose an incorrect answer.

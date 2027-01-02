@@ -234,7 +234,8 @@
 .pp .pp-info { color:var(--ink); font-size:.94rem; flex-wrap:wrap; margin:.35rem 0 }
 .pp .pp-info small { font-size:.84rem; color:var(--muted) }
 .pp .pp-monitor { background:#111411; border-radius:6px; overflow:hidden; display:grid; place-items:center }
-.pp .pp-monitor canvas { width:100%; max-height:50svh; object-fit:contain; vertical-align:middle }
+.pp .pp-monitor svg {font:680 1rem ui-monospace,monospace}
+.pp .pp-monitor :is(canvas,svg) { width:100%; max-height:50svh; object-fit:contain; vertical-align:middle }
 .pp .pp-monitor .pp-home { aspect-ratio:16/10 }
 .pp .pp-monitor .pp-clear { background:repeating-conic-gradient(#f2f0e9 0 25%,#deded6 25% 50%) 0 0/22px 22px }
 .pp .pp-visual [data-view-time] { margin:.7rem 0 }
@@ -259,7 +260,7 @@
 .pp.pp-theater { position:fixed; inset:0; width:min(96vw,1500px); max-width:96vw; max-height:96dvh; border:1px solid var(--stroke); padding:0 clamp(.65rem,1.5vw,1.45rem) .6rem; margin:auto; background:#151713; color:var(--ink); border-radius:12px; overflow:auto; box-sizing:border-box }
 .pp.pp-theater::backdrop { background:#050604e6 }
 .pp-theater .pp-tools { position:sticky; top:0; background:#151713; z-index:2; padding:.2rem 0 }
-.pp-theater .pp-monitor canvas { max-height:60dvh }
+.pp-theater .pp-monitor :is(canvas,svg) { max-height:60dvh }
 .pp .pp-split { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem }
 .pp .pp-split figure { display:contents }
 .pp .pp-split figcaption { grid-row:1 }

@@ -42,7 +42,7 @@ export function ruleTrials(db,write,open,keep,choices){
 
   // A first game is one private, unsent assignment. Do not manufacture a
   // parent assignment or attach a trial to a request saved by another editor.
-  function start(p,{request,key,fields}){
+  function start(p,{request,key,fields},transaction){
     const team=genreTeams.find(team=>team.key===key);
     if(!team||typeof request!=='string')throw new StudioError('Choose a game.');
     let checked;
@@ -59,7 +59,7 @@ export function ruleTrials(db,write,open,keep,choices){
           throw new StudioError('Open the earlier game before saving a change.',409);
       }else remember(id,{settings:checked.settings,solution:false},false);
       return {id};
-    });
+    },transaction);
   }
   const trials=studyAssignments(db,write,open,keep,{
     choices,editor:'rules',
