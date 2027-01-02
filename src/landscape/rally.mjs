@@ -81,7 +81,7 @@ function support(course,r,dt){
 
 // Integrate in bounded slices even on a slow renderer. Only running
 // simulation time and recovery penalties count in the local trial.
-export function drive(course,r,input,weather,seconds){
+export function drive(course,r,input,weather,seconds,sample){
   if(r.complete||seconds<=0)return;
   const throttle=clamp(input.forward,-1,1),steer=clamp(input.right,-1,1);
   if(!r.moving&&!throttle&&!steer)return;
@@ -120,6 +120,7 @@ export function drive(course,r,input,weather,seconds){
       }else if(event==='miss')r.miss=true;
     }
     support(course,r,dt);
+    sample?.(r);
   }
 }
 export function chase(course,r){

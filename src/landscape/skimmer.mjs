@@ -79,11 +79,13 @@ export function rallyModel(world,course){
     fragmentShader:'varying vec2 v;void main(){vec2 d=v-.5;gl_FragColor=vec4(.02,.04,.08,.47*exp(-13.*dot(d,d)));}'
   }));
   const active=paint(0xffbf4a,true),waiting=paint(0x88c5d4,true),done=paint(0x5c817a);
+  const route=new T.Group();
+  root.add(route);
   const gates=course.gates.map(p=>{
     const gate=new T.Group(),lights=[];
     gate.position.set(p.east,0,-p.north);
     gate.rotation.y=Math.PI/2-p.angle;
-    root.add(gate);
+    route.add(gate);
     const height=offset=>course.floor(p.east+Math.sin(p.angle)*offset,p.north+Math.cos(p.angle)*offset);
     const w=course.width;
     const top=Math.max(...Array.from({length:13},(_,i)=>height(w*(i/6-1))))+8.5;
@@ -110,9 +112,10 @@ export function rallyModel(world,course){
     matrix.makeScale(.24,1.95,.24).setPosition(x,course.floor(x,y)+.74,-y);
     posts.setMatrixAt(i,matrix);
   }
-  root.add(posts);
+  route.add(posts);
   return {
-    draw({ride:r},u){
+    draw({ride:r,courseVisible=true},u){
+      route.visible=courseVisible;
       const {east,north,up,heading}=r;
       body.position.set(east,up,-north);
       body.rotation.set(r.tilt,-heading,r.roll,'YXZ');
