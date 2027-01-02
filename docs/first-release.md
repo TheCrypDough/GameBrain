@@ -7308,7 +7308,7 @@ Schema 252 adds a private casting record. [Casting checks](../test/production-ca
 
 ### Compare two saves
 
-Open one piece and choose a starter. An editor can open with a camera setup, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.
+Open one piece and choose a starter. An editor can open with a camera setup, landscape, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.
 
 In **Compare two saves**, select **Before** and **Now**. Choose **Both** to inspect them together or **Expand** to work with more room. **Wipe** slides one picture over the other when the proportions match. The life sim’s responsive room view uses side by side comparison. Drag the timeline, play or step one frame at a time. The faster frame rate sets the shared clock. The shorter version holds its last frame. **Match progress** aligns the first and last frames when the timings differ.
 
@@ -7322,7 +7322,9 @@ Return through **Compare settings** in Canvas. Each request stays with that orde
 
 The comparison shows silent 3D staging and body language, cel animation and level layouts. Follow a title to the original editor for lip sync, sound or live gameplay. Named settings appear below the pictures. Compare shots and drawings by their position in each version. Recording a test of a specific save keeps that version with the observation even after the next edit.
 
-Schema 251 adds links to saved scenes, drawings and levels. Back up Studio and its managed assets before updating. An older client needs its matching backup.
+For landscapes you can compare the camera shots, or the saved view if no shots were recorded. Check the light, terrain, weather, water and plant settings. To play, speak with a character or check a player, open the original.
+
+Schema 251 adds links to saved scenes, drawings and levels. Schema 277 extends the same list to landscapes and preserves the earlier order. Back up Studio and its managed assets before updating. An older client needs its matching backup.
 
 Schema 118 adds production history, piece identities, linked projects and observations to the Studio database. [Production tests](../test/production.test.mjs) exercise the 117 upgrade, retry and conflict handling, cross-project checks, exact evidence, private exports and browser handoff to the team. Real headset, phone, native engine, large-population and store validation require their own evidence.
 
@@ -8234,15 +8236,15 @@ Move on when you choose. Opening a page never checks off a step. In the same tab
 
 ### Continue this piece
 
-When you start in Film stage, Cel Studio or Level Studio from the plan, **Keep this save with the piece** is on. Uncheck it to save an independent version in the same editor. A linked save appears in **Continue this piece**. Select the version to reopen it, or expand **Start another version** to try a fresh take from the plan.
+When you start in Film stage, Landscape, Cel Studio or Level Studio from the plan, **Keep this save with the piece** is on. Uncheck it to save an independent version in the same editor. A linked save appears in **Continue this piece**. Select the version to reopen it, or expand **Start another version** to try a fresh take from the plan.
 
 An updated plan can show earlier versions of the same piece. An older plan never lists saves from a later plan version. If a piece moved to a linked project, old saves remain in the original project. New work in the linked project uses its own Library. These links record what you made. They grant no approval, do not run a team and do not create a release.
 
-Each save can open its exact shot crew, level team or frame notes. The shortcut does not contact anyone. With two saves on this page, choose **Compare two saves** to check controls side by side. Use **Before** and **Now** to choose the versions. Differences are by shot or drawing position, or by named level setting. Play both to judge motion, artwork or sound.
+Each save can open its exact shot crew, landscape team, level team or frame notes. The shortcut does not contact anyone. With two saves on this page, choose **Compare two saves** to check controls side by side. Use **Before** and **Now** to choose the versions. Differences are by shot or drawing position, or by named level setting. Play both to judge motion, artwork or sound.
 
 **Record a test** beside a save selects that version in the test log. Record what you experienced, then ask for improvements if useful. When repeating the test, the original version is selected first. Switch **What was tested?** to the revised one to compare outcomes and changed settings. Neither the work itself nor its settings are added to the specialist question.
 
-Schema 251 stores these private links. Back up before upgrading. To go back, use the prior client and its matching backup.
+Schemas 251 and 277 store these private links. Back up before upgrading. To go back, use the prior client and its matching backup.
 
 ### Open a piece in an editor
 

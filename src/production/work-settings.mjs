@@ -1,3 +1,5 @@
+import {surfaces,readSurface} from '../landscape/surfaces.mjs';
+import {landFields} from '../landscape/plan.mjs';
 import {levelKind} from '../levels/kinds.mjs';
 import {lights,sets,formats,marks,views,sizes,moves,focusModes,heights} from '../figure/stage.mjs';
 import {stageStyles} from '../figure/stage-style.mjs';
@@ -5,6 +7,20 @@ import {stageStyles} from '../figure/stage-style.mjs';
 // Only the editor's named controls are kept with a report. Raw art,
 // recordings, notes, reference IDs and private script text stay in place.
 export function settingsFor(kind,input){
+  if(kind==='landscape'){
+    const {land,frame,shots=[]}=input;
+    const values={Surface:surfaces[readSurface(input)]};
+    for(const [key,[label,options]] of Object.entries(landFields))
+      values[label]=options?options[land[key]]:String(land[key]);
+    values['Weather clock']=frame.clock+' s';
+    values['Camera shots']=String(shots.length);
+    shots.forEach((shot,i)=>{
+      const {start,end,frames,motion}=shot;
+      const lens=start.lens+(end&&end.lens!==start.lens?' → '+end.lens:'')+' mm';
+      values['Shot '+(i+1)]=frames+' frames · '+lens+' · '+(end?motion:'Still');
+    });
+    return values;
+  }
   if(kind==='level'){
     const {genre,data}=input;
     const values={'Level type':genre};
@@ -44,7 +60,8 @@ export function changesBetween(before,after){
 export function changeTable(before,after,e){
   const rows=changesBetween(before,after);
   if(!rows)return '';
-  const hint=before.kind==='scene'?'Shots are compared by position. Play both versions to judge the performance and sound.':
+  const hint=before.kind==='landscape'?'Check the camera path in both previews. Open each save to judge movement and meetings.':
+    before.kind==='scene'?'Shots are compared by position. Play both versions to judge the performance and sound.':
     before.kind==='drawing'?'Compare timing and stroke counts by drawing position. Play both to judge the artwork.':
     'These are level settings. Play both versions to check the layout, controls and cues.';
   if(!rows.length)return `<p>No difference in the settings shown. ${hint}</p>`;

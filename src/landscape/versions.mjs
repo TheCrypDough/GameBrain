@@ -22,7 +22,8 @@ export function projectVersions(root,ref,snapshot,hold){
     working=true;
     hold();
     const source=ref.id??null;
-    const payload={title:title.value,previous:copy?null:source,copied:copy?source:null,
+    const production=root.querySelector('[data-keep-piece]:checked')?.value;
+    const payload={title:title.value,...(production&&{production}),previous:copy?null:source,copied:copy?source:null,
       workflow:ref.workflow??null,...snapshot()};
     const key=JSON.stringify(payload);
     if(retry?.key!==key)retry={key,id:newRequest()};

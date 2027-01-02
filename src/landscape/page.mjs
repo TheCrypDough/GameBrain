@@ -1,3 +1,4 @@
+import {keepWithPiece} from '../production/work-page.mjs';
 import {settingFields} from '../workspace/setting-fields.mjs';
 import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
@@ -11,7 +12,7 @@ import {landGroups,landFields,originalLand,span,duration} from './plan.mjs';
 
 function brief(base,e,film=false){
   const menus=film?cameraMenus:landMenus;
-  return `<details class="ls-ask">
+  return `<details class="ls-ask"${film?'':' id="direction-crew"'}>
     <summary>${film?'Direct a five-person camera crew':'Direct five specialists'}</summary>
     <form method="post" action="${base}/landscape${film?'/cameras':''}" target="_blank" rel="noopener" data-ls-${film?'camera-':''}brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
       ${settingFields(menus,e,{prefix:film?'ls-camera-':'ls-',
@@ -30,7 +31,7 @@ function versions(saved,history,apply,base,e){
   const link=(id,title)=>`<a href="${path}${e(id)}" target="_blank" rel="noopener">${title} ↗</a>`;
   const total=history.rows.length+(history.before?'+':'');
   return `<div class="ls-project">
-    <div class="ls-title">
+    <div class="ls-title" data-guide-clear>
       <label>Landscape title<input data-ls-title maxlength="84" required value="${e(saved?.title??'')}" placeholder="Name this landscape"></label>
       <button type="button" class="action" data-ls-pin${latest?' disabled':''}>${saved?'Save v'+(saved.version+1):'Save to project'}</button>
       ${saved?'<button type="button" class="quiet" data-ls-copy>Save a copy</button>':''}
@@ -149,7 +150,7 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,suggestion,canBuild,canBlend,printing,film,projectStyle},e){
+export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,suggestion,canBuild,canBlend,printing,film,projectStyle},e){
   const source={...(draft&&{opening:{land:draft.land,surface:draft.surface,travel:draft.travel}}),
     meetings:meetings.map(({id,spec})=>({id,spec})),players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
@@ -168,7 +169,7 @@ export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meet
   };
   return `<section class="ls" inert data-ls-source="${e(JSON.stringify(source))}" data-landscape="${e(JSON.stringify(offers))}" data-project="${base}">
     <div class="ls-head">
-      <div>${draft?`<a class="back" href="${e(draft.back.link)}">← Production plan · v${draft.back.version}</a>`:
+      <div>${back?`<a class="back" href="${e(back.link)}">← Production plan · v${back.version}</a>`:
         `<a class="back" href="${base}/content">← Content Studio</a>`}
         <h1>Landscape</h1></div>
       <div class="ls-actions">
@@ -208,6 +209,7 @@ export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meet
         ${castMenu(base,cast,playerId,e)}
         ${visitMenu(base,meetings,visitId,e)}
         <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
+        ${keepWithPiece(back,e)}
         ${versions(saved,history,apply,base,e)}
         ${moviePanel(saved,printing,film,e)}
         <p class="muted" id="ls-help">Drag or use arrow keys to orbit. Pinch or press + / − to zoom. Above shows the export boundary.</p>
@@ -224,7 +226,7 @@ export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meet
         <div class="ls-tabs" role="group" aria-label="Edit landscape">
           ${landGroups.map(([name],i)=>`<button class="quiet" type="button" data-ls-tab="${name}" aria-controls="ls-${name}" aria-pressed="${i===0}">${name}</button>`).join('')}
         </div>
-        ${landGroups.map(([name,keys],i)=>`<div id="ls-${name}" class="ls-inputs"${i?' hidden':''}>${keys.map(field).join('')}${name==='Terrain'?surface:''}</div>`).join('')}
+        ${landGroups.map(([name,keys],i)=>`<div id="ls-${name}" class="ls-inputs" data-guide-clear${i?' hidden':''}>${keys.map(field).join('')}${name==='Terrain'?surface:''}</div>`).join('')}
         <p class="ls-tip" data-ls-tip></p>
       </div>
     </div>

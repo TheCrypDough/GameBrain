@@ -655,7 +655,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/cast.js','production/plan.mjs','production/audience.js','production/reader-reply.mjs',
-  'production/view-pair.js','production/view-frame.js','production/view-level.js',
+  'production/view-pair.js','production/view-frame.js','production/view-landscape.js','production/view-level.js',
   'production/rehearse-level.js','production/level-input.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
@@ -2597,7 +2597,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if(saving){
               let input;
               try{input=JSON.parse(fields.data);}catch{throw new StudioError('Check the landscape settings.');}
-              const take=store.landscapes.save(p,input);
+              const take=store.production.work.keep(p,'landscape',input,(data,token)=>store.landscapes.save(p,data,token));
               return canvasReply(response,{id:take.id,version:take.version},201);
             }
             const job=requestLand(store.workflows,p,fields,action==='cameras');
@@ -2610,7 +2610,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const planned=url.searchParams.has('piece');
           if(planned&&(id||url.searchParams.size!==1))throw new StudioError('Open one piece or a saved landscape.');
           const draft=planned?fromPiece(store,p,url.searchParams.get('piece'),'landscape'):null;
-          return page(response,landscapePage({project,draft,...store.landscapes.view(p,id,planned?new URLSearchParams():url.searchParams),
+          const pieceBack=draft?.back??store.production.work.back(p,'landscape',id);
+          return page(response,landscapePage({project,draft,back:pieceBack,...store.landscapes.view(p,id,planned?new URLSearchParams():url.searchParams),
             canBlend:!!landscapeExporter,
             printing:!!(filmPrinter?.ready&&filmPrinter.landscape&&libraryFiles),
             film:id&&libraryFiles?store.landscapeMovies.find(p,id):null,

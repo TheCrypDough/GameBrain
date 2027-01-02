@@ -20,7 +20,34 @@ export const pieceWorkSchema=`
   PRAGMA user_version=251;
 `;
 
+// Version 251 enforced one of three editor FKs in a table-level CHECK.
+// Preserve both link identity and the insertion order used for paging and
+// Resume. This runs in the Studio migration transaction, before any writers.
+export function addLandscapeWork(db){
+  if(!db.prepare('PRAGMA table_info(production_work)').all().some(c=>c.name==='landscape')){
+    db.exec(`
+      CREATE TABLE production_work_next(
+        id TEXT PRIMARY KEY,
+        output_id TEXT NOT NULL REFERENCES production_output(id),
+        project_id TEXT NOT NULL REFERENCES project(id),
+        scene TEXT UNIQUE REFERENCES performance_scene(id),
+        drawing TEXT UNIQUE REFERENCES cel_version(id),
+        level TEXT UNIQUE REFERENCES level_take(id),
+        landscape TEXT UNIQUE REFERENCES landscape_take(id),
+        CHECK((scene IS NOT NULL)+(drawing IS NOT NULL)+(level IS NOT NULL)+(landscape IS NOT NULL)=1)
+      ) STRICT;
+      INSERT INTO production_work_next(rowid,id,output_id,project_id,scene,drawing,level)
+        SELECT rowid,id,output_id,project_id,scene,drawing,level FROM production_work;
+      DROP TABLE production_work;
+      ALTER TABLE production_work_next RENAME TO production_work;
+      CREATE INDEX production_work_piece ON production_work(output_id);
+    `);
+  }
+  db.exec('PRAGMA user_version=277');
+}
+
 const sources={
+  landscape:'SELECT project_id FROM landscape_take WHERE id=?',
   scene:'SELECT a.project_id FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE s.id=?',
   drawing:'SELECT project_id FROM cel_version WHERE id=?',
   level:'SELECT project_id FROM level_take WHERE id=?'
@@ -29,25 +56,26 @@ const conflict=()=>{throw new StudioError('This version already belongs to a dif
 const joined=` FROM production_work w JOIN production_output o ON o.id=w.output_id
   JOIN production_plan p ON p.id=o.plan_id`;
 const details=`SELECT w.rowid AS place,w.id,w.output_id AS piece,w.project_id AS project,p.version AS planVersion,
-  p.id AS plan,p.project_id AS owner,w.scene,w.drawing,w.level,s.take,s.number,
-  coalesce(json_extract(s.settings,'$.title'),d.name,json_extract(l.settings,'$.title')) AS title,
-  coalesce(d.version,l.version) AS version,l.genre,json_extract(l.settings,'$.route') AS route,
-  json_array_length(s.settings,'$.shots') AS shots,
-  (SELECT sum(json_extract(value,'$.frames')) FROM json_each(s.settings,'$.shots')) AS duration,
-  d.frames,d.fps,coalesce(s.created_at,d.created_at,l.created_at) AS created_at`+
+  p.id AS plan,p.project_id AS owner,w.scene,w.drawing,w.level,w.landscape,s.take,s.number,
+  coalesce(json_extract(s.settings,'$.title'),d.name,json_extract(l.settings,'$.title'),g.title) AS title,
+  coalesce(d.version,l.version,g.version) AS version,l.genre,json_extract(l.settings,'$.route') AS route,
+  json_array_length(coalesce(s.settings,g.settings),'$.shots') AS shots,
+  (SELECT sum(json_extract(value,'$.frames')) FROM json_each(coalesce(s.settings,g.settings),'$.shots')) AS duration,
+  d.frames,d.fps,coalesce(s.created_at,d.created_at,l.created_at,g.created_at) AS created_at`+
   joined+` LEFT JOIN performance_scene s ON s.id=w.scene
   LEFT JOIN cel_version d ON d.id=w.drawing
-  LEFT JOIN level_take l ON l.id=w.level`;
+  LEFT JOIN level_take l ON l.id=w.level
+  LEFT JOIN landscape_take g ON g.id=w.landscape`;
 function describe(row){
-  const {id,project,planVersion,piece,level,drawing,scene,number,version,title,take,created_at}=row;
-  const path=scene?'/actors/'+take+'/stage/'+scene:drawing?'/cels/'+drawing:'/levels/'+level;
-  const label=scene?'Scene '+number:(drawing?'Drawing':'Level')+' v'+version;
+  const {id,project,planVersion,piece,level,drawing,scene,landscape,number,version,title,take,created_at}=row;
+  const path=scene?'/actors/'+take+'/stage/'+scene:drawing?'/cels/'+drawing:landscape?'/landscape/'+landscape:'/levels/'+level;
+  const label=scene?'Scene '+number:(drawing?'Drawing':landscape?'Landscape':'Level')+' v'+version;
   const kinds={scroll:'Platformer',voxel:'Voxel',stealth:'Stealth',life:'Life sim',quest:'RPG',shooter:'First person'};
-  const detail=scene?row.shots+(row.shots===1?' shot':' shots')+' · '+Number((row.duration/24).toFixed(2))+'s':
+  const detail=landscape&&!row.shots?'Playable landscape':scene||landscape?row.shots+(row.shots===1?' shot':' shots')+' · '+Number((row.duration/24).toFixed(2))+'s':
     drawing?row.frames+' frames · '+row.fps+' fps':
     [kinds[row.genre],row.route].filter(Boolean).join(' · ');
-  return {id,piece,planVersion,project,kind:scene?'scene':drawing?'drawing':'level',
-    versionId:scene??drawing??level,label,title:title||label,detail,created:created_at,
+  return {id,piece,planVersion,project,kind:scene?'scene':drawing?'drawing':landscape?'landscape':'level',
+    versionId:scene??drawing??level??landscape,label,title:title||label,detail,created:created_at,
     href:'/studio/projects/'+project+path};
 }
 
@@ -183,7 +211,8 @@ function controls(db,{kind,project,versionId}){
     const {genre,settings}=db.prepare('SELECT genre,settings FROM level_take WHERE project_id=? AND id=?').get(project,versionId);
     return {genre,data:JSON.parse(settings)};
   }
-  const sql=kind==='drawing'?'SELECT drawing AS settings FROM cel_version WHERE project_id=? AND id=?':
+  const sql=kind==='landscape'?'SELECT settings FROM landscape_take WHERE project_id=? AND id=?':
+    kind==='drawing'?'SELECT drawing AS settings FROM cel_version WHERE project_id=? AND id=?':
     'SELECT s.settings FROM performance_scene s JOIN figure_take a ON a.id=s.take WHERE a.project_id=? AND s.id=?';
   return JSON.parse(db.prepare(sql).get(project,versionId).settings);
 }
