@@ -1,4 +1,4 @@
-import {opening,planMove} from './move-design.mjs';
+import {opening,planMove,playableOpening} from './move-design.mjs';
 import {lenses,cameraFrames,fps,maxShots,maxFrames,totalFrames,mark,readShots} from './shots.mjs';
 
 export function mountShots(root,{freeze,pose,paint,restore,changed,invalidate}){
@@ -21,7 +21,7 @@ export function mountShots(root,{freeze,pose,paint,restore,changed,invalidate}){
     el('preview').hidden=el('end').hidden=el('edit').hidden=!shot;
     el('undo').disabled=!edits.length;
     el('error').textContent='';
-    el('series').hidden=el('guide').hidden=!!shots.length;
+    el('landing').hidden=el('series').hidden=el('guide').hidden=!!shots.length;
     el('new').disabled=count>=maxShots||remaining<limit;
     el('total').textContent=seconds(total)+' of 12 s';
     const buttons=shots.map((row,index)=>{
@@ -188,7 +188,8 @@ export function mountShots(root,{freeze,pose,paint,restore,changed,invalidate}){
     change(()=>{
       shots.push(...list);
       selected=shots.length-1;
-      return list.length===1?'Added the move. Undo it or adjust the camera marks.':'Added three shots. Undo removes this opening.';
+      return list.length===1?'Added the move. Undo it or adjust the camera marks.':
+        list.length===2?'The second shot ends where play begins. Undo removes both shots.':'Added three shots. Undo removes this opening.';
     });
     open(true);
     el('design').open=false;
@@ -200,6 +201,7 @@ export function mountShots(root,{freeze,pose,paint,restore,changed,invalidate}){
     stage([planMove(site,setup)]);
   }
   el('add').onclick=design;
+  el('landing').onclick=()=>stage(playableOpening(site,recipe.land.landform,root.querySelector('[data-direct-field=travel]').value));
   el('series').onclick=()=>stage(opening(site));
   el('finish').onclick=()=>close(true);
   el('toggle').onclick=()=>request?pause():play();

@@ -73,7 +73,7 @@ export const walkthroughs={
   ]},
   opening:{name:'Walk into an opening shot',steps:[
     step('landscape','See where the camera lands',
-      'Choose Watch, then play. Let the camera land. Which part of the picture tells you where to go? If the timeline is empty, open Plan camera moves and try a 3-shot opening first.',
+      'Choose Watch, then play. Let the camera land. Which part of the picture tells you where to go? If the timeline is empty, open Plan camera moves and choose Glide into play.',
       '[data-ls-watch], [data-ls-direct]',
       'terrain-generation-specialist','What makes a landscape readable from the air and on foot? Give me one small change I could test at the landing point.'),
     step('landscape','Change the handoff',

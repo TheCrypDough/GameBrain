@@ -160,12 +160,12 @@ function walkProject(catalog,base,tools,people,media){
     }
     if(!main.querySelector('[data-landscape]'))return step;
     if(index<2&&main.querySelector('[data-ls-watch][hidden]'))return {...step,name:'Put the camera in motion',
-      tryIt:'Open Plan camera moves and choose Try a 3-shot opening. Go back to the editor and open the guide again. If you already have shots, use Watch, then play.',
+      tryIt:'Open Plan camera moves and choose Glide into play. Go back to the editor and open the guide again. If you already have shots, use Watch, then play.',
       target:'[data-ls-direct]'};
     if(index<3)return step;
     const saved=main.querySelector('a[download][href$="/opening.html"]');
     if(!saved)return {...step,name:'Save an opening first',
-      tryIt:'You need a saved version with shots. If you have none, choose Plan camera moves, then Try a 3-shot opening. Go back to the editor, name the landscape and save.',
+      tryIt:'You need a saved version with shots. If you have none, choose Plan camera moves, then Glide into play. Go back to the editor, name the landscape and save.',
       target:main.querySelector('[data-ls-watch]:not([hidden])')?'[data-ls-title], [data-ls-copy]':'[data-ls-direct]'};
     if(index===4&&!main.querySelector('[data-movie-print], [data-movie-player]:not([hidden])'))return {...step,
       name:'Check the camera cut',

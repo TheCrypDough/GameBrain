@@ -403,6 +403,16 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(await el('pin').innerText(),'Save v2');
     await el('trip').tap();
     const shot=key=>page.locator('[data-shot-'+key+']');
+    await shot('design').locator('summary').tap();
+    await page.selectOption('[data-direct-field=travel]','still');
+    await shot('landing').tap();
+    assert.equal(await shot('seek').getAttribute('max'),'95');
+    await shot('finish').tap();
+    assert.equal(await shot('choices').locator('button').count(),2);
+    assert.ok(await shot('landing').isHidden());
+    await shot('undo').tap();
+    assert.equal(await shot('choices').locator('button').count(),0);
+    await shot('open').tap();
     await shot('new').tap();
     await tr('lens').tap();
     await tr('flight').tap();

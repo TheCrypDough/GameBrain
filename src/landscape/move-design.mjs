@@ -127,9 +127,19 @@ export function opening(site){
 // Compute the marks once in the browser from the actual landscape mesh.
 // Subsequent edits preserve these marks just like a manually aimed shot.
 export function worldOpening(grid,plan,plants,travel){
-  const site=survey(grid,plan,plants);
-  const first=planMove(site,{...firstMove,travel,seconds:'2',lens:'24',height:'high'});
+  return playableOpening(survey(grid,plan,plants),plan.generator.landform,travel);
+}
+
+// Find the same two marks whether the creator starts with a sentence or
+// with terrain they have already shaped. Never recalculate a saved shot.
+export function playableOpening(site,landform,travel){
+  const mountain=landform==='mountains';
+  const first=planMove(site,{...firstMove,travel,seconds:'2',lens:'24',height:'high',
+    subject:mountain?'second':'first'});
   const end=mark({...arrival(site),lens:24});
-  const start={...end,pitch:-29,up:end.up+17};
+  // In a deep valley show the ridge at the start of the descent. Leave
+  // enough height for a reveal without making every hill a long dive.
+  const rise=mountain?clamp((site.route[1].z-end.up)*.8,17,72):17;
+  const start={...end,pitch:mountain?-6:-29,up:end.up+rise};
   return [first,{start,end,frames:2*fps,motion:'ease'}];
 }
