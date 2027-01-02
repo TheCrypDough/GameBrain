@@ -5851,6 +5851,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    playerWeb(projectId, revisionId) {
+      return db.prepare(`SELECT m.id, m.state, r.id AS revisionId, j.id AS report,
+          json_extract(j.result, '$.browserQa.outcome') AS outcome
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN mission_task test ON test.mission_id = m.id AND test.position = 2
+        LEFT JOIN mission_run q ON q.task_id = test.id
+        LEFT JOIN local_job j ON j.id = q.delivery_id AND j.task_id = test.id
+        LEFT JOIN revision r ON r.project_id = m.project_id AND r.mission_id = m.id AND r.id = json_extract(t.input, '$.roundtableRevision')
+        WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.revisionId') = ?
+          AND json_extract(test.input, '$.browserQa.source') = 'player-web'
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, revisionId);
+    },
+    playerWebOrigin(projectId, revisionId) {
+      return db.prepare(`SELECT v.id, v.label FROM revision w JOIN mission m ON m.id = w.mission_id AND m.project_id = w.project_id
+        JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN revision v ON v.project_id = w.project_id AND v.id = json_extract(t.input, '$.playerGame.revisionId')
+        WHERE w.project_id = ? AND w.id = ? AND json_extract(t.input, '$.roundtableRevision') = w.id`).get(projectId, revisionId);
+    },
     playerDesktop(projectId, revisionId) {
       return db.prepare(`SELECT m.id, m.state, v.id AS revisionId, b.state AS building, r.state AS testing,
           json_extract(t.input, '$.godotPackage.platform') AS platform, json_extract(j.result, '$.desktopStartup.outcome') AS outcome
@@ -5875,13 +5893,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND json_extract(t.input, '$.godotPackage.platform') = 'android'
         ORDER BY m.rowid DESC LIMIT 1`).get(projectId, revisionId);
     },
-    draftPlayerBuild(projectId, revisionId, { scopeId, requestId, manifest, platform }, plan) {
+    draftPlayerBuild(projectId, revisionId, { scopeId, requestId, manifest, platform, profile }, plan) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the private player to build this game.');
       return write(() => {
         const current = scope(projectId);
         const mobile = platform === 'android';
-        const startup = !mobile && desktopRecipeStartupAssignment(current, { godotPackage: plan }, desktopStartupPlatform);
-        if (!packageCheckScope(current) || current.id !== scopeId || platform !== plan.platform || (!mobile && !startup)) {
+        const web = platform === 'web';
+        const startup = !web && !mobile && desktopRecipeStartupAssignment(current, { godotPackage: plan }, desktopStartupPlatform);
+        if (!packageCheckScope(current) || current.id !== scopeId ||
+            (web ? !canRunBrowserQa(current) || plan.preset !== 'Web' || !plan.sourceSha256 || !plan.expectedVersion ||
+              !/^GameBrain [a-z]+ ready\.$/u.test(plan.startupMarker) : platform !== plan.platform || (!mobile && !startup))) {
           throw new StudioError('Reopen the player with Build and Test enabled for this target.', 409);
         }
         const { revisionLabel, manifestSha256 } = browserQaSnapshot(projectId, revisionId);
@@ -5890,15 +5911,32 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             !plan.sourceSha256 || !plan.expectedVersion || plan.expectedLog !== plan.startupMarker)) {
           throw new StudioError('Review the Android build and emulator again.', 409);
         }
-        const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId };
+        const playtest = web && browserQaPlan({ profile, plan: `expect log | ${plan.startupMarker}` });
+        const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId,
+          ...(web && { profile: playtest.profile }) };
         const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.requestId') = ?`).get(projectId, requestId);
         if (prior) {
           const saved = JSON.parse(prior.input);
-          if (!isDeepStrictEqual(saved.playerGame, playerGame) || saved.godotPackage.platform !== platform) {
+          if (!isDeepStrictEqual(saved.playerGame, playerGame) || (saved.godotWeb ? 'web' : saved.godotPackage.platform) !== platform) {
             throw new StudioError('Reopen the player to build a different version.', 409);
           }
           return prior.id;
+        }
+        if (web) {
+          const id = create(projectId, { title: `Build for Web · ${revisionLabel.slice(0, 90)}`,
+            goal: 'Recreate this saved game with Godot and open the export in a private browser. Keep the original available.' });
+          const webId = randomUUID();
+          insertTask(id, 1, { specialist: 'Godot Web build', agentId: godotSpecialist.id, action: 'build',
+            instructions: 'Check the approved engine files, run the smoke test and export a single-threaded game for the Web.' },
+          { workspace: current.workspace, playerGame, godotWeb: plan, playerWebScope: scopeId, roundtableRevision: webId });
+          insertTask(id, 2, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+            instructions: 'Open only this export. Check the startup message from the game and keep a frame for review.' },
+          { workspace: current.workspace, playerWebScope: scopeId, browserQa: { ...playtest, projectId, revisionId: webId,
+            revisionLabel: 'Web · ' + [...revisionLabel].slice(0, 30).join('') + ' · ' + webId.slice(0, 8),
+            missionId: id, candidate: true, source: 'player-web' } });
+          if (current.mode === 'yolo') startReady(id, current);
+          return id;
         }
         if (mobile) {
           const id = create(projectId, { title: `Build for Android · ${revisionLabel.slice(0, 90)}`,
@@ -7759,6 +7797,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.desktopStartupScopeId && input.desktopStartupScopeId !== current.id) {
             throw new StudioError('Draft another desktop startup check under the current scope.', 409);
           }
+          if (input?.playerWebScope && input.playerWebScope !== current.id) {
+            throw new StudioError('Draft the Web build again under the current scope.', 409);
+          }
           if (input?.portableCheckScopeId && input.portableCheckScopeId !== current.id) {
             throw new StudioError('Draft another checked portable pipeline under the current scope.', 409);
           }
@@ -8288,6 +8329,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       if (input?.browserQa?.candidate) {
         const candidate = browserBuilds.candidate(claim.project_id, input.browserQa.revisionId);
+        if (input.browserQa.source === 'player-web') {
+          const first = tasks(claim.mission_id).find(task => task.position === 1);
+          const recipe = first?.input && JSON.parse(first.input);
+          const proof = candidate?.build?.provenance;
+          if (!recipe?.playerGame || recipe.roundtableRevision !== input.browserQa.revisionId ||
+              candidate?.mission_id !== claim.mission_id || candidate.position !== 1 || proof?.tool !== 'godot' ||
+              proof.version !== recipe.godotWeb.expectedVersion || proof.sourceSha256 !== recipe.godotWeb.sourceSha256 ||
+              proof.presetSha256 !== recipe.godotWeb.presetHash || proof.preset !== 'Web' || proof.stagedChange) {
+            return { blockedReason: 'Wait for the reviewed Godot export of this saved game.' };
+          }
+        }
         if (input.browserQa.source === 'applied-preview') {
           const task = tasks(claim.mission_id).find(step => step.position === claim.position - 1);
           const build = task?.input && JSON.parse(task.input);

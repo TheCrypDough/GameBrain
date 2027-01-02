@@ -3639,6 +3639,9 @@ function playerBuildForm(path, target, platform, scope, build, label) {
     <input type="hidden" name="platform" value="${e(platform)}">
     <input type="hidden" name="scopeId" value="${e(scope.id)}">
     <input type="hidden" name="requestId" value="${randomUUID()}">
+    ${target === 'web' ? `<label>Test screen<select name="profile">
+      ${Object.entries(browserQaProfiles).map(([id, name]) => `<option value="${id}">${e(name)}</option>`).join('')}
+    </select></label>` : ''}
     <button>${scope.mode === 'yolo' ? 'Start' : 'Draft'} ${e(label)} build and test</button>
   </form>`;
 }
@@ -3659,6 +3662,23 @@ function playerAndroidPanel({ path, android: { previous, configured, scope } }, 
     ${!configured ? '<p>Use a Linux Studio host with local Godot, Android export templates, SDK tools and a running test emulator. The editable Godot project includes an Android preset.</p>'
       : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker</a>`
       : playerBuildForm(path, 'android', 'android', scope, build, 'Android')}
+  </details>`;
+}
+
+function playerWebPanel({ path, web: { previous, configured, scope }, film }, projectId, build) {
+  const base = projectPath(projectId);
+  return `<details class="panel"${previous ? ' open' : ''}><summary id="web-game">Build for the Web with Godot</summary>
+    ${previous ? `<div class="row">
+      <a href="${base}/missions/${e(previous.id)}">Latest Web mission</a>
+      ${previous.revisionId ? `<a class="action" href="${base}/revisions/${e(previous.revisionId)}/play">Play Web build</a>
+        <a href="${browserReportLink(base, previous.revisionId, previous.report)}">Browser check · ${e(previous.outcome)}</a>` : ''}
+    </div>` : ''}
+    <p>Godot makes a private Web version. The browser specialist opens it and saves a frame.
+      Keep this original for a faster start. Phone emulation runs on the Studio host.</p>
+    ${film ? '<p>Includes the saved scenes. Keep this page open during conversion. Try a scene and skip it before sharing.</p>' : ''}
+    ${!configured ? '<p>Use a Studio host with <code>GAMEBRAIN_LOCAL_GODOT=1</code>, Web export templates and <code>GAMEBRAIN_BROWSER_EXECUTABLE</code> set to Chrome or Chromium.</p>'
+      : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker and Browser Playtest Specialist</a>`
+      : playerBuildForm(path, 'web', 'web', scope, build, 'Web')}
   </details>`;
 }
 
@@ -3738,7 +3758,7 @@ function practicePaths({ projectId, revisionId, plan }) {
   </section><script type="module" src="/film-practice.js"></script>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, playReview, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, playReview, desktopGame, webOrigin, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const fitGame = environment || publicCinematic || build?.cinematic || build?.provenance?.source === 'street';
   const desk = capture?.plan?.desk;
@@ -3791,6 +3811,8 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${capture&&!capture.plan?.desk&&download&&canCarryMovie(build)?`<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>`:''}
       ${download && !capture?.plan ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
+    ${capture && desktopGame?.web ? playerWebPanel(desktopGame, capture.projectId, build) : ''}
+    ${capture && webOrigin ? `<a class="quiet" href="${projectPath(capture.projectId)}/revisions/${e(webOrigin.id)}/play#web-game">Original game · ${e(webOrigin.label)}</a>` : ''}
     ${capture && desktopGame?.android ? playerAndroidPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
     ${capture && environment ?
@@ -9969,6 +9991,8 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
           ${portable.editorTest ? ` · ${e(portable.editorTest.mode)} · <code>${e(portable.editorTest.suite)}</code>` : ''}</li>`).join('')}</ul>
     </details>` : ''}
     ${edit?.godotWeb ? `<div class="review"><h4>Godot export recipe</h4>
+      ${edit.playerGame ? `<p>Source game · <a href="${project}/revisions/${e(edit.playerGame.revisionId)}/play">${e(edit.playerGame.revisionLabel)}</a></p>
+        <p>Browser SHA-256 <code class="preview-hash">${e(edit.playerGame.manifest)}</code></p>` : ''}
       ${edit.repairBuild?.expectedVersion ? `<p>Baseline Godot version <code>${e(edit.repairBuild.expectedVersion)}</code></p>` : ''}
       ${edit.godotWeb.expectedVersion ? `<p>Godot <code>${e(edit.godotWeb.expectedVersion)}</code></p>
         <p>Source SHA-256 <code class="preview-hash">${e(edit.godotWeb.sourceSha256)}</code></p>` : ''}
@@ -10187,6 +10211,7 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">${task.browser_qa_clip ? 'Watch playtest and review report' : 'Open browser QA report'}</a>
         ${mission.previewStatus ? '' : checkedEventLink(project, task)}
+        ${edit.browserQa.source === 'player-web' ? `<a class="action" href="${project}/revisions/${e(edit.browserQa.revisionId)}/play">Play Web build</a>` : ''}
         ${['applied-repair', 'applied-preview'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${edit.browserQa.source === 'applied-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' ? `
           <p>This rebuild passed the preview checks. Review the game before accepting it for release.</p>

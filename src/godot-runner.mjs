@@ -32,6 +32,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
 
   const stagePlayer = desktopChecks && playerGames && ((source, use, mobile = false) =>
     withPlayerProject({ ...playerGames, scratchRoot: desktopChecks.scratchRoot, android: mobile }, source, use));
+  const stageWebPlayer = web && playerGames && ((source, use) =>
+    withPlayerProject({ ...playerGames, scratchRoot: web.scratchRoot, webOnly: true }, source, use));
   const canMeasure = Boolean(stagePlayer && desktopChecks.scratchRoot && playerGames.libraryFiles && playerGames.store?.missions?.syncReviews);
   const canCheckControls = Boolean(desktopChecks?.scratchRoot && playerGames?.store?.missions?.controlChecks);
 
@@ -50,6 +52,18 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     const packageCheck = job.input.godotPackage ?? job.input.godotDesktop;
     const { playerGame } = job.input;
     const mobile = packageCheck?.platform === 'android';
+    if (playerGame && job.input.godotWeb) {
+      const plan = job.input.godotWeb;
+      if (job.action !== 'build' || !stageWebPlayer || packageCheck || !job.input.roundtableRevision ||
+          !plan.sourceSha256 || !plan.expectedVersion || !plan.startupMarker || plan.preset !== 'Web' ||
+          job.input.browserSource || job.input.browserCandidate) {
+        throw new Error('Draft the Web build again from the private player.');
+      }
+      const browserBuild = await stageWebPlayer(playerGame, workspace =>
+        buildGodotWeb({ ...web, workspace, executable, plan }));
+      return { status: 'completed', data: { browserBuild },
+        answer: 'Godot ' + browserBuild.provenance.version + ' rebuilt the saved game and exported it for a private browser check.' };
+    }
     if (playerGame && (!stagePlayer || job.action !== 'build' ||
         !packageCheck?.sourceSha256 || !packageCheck.expectedVersion || job.input.packageCandidate || job.input.desktopCandidate ||
         (mobile ? !android || !job.input.roundtableAndroidRevision || job.input.roundtableDesktopRevision ||
@@ -147,6 +161,10 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
   }
 
   return { ...createLocalWorker({ jobs, perform, clock }), canMeasure, canCheckControls, canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
+    ...(stageWebPlayer && { freezePlayerWeb: source => stageWebPlayer(source, async workspace => {
+      const { value } = await readGodotSettings(workspace);
+      return { ...await freezeGodotWeb({ ...web, workspace, preset: 'Web', executable }), startupMarker: value.startupMarker };
+    }) }),
     ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
     ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotPackage({ ...desktopChecks, workspace, platform, preset, executable }) }),
     ...(stagePlayer && { freezePlayerGame: source => stagePlayer(source, workspace =>

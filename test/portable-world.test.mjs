@@ -32,6 +32,9 @@ import { unrealEnvironmentStable, unrealEnvironmentPreview } from '../src/enviro
 import { clothDefaults, environmentWaves, stormDefaults, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -67,7 +70,7 @@ async function projectFiles(response, activity = 'flight') {
   return files;
 }
 
-async function worldStudio(t, { record = false, textBackend, executable, desktop, android = null, title = 'Tide race' } = {}) {
+async function worldStudio(t, { record = false, textBackend, executable, desktop, playerWeb = false, android = null, title = 'Tide race' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
@@ -79,14 +82,18 @@ async function worldStudio(t, { record = false, textBackend, executable, desktop
   const webBuilds = createWebBuilds({ storageDirectory });
   const playerGames = { store, webBuilds, libraryFiles };
   const godot = desktop && createGodotRunner({ jobs: store.godotJobs, outputRoot: join(root, 'godot-builds'), executable: desktop,
-    desktopChecks: { studioState: root, scratchRoot: scratch }, playerGames, android });
-  const runner = textBackend || desktop ? createProductionRunner({ openBot: { async listAgents() { return []; } }, blender, godot,
+    desktopChecks: { studioState: root, scratchRoot: scratch }, playerGames, android,
+    web: playerWeb && {studioState:root, scratchRoot:scratch, webBuilds} });
+  const workbenchFiles = playerWeb ? createWorkbenchFiles(join(root, 'workbench')) : undefined;
+  const browserQa = playerWeb ? createBrowserQaRunner({jobs:store.browserQaJobs, webBuilds, workbenchFiles,
+    getRevision:store.revisionWebBuild, getCandidate:store.browserBuildJobs.candidate, executable:chrome}) : undefined;
+  const runner = textBackend || desktop ? createProductionRunner({ openBot: { async listAgents() { return []; } }, blender, godot, browserQa,
     desktopStartup: desktop && createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: root }),
     localText: textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, backend: textBackend }) }) : undefined;
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds,
     gameplay: record && createGameplayIntake({ libraryFiles, scratchRoot: join(root, 'footage') }),
     blenderSequence: executable && createBlenderSequenceIntake({ executable, scratchRoot: scratch, libraryFiles }),
-    reviewMedia, libraryFiles, environmentScratchRoot: scratch });
+    reviewMedia, libraryFiles, workbenchFiles, environmentScratchRoot: scratch });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -1423,6 +1430,117 @@ async function attachPlayerFilms({ id, root, store, playerGames }, pairs) {
   store.library.unpin(id, versionId);
   return ids;
 }
+
+const webGodot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
+test('an owner builds and checks a saved game as a private Godot Web revision',
+  { skip: !chrome || !['linux', 'win32'].includes(process.platform), timeout: 180000 }, async t => {
+  const {project, id, other, root, scratch, store, runner, playerGames, send, read, post} =
+    await worldStudio(t, {desktop:webGodot ?? process.execPath, playerWeb:true});
+  const workspace = join(root, 'unrelated');
+  await mkdir(workspace);
+  await writeFile(join(workspace, 'project.godot'), 'do not open');
+  const {challenge} = await import('../src/rule-lab/starter.mjs');
+  const {levelKind} = await import('../src/levels/kinds.mjs');
+  const {id: rule} = store.workflows.rules.start(id, {key:'puzzle', fields:challenge('puzzle').game.settings, request:randomUUID()});
+  const rules = await post(project + '/workspace/' + rule + '/rules-build', {label:'Switch room'});
+  const puzzle = store.workflows.ruleGames.built(id, rule);
+  const base = project + '/revisions/';
+  const player = revision => base + revision + '/play';
+  const target = revision => player(revision) + '?direct=web';
+  const preview = async url => (await send(url)).text();
+  assert.ok((await preview(rules)).includes(player(puzzle) + '#web-game'));
+  assert.ok((await preview(player(puzzle))).includes('Local Godot worker and Browser Playtest Specialist'));
+  const scope = {workspace, agentIds:[godotSpecialist.id, browserQaSpecialist.id], actions:['build','test'], mode:'mission'};
+  const fields = (revision, profile) => ({profile, requestId:randomUUID(), platform:'web',
+    scopeId:store.missions.scope(id).id, manifest:webBuildFingerprint(store.revisionWebBuild(id, revision).build)});
+  store.missions.saveScope(id, {...scope, agentIds:[godotSpecialist.id]});
+  assert.equal((await send(target(puzzle), fields(puzzle, 'desktop'))).status, 409);
+  store.missions.saveScope(id, scope);
+  store.missions.saveScope(other, scope);
+  const request = fields(puzzle, 'desktop');
+  assert.equal((await send(target(puzzle), request, false)).status, 401);
+  assert.equal((await send(target(puzzle).replace(id, other), {...request, scopeId:store.missions.scope(other).id})).status, 404);
+  assert.equal((await send(target(puzzle), {...request, manifest:'0'.repeat(64)})).status, 409);
+  const copy = store.addRevision(id, {label:'Mirror', notes:'No kit', destination:'browser'}, null, null, store.revisionWebBuild(id,puzzle).build);
+  assert.equal((await send(target(copy), request)).status, 409);
+  assert.doesNotMatch(await preview(player(copy)), /direct=web/);
+  const tasks = url => store.missions.details(id, url.split('/').at(-1));
+  const worker = createMissionWorker({missions:store.missions, runner, interval:0});
+  if (!webGodot) runner.freezePlayerWeb = source => withPlayerProject({...playerGames, scratchRoot:scratch, webOnly:true},
+    source, async directory => {
+      const settings = JSON.parse(await readFile(join(directory, 'gamebrain-godot.json')));
+      return {expectedVersion:'4.8.fixture', preset:'Web', script:settings.smokeScript, startupMarker:settings.startupMarker,
+        sourceSha256:'1'.repeat(64), presetHash:'2'.repeat(64), settingsHash:'3'.repeat(64)};
+    });
+  const list = [[puzzle, 'desktop']];
+  if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+    const level = store.levels.save(id, {id:randomUUID(),workflow:null,previous:null,copied:null,data:levelKind('stealth').initial,sources:[]});
+    const saved = await send(project+'/levels/'+level.id+'/build', {data:JSON.stringify({label:'Patrol'})});
+    assert.equal(saved.status, 201);
+    const [film] = await attachPlayerFilms({id, root, store, playerGames}, [[(await saved.json()).id, 'alert']]);
+    list.push([film,'phone']);
+  }
+  if (webGodot) list.push([puzzle, 'phone']);
+  for (const [revision, profile] of list) {
+    const auto = profile === 'phone';
+    if (auto) store.missions.saveScope(id, {...scope, mode:'yolo'});
+    const page = await preview(player(revision));
+    assert.ok(page.includes((auto ? 'Start' : 'Draft') + ' Web build and test'));
+    const html = page.match(/<form method="post" action="[^"]+\?direct=web">([\s\S]+?)<\/form>/u)[1];
+    const form = Object.fromEntries([...html.matchAll(/name="(\w+)" value="([^"]+)"/gu)].map(([, k, v]) => [k, v]));
+    assert.ok(html.includes('value="' + profile + '"'));
+    const body = {...form, profile};
+    assert.deepEqual(body, {...fields(revision, profile), requestId:body.requestId});
+    const url = await post(target(revision),body);
+    const mission = tasks(url);
+    assert.equal(mission.tasks.length, 2);
+    assert.ok((await preview(url)).includes(player(revision)));
+    assert.ok((await preview(player(revision))).includes(url));
+    if (!auto) {
+      assert.equal(await post(target(revision),body),url);
+      assert.equal((await send(target(revision), {...body, profile:'phone'})).status,409);
+      assert.equal(await worker.tick(),false);
+      if (!webGodot) continue;
+      await post(url + '/authorize', {mode:'mission', reviewed:mission.reviewKey});
+    }
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    const first = tasks(url).tasks[0];
+    if (!webGodot) {
+      assert.equal(first.run_state,'failed');
+      assert.equal(store.missions.playerWeb(id,revision).revisionId,null);
+      continue;
+    }
+    assert.equal(first.run_state,'completed',first.answer);
+    assert.equal(store.missions.playerWeb(id,revision).revisionId,null);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    const check = tasks(url).tasks[1];
+    assert.equal(check.run_state,'completed',check.answer);
+    const latest = store.missions.playerWeb(id,revision);
+    assert.equal(latest.outcome,'passed',check.answer);
+    const saved = store.revisionWebBuild(id,latest.revisionId).build;
+    assert.equal(saved.provenance.tool,'godot');
+    assert.equal(saved.provenance.sourceSha256,JSON.parse(first.input).godotWeb.sourceSha256);
+    assert.equal(webBuildFingerprint(store.revisionWebBuild(id,revision).build),body.manifest);
+    const report = store.browserQaJobs.get(id,latest.report);
+    assert.equal(report.profile,profile);
+    assert.ok(report.image);
+    assert.ok((await preview(url)).includes(player(latest.revisionId)));
+    assert.ok((await preview(player(revision))).includes(player(latest.revisionId)));
+    assert.ok((await preview(player(latest.revisionId))).includes(player(revision) + '#web-game'));
+    const signedOut = await read(player(latest.revisionId));
+    assert.equal(signedOut.status,303);
+    assert.equal(signedOut.headers.get('location'),'/studio/sign-in');
+    t.diagnostic([profile, saved.provenance.version, check.answer].join(' '));
+  }
+  assert.deepEqual(store.catalog(),[]);
+  assert.deepEqual(await readdir(scratch),[]);
+  assert.deepEqual(await readdir(workspace),['project.godot']);
+  assert.equal(await readFile(join(workspace,'project.godot'),'utf8'),'do not open');
+});
 
 const desktopGodot = process.env.GAMEBRAIN_TEST_PLAYER_DESKTOP;
 test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes independent desktop startup' : 'stages only approved desktop sources'),

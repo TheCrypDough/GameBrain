@@ -141,6 +141,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       el('film').href=root.dataset.project+'/revisions/'+result.id+'/cinematics';
       el('canvas').href=root.dataset.project+'/canvas?revision='+result.id;
       el('desktop').href=root.dataset.project+'/revisions/'+result.id+'/play#desktop-game';
+      el('web').href=root.dataset.project+'/revisions/'+result.id+'/play#web-game';
       el('revision').href=root.dataset.project+'#revision-'+result.id;
       el('build').remove();el('review').hidden=false;
       el('delivery').textContent='Ready for your review.';

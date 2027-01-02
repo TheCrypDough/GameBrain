@@ -4599,17 +4599,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `${base}/${revision}/flight`);
         }
-        if (method === 'POST' && studioPlay && !studioPlay[3] && ['desktop', 'android'].includes(url.searchParams.get('direct')) && webBuilds) {
+        if (method === 'POST' && studioPlay && !studioPlay[3] && ['desktop', 'android', 'web'].includes(url.searchParams.get('direct')) && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
           back = path;
           const fields = await formData(request);
           const scope = store.missions.scope(projectId);
           const mobile = url.searchParams.get('direct') === 'android';
-          const target = mobile ? 'android' : runner.godotDesktopPlatform;
+          const web = url.searchParams.get('direct') === 'web';
+          const target = web ? 'web' : mobile ? 'android' : runner.godotDesktopPlatform;
           if (!target || fields.platform !== target || !canRunGodotPackagedCheck(scope) || fields.scopeId !== scope.id ||
-              (mobile ? !runner.freezePlayerAndroid : !runner.freezePlayerGame ||
+              (web ? !runner.freezePlayerWeb || !runner.browserQaConfigured || !canRunBrowserQa(scope) :
+                mobile ? !runner.freezePlayerAndroid : !runner.freezePlayerGame ||
                 runner.desktopStartupPlatform !== target || !canRunDesktopStartup(scope))) {
-            throw new StudioError(mobile ? 'Configure local Godot Build and Test with a dedicated Android emulator.'
+            throw new StudioError(web ? 'Enable Build and Test for the local Godot and browser playtest workers.' :
+              mobile ? 'Configure local Godot Build and Test with a dedicated Android emulator.'
               : 'Reopen the player with local Godot Build and desktop Test enabled.', 409);
           }
           const source = { projectId, revisionId, manifest: fields.manifest };
@@ -4618,7 +4621,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.once('close', cancel);
           let plan;
           try {
-            plan = mobile ? await runner.freezePlayerAndroid(source) : await runner.freezePlayerGame({ ...source, signal: controller.signal });
+            const freeze = web ? runner.freezePlayerWeb : mobile ? runner.freezePlayerAndroid : runner.freezePlayerGame;
+            plan = await freeze({ ...source, signal: controller.signal });
           } finally { response.off('close', cancel); }
           if (controller.signal.aborted || response.destroyed) return;
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to build this game.', 401);
@@ -4760,11 +4764,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             path, film: savedGame?.film, previous: store.missions.playerDesktop(projectId, revisionId),
             platform: runner.freezePlayerGame && runner.desktopStartupPlatform === runner.godotDesktopPlatform && runner.godotDesktopPlatform,
             scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope,
+            web: savedGame && { previous: store.missions.playerWeb(projectId, revisionId),
+              configured: Boolean(runner.freezePlayerWeb && runner.browserQaConfigured),
+              scope: canRunGodotPackagedCheck(scope) && canRunBrowserQa(scope) && scope },
             android: !savedGame && { previous: store.missions.playerAndroid(projectId, revisionId), configured: Boolean(runner.freezePlayerAndroid),
               scope: canRunGodotPackagedCheck(scope) && scope }
           };
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             playReview: reviewKind(store,projectId,revisionId,build) && '/studio/projects/'+projectId+'/revisions/'+revisionId+'/play-copy',
+            webOrigin: build.provenance?.tool === 'godot' && store.missions.playerWebOrigin(projectId, revisionId),
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,

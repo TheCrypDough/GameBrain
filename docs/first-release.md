@@ -4688,6 +4688,14 @@ For a saved level or Rule Lab game with scenes, open the private player for the 
 
 To repeat the [desktop rehearsal](../test/portable-world.test.mjs), set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the Godot 4 executable on a host with matching templates. Run `node --test --test-name-pattern="a private story, boat" test/portable-world.test.mjs`. Without the variable the test exercises staging, permissions and failure handling only.
 
+#### Build for the Web with Godot
+
+A saved Level or Rule Lab game already plays in the browser. Choose **Build for the Web with Godot** when you want to check the engine version too. Open the specific private player with the scenes you want to include.
+
+1. Install Web templates matching the host’s Godot editor. Enable `GAMEBRAIN_LOCAL_GODOT=1` and set `GAMEBRAIN_BROWSER_EXECUTABLE` to an absolute path to Chrome or Chromium. In Missions, allow **Build** and **Test** with the **Local Godot worker** and **Browser Playtest Specialist**.
+2. Choose **Desktop** or **Phone emulation**. Draft and approve the Web mission, or start under scoped YOLO. The engine worker runs a smoke test and exports a single-threaded Web player. The specialist opens those files, checks for the game’s own startup message and saves a frame.
+3. Open **Play Web build** and follow **Original game** back to compare. Each run keeps its own private revision and report. Check the image, try the controls and test any film cues before a release. Launching in a phone viewport cannot establish physical touch, GPU or audio support.
+
 #### Build an Android test APK
 
 In the private player for an illustrated story, flight course or boat game, open **Build an Android test APK**. You can start the build from a phone. The Linux Studio host runs Godot and checks the app on its dedicated Android emulator.
