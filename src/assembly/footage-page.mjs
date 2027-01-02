@@ -12,6 +12,17 @@ export function footagePage(path,files,access,e){
   return `<article class="cs-home fp" data-fp-files="${e(JSON.stringify(files))}" data-limits="${e(JSON.stringify(access.limits))}" data-base="${base}"
       ${access.assembly?'data-edit':''} ${access.direct?'data-direct':''} ${access.library?'data-media':''}>
     ${header}
+    ${access.assembly?`<form class="fp-choices" data-fp-choices hidden method="post" action="${base}/assembly?selection" target="_blank" rel="noopener">
+      <input type="hidden" name="shots">
+      <div>
+        <details>
+          <summary data-fp-total></summary>
+          <ol data-fp-order></ol>
+        </details>
+        <button type="submit" class="action">Edit selection ↗</button>
+      </div>
+      <small>Only in this tab. Open a draft to reorder and trim. Your cuts stay intact.</small>
+    </form>`:''}
     <div class="fp-view">
       <section class="fp-list" aria-label="Pinned videos">
         <label>Find a clip<input type="search" maxlength="180" data-fp-search
@@ -43,6 +54,8 @@ export function footagePage(path,files,access,e){
         <button type="button" data-fp-recall hidden></button>
         <p role="status" data-fp-status></p>
         <nav class="fp-links" data-fp-work aria-label="Work on this clip"></nav>
+        <p data-fp-notice role="status"></p>
+        <button type="button" class="quiet" data-fp-see hidden>Show selection</button>
         <div data-fp-uses></div>
       </section>
       <p data-fp-empty hidden>No matching video. Try fewer words or clear the filters.</p>

@@ -641,7 +641,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'assembly/footage.js','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
+  'assembly/footage.js','assembly/selects.mjs','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
   'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
@@ -7918,9 +7918,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+projectId+'/content';
           if(!libraryFiles?.checkFootage)throw new StudioError('Open the Studio host with the Library connected.',409);
           const assembly=store.content.assembly;
+          const selection=method==='POST'&&url.search==='?selection';
+          if(method==='GET'||selection)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+            "; media-src 'self'; script-src 'self'; connect-src 'self'");
           if(method==='GET'){
-            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-              "; media-src 'self'; script-src 'self'; connect-src 'self'");
             const model=assembly.view(projectId);
             if(url.searchParams.has('clip')){
               const clip=url.searchParams.get('clip');
@@ -7932,14 +7933,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if(method!=='POST')throw new StudioError('Use the rough cut editor.',405);
           const measure=url.search==='?measure';
-          if(!measure&&url.search)throw new StudioError('Use the rough cut editor.');
-          const fields=await formData(request,8192,measure?['id']:['request','title','format','shots']);
+          if(!selection&&!measure&&url.search)throw new StudioError('Use the rough cut editor.');
+          const fields=await formData(request,8192,selection?['shots']:measure?['id']:['request','title','format','shots']);
           const current=()=>{
             if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
               throw new StudioError('Sign in again before saving the cut.',401);
           };
           current();
           const probe=(...args)=>libraryFiles.checkFootage(...args);
+          if(selection){
+            const model=await assembly.draft(projectId,fields,probe,current);
+            return page(response,roughCutPage(store.project(projectId),model));
+          }
           if(measure)return canvasReply(response,await assembly.measure(projectId,fields.id,probe,current));
           const id=await assembly.assemble(projectId,fields,probe,current);
           return canvasReply(response,{id});

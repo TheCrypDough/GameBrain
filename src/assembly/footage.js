@@ -1,3 +1,5 @@
+import {selects} from './selects.mjs';
+
 // Search only the current project's index in this tab. Fetch a video
 // when the creator asks to see it, and release it on selection changes.
 const root=document.querySelector('[data-fp-files]');
@@ -9,6 +11,7 @@ const search=get('search'),filter=get('filter'),tool=get('tool'),list=get('list'
 const small=matchMedia('(max-width:760px)');
 const size=10,limits=JSON.parse(root.dataset.limits);
 let matches=[],page=0,selected,video;
+const add=selects(root,get,base,files,limits);
 const source=f=>f.tool||'Unspecified';
 const normalize=value=>value.normalize('NFKC').toLowerCase().trim();
 const index=new Map(files.map(f=>[f,normalize([f.title,f.label,source(f),f.filename,f.pinned,
@@ -87,7 +90,7 @@ function where(file){
   const uses=get('uses');
   uses.replaceChildren();
   const range=v=>v.start/1000+' – '+v.end/1000+' s';
-  function group(title,items,entry){
+  function group(title,items,entry,clip=false){
     if(!items.length)return;
     const section=node('section');
     section.append(node('h3',title+' · '+items.length));
@@ -96,13 +99,14 @@ function where(file){
       const [name,href,detail]=entry(item);
       const row=node('li');
       row.append(link(name,href),node('span',detail));
+      if(clip&&add&&file.size<=limits.maxSourceBytes)row.append(add(file,item,name+' · '+detail));
       list.append(row);
     }
     section.append(list);
     uses.append(section);
   }
-  group('Cut placements',file.cuts,c=>[c.title,base+'/cuts/'+c.id,'Shot '+c.position+' · '+range(c)]);
-  group('Logged takes',file.takes,t=>[t.slate+' · '+t.shotTitle,base+'/takes/'+t.board+'/'+t.version+'/'+t.shot+'#take-'+t.id,t.status+' · '+range(t)]);
+  group('Cut placements',file.cuts,c=>[c.title,base+'/cuts/'+c.id,'Shot '+c.position+' · '+range(c)],true);
+  group('Logged takes',file.takes,t=>[t.slate+' · '+t.shotTitle,base+'/takes/'+t.board+'/'+t.version+'/'+t.shot+'#take-'+t.id,t.status+' · '+range(t)],true);
   group('Asset register',file.variants,v=>[v.code,base+'/register/'+v.id+'#selected',v.name]);
   if(!uses.childElementCount)uses.append(node('p','This version has no rough cut placements, take entries or asset codes in this project.'));
 }
@@ -126,6 +130,7 @@ function preview(file){
     screen.append(button('▶  Play clip',()=>inspect(file,false)));
     if(mark)screen.append(button('See frame '+(mark.frame+1),()=>inspect(file,true)));
   }else screen.append(node('p','Connect the Library on your Studio host to preview this file.'));
+  get('notice').textContent='';
   const work=get('work');
   const short=mark&&mark.frames*10<mark.fps;
   const large=file.size>limits.maxSourceBytes;
@@ -135,7 +140,7 @@ function preview(file){
   }else if(edit){
     const cut=link('Start a cut',base+'/assembly?clip='+id);
     cut.className='action';
-    work.append(cut);
+    work.append(cut,add(file,null,title));
   }
   if(mark){
     const {frame,fps,frames}=mark;

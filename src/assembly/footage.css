@@ -32,6 +32,17 @@
 .fp [data-fp-uses] ul{list-style:none;padding:0;margin:0}
 .fp [data-fp-uses] li{border-bottom:1px solid var(--rule);padding:3px 0}
 .fp [data-fp-uses] li span{text-align:right;flex:0 1 auto}
+.fp-choices{padding:.6rem 1rem;margin:0 0 1.15rem;background:var(--cs-wash);border-left:3px solid var(--cs-note)}
+.fp-choices>div{display:flex;gap:.65rem;align-items:flex-start;flex-wrap:wrap;justify-content:space-between}
+.fp .fp-choices details{background:none;padding:0;border:0;margin:0;flex:1 1 10rem}
+.fp .fp-choices summary{padding:11px 0;cursor:pointer;font-variant-numeric:tabular-nums}
+.fp .fp-choices ol{padding-left:1.5rem;margin:0}
+.fp .fp-choices ol button{cursor:pointer;background:none;border:0;padding-inline:8px;color:var(--cs-note);text-decoration:underline}
+.fp .fp-choices small{display:block;margin-top:.35rem}
+.fp [data-fp-see]{margin:0 0 1rem}
+.fp [data-fp-notice]:not(:empty){color:var(--cs-note);font-size:.94rem}
+.fp [data-fp-uses] [data-fp-add]{flex-shrink:0;white-space:nowrap}
+.fp [data-fp-uses] li:has([data-fp-add]) span{margin-left:auto}
 @media(max-width:760px){
   .fp-view{display:block}
   .fp:not([data-show]) [data-fp-panel],.fp[data-show] .fp-list{display:none}

@@ -15,15 +15,11 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     return {limits,files};
   }
 
-  async function assemble(projectId,input,checkFootage,current){
-    const {request}=input;
-    if(typeof request!=='string'||!requestId.test(request))throw expired();
-    const title=required(input.title,'Cut title',100),format=choice(input.format,formats,'cut format');
-    if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Give this cut a one-line title.');
+  async function verifyShots(projectId,input,checkFootage,current){
     let shots;
     try{shots=JSON.parse(input.shots);}catch{throw new StudioError('Review the shots before saving.');}
-    const index=()=>new Map(view(projectId).files.map(file=>[file.id,file]));
-    const files=index(),plan=inspectAssembly(shots,files,limits);
+    const index=model=>new Map(model.files.map(file=>[file.id,file]));
+    const files=index(view(projectId)),plan=inspectAssembly(shots,files,limits);
     if(plan.error)throw new StudioError(plan.error);
     const verified=[];
     for(const [id,end] of plan.ends){
@@ -32,13 +28,33 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       await checkFootage(file,end,true);
       verified.push(file);
     }
-    return write(()=>{
+    function confirm(){
       current();
-      const pinned=index();
+      const model=view(projectId),pinned=index(model);
       for(const file of verified){
         if(pinned.get(file.id)?.asset_id!==file.asset_id||library.version(file.asset_id,file.id).sha256!==file.sha256)
           throw new StudioError('A source is no longer pinned. Review your shots before saving.',409);
       }
+      return model;
+    }
+    return {shots,confirm};
+  }
+
+  // The selection is a draft in the new tab. Recheck the current pins
+  // and media again when the creator chooses to save a cut.
+  async function draft(projectId,input,checkFootage,current){
+    const {shots,confirm}=await verifyShots(projectId,input,checkFootage,current);
+    return {...confirm(),draft:shots,first:shots[0][0]};
+  }
+
+  async function assemble(projectId,input,checkFootage,current){
+    const {request}=input;
+    if(typeof request!=='string'||!requestId.test(request))throw expired();
+    const title=required(input.title,'Cut title',100),format=choice(input.format,formats,'cut format');
+    if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Give this cut a one-line title.');
+    const {shots,confirm}=await verifyShots(projectId,input,checkFootage,current);
+    return write(()=>{
+      confirm();
       // A retried response cannot create a second cut or silently replace
       // footage that the creator has since changed in the timeline.
       const saved=db.prepare('SELECT project_id,title,format FROM content_cut WHERE id=?').get(request);
@@ -72,5 +88,5 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const fps=n/d;
     return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
   }
-  return {view,assemble,measure,limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
+  return {view,assemble,measure,draft,limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
 }

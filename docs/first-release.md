@@ -189,6 +189,12 @@ Choose **Play clip** to load a single file. **See frame** goes to the review mar
 
 Check **Cut placements** for each use, including the source in and out times. Two uses in one cut are listed separately. **Outside cuts** means this version has no rough cut placements in this project. It may still be used on a storyboard or in a game. The take links open the exact storyboard version. The asset links reopen the recorded variant and revision. A matching filename or even identical picture data on another pin keeps its own history.
 
+#### Collect a sequence
+
+In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.
+
+Choose **Edit selection**. Studio verifies the original versions and timings and opens them in a new tab. Try **Watch sequence**, move or edit the shots and give the cut a title. Only **Create cut** saves a new cut. The original edits and take decisions stay intact. Your selection lasts only on the footage page. Keep that tab open until you are happy with the edit.
+
 ### Take log
 
 After pinning a replay, adjusted clip, print or title render, choose **Log a take** for clips of at least a tenth of a second. See the selected frame and any earlier uses of this version. Pick a shot or create a new sequence and its first shot. When the list grows past eight shots, search by sequence, shot title or an existing production code. Give the clip its own direction and trim. Logging it leaves your current edit in place.

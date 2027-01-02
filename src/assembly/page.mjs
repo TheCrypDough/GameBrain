@@ -17,7 +17,7 @@ export function assemblyPage(path,model,e,formats){
       <a class="cs-link" href="${path}/content/storyboards">Storyboard first</a>
     </section>
   </article>`;
-  return `<article class="cs-home" data-as-room${model.first?' data-whole':''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
+  return `<article class="cs-home" data-as-room${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
     ${back}
     <fieldset class="as-desk" data-as-desk>
       <legend>Assemble pinned clips</legend>
@@ -49,8 +49,9 @@ export function assemblyPage(path,model,e,formats){
           </div>
         </section>
         <section class="as-edit">
+          ${model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
           <div class="as-heading"><h2>Sequence</h2><output data-as-count></output></div>
-          <p data-as-empty>${model.first?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
+          <p data-as-empty>${model.first&&!model.draft?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
           <ol data-as-order aria-label="Ordered shots"></ol>
           <div class="cs-actions">
             <button type="button" class="quiet" data-as-review disabled>Watch sequence</button>
