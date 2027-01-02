@@ -16,6 +16,8 @@ const profile={
   selection:'Choose one finished MP4 in the print editor.',size:'Use a shorter shot, up to 64 MiB.'
 };
 const captioned={...profile,name:'captioned shot',selection:'Choose one finished MP4 in Titles and captions.',size:'Use a shorter preview, up to 96 MiB.'};
+const replayClip={...profile,name:'replay clip',formats:{'.mp4':true,'.webm':true},
+  selection:'Choose the finished replay in Studio.'};
 const invalid=()=>new StudioError('Check the finished MP4 and its timing. Make the shot again before retrying.');
 const changed=()=>new StudioError('The copy differs from the finished MP4. Make the shot again before retrying.',409);
 
@@ -30,46 +32,59 @@ function fitsAudio(a,seconds,titles){
 
 // Treat the browser render as uploaded footage. A matching digest checks
 // the copy. It cannot establish provenance or grant permission to share.
-async function inspect(path,input,signal,titles=false){
+async function inspect(path,input,signal,upload=profile){
+  const titles=upload===captioned,replay=upload===replayClip,webm=replay&&path.endsWith('.webm');
+  const format=webm?'matroska,webm':'mov',long=titles||replay;
+  const reject=replay?()=>new StudioError('Use the finished silent replay at 24 fps.'):invalid;
   const clock=/^(24|25|30|48|50|60)\/([1-9]\d{0,3})\/(0|[1-9]\d{0,3})$/u.exec(input.clock);
-  if(!clock||!/^[a-f0-9]{64}$/u.test(input.digest))throw invalid();
+  if(!clock||!/^[a-f0-9]{64}$/u.test(input.digest))throw reject();
   const [,fps,frames,reference]=clock.map(Number);
-  if(reference>=frames||frames>(titles?30:6)*fps||!titles&&(![24,30].includes(fps)||frames<2))throw invalid();
-  if((await stat(path)).size>(titles?96:64)*1024*1024)throw new StudioError((titles?captioned:profile).size,413);
+  if(reference>=frames||frames>(long?30:6)*fps||!long&&(![24,30].includes(fps)||frames<2)||
+    replay&&(fps!==24||frames<3))throw reject();
+  if((await stat(path)).size>(titles?96:64)*1024*1024)throw new StudioError(upload.size,413);
   try{
-    const {streams,durationSeconds}=await inspectMedia(path,{formatWhitelist:'mov'});
+    const {streams,durationSeconds}=await inspectMedia(path,{formatWhitelist:format,signal});
     const v=streams.find(s=>s.type==='video'),a=streams.find(s=>s.type==='audio');
-    if(streams.length!==(a?2:1)||v?.codec!=='h264'||v.frameCount!==frames||v.frameRate!==fps+'/1'||
-      v.rotation||v.startSeconds!==0||!v.durationSeconds||Math.abs(v.durationSeconds-frames/fps)>.002||
+    if(!v||streams.length!==(a?2:1)||v.frameRate!==fps+'/1'||v.rotation||v.startSeconds!==0||
+      replay&&(a||v.width!==960||v.height!==540||Math.abs(durationSeconds-frames/fps)>.01)||
+      (webm?!['vp8','vp9'].includes(v.codec):v.codec!=='h264'||v.frameCount!==frames||
+        !v.durationSeconds||Math.abs(v.durationSeconds-frames/fps)>.002)||
       !(v.width>0&&v.height>0&&v.width<=4096&&v.height<=4096&&v.width*v.height<=4096*2160)||
       !durationSeconds||Math.abs(durationSeconds-frames/fps)>.1||
       a&&!fitsAudio(a,frames/fps,titles))
       throw invalid();
     const {stdout}=await execute(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
       ['-nostdin','-v','error','-xerror','-abort_on','empty_output','-protocol_whitelist','file',
-        '-format_whitelist','mov','-max_pixels','9437184','-max_alloc','201326592','-threads','2',
-        '-f','mov','-i',path,'-map','0:v:0','-map','0:a:0?','-t',titles?'31':'7','-fps_mode','passthrough',
+        '-format_whitelist',format,'-max_pixels','9437184','-max_alloc','201326592','-threads','2',
+        '-f',webm?'matroska':'mov','-i',path,'-map','0:v:0','-map','0:a:0?','-t',long?'31':'7','-fps_mode','passthrough',
         '-progress','pipe:1','-f','null','-'],{windowsHide:true,timeout:45000,maxBuffer:65536,signal});
     if(Number([...stdout.matchAll(/^frame=(\d+)/gmu)].at(-1)?.[1])!==frames)throw invalid();
     return {frames,fps,reference,sound:!!a};
   }catch(error){
     if(error.code==='ENOENT')throw new StudioError('Install FFmpeg and ffprobe on the Studio host.',409);
-    throw invalid();
+    throw reject();
   }
 }
 
-async function retain(store,libraryFiles,canDirect,p,media,input,check,signal,titles){
+async function retain(store,libraryFiles,canDirect,p,media,input,check,signal,upload){
+  const titles=upload===captioned,replay=upload===replayClip;
   const title=required(input.title,'Shot title',80);
   if(!title.isWellFormed()||/[\p{Cc}\u2028\u2029]/u.test(title))throw new StudioError('Use a one-line shot title.');
-  const {frames,fps,reference,sound}=await inspect(media.path,input,signal,titles);
+  const {frames,fps,reference,sound}=await inspect(media.path,input,signal,upload);
   check();
-  const info={title,tool:titles?'GameBrain · Titles and captions':'GameBrain · Printed artwork',
+  const info=replay?{title,tool:'GameBrain · Replay upload',label:frames+' frames · 24 fps · silent',
+    credit:'Replay · Reference f'+reference+' · '+media.ext.slice(1).toUpperCase()+' '+input.digest,
+    rights:'Private clip. Review picture and permissions before release.'}:{title,tool:titles?'GameBrain · Titles and captions':'GameBrain · Printed artwork',
     label:frames+' frames · '+fps+' fps · '+(sound?'sound':'silent'),
     credit:(titles?'Captioned preview · First hold f':'Browser print · Reference f')+reference+' · MP4 '+input.digest,
     rights:titles?'Private shot. Check picture, text and sound permissions before sharing.':'Private shot. Check footage, artwork and sound permissions before sharing.'};
-  const [saved]=await libraryFiles.retainGeneratedFiles([{filename:titles?'captioned.mp4':'printed.mp4',path:media.path}],([file])=>{
+  const filename=replay?'replay'+media.ext:titles?'captioned.mp4':'printed.mp4';
+  const [saved]=await libraryFiles.retainGeneratedFiles([{filename,path:media.path}],([file])=>{
     check();
-    if(file.sha256!==input.digest||file.preview!=='video/mp4')throw changed();
+    if(file.sha256!==input.digest||file.preview!==(media.ext==='.webm'?'video/webm':'video/mp4')){
+      if(replay)throw new StudioError('The replay copy changed. Save this clip again.',409);
+      throw changed();
+    }
     return [store.library.pinReviewedMovie(p,info,file,check)];
   });
   check();
@@ -107,8 +122,8 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
   let busy=false;
   return async function intake([,p,action],{request,response,query,reply,check,formData}){
     response.setHeader('Cache-Control','private, no-store');
-    const titles=action==='titles',pin=action==='pin'||titles;
-    const upload=titles?captioned:profile;
+    const pin=['pin','titles','replay'].includes(action);
+    const upload=action==='replay'?replayClip:action==='titles'?captioned:profile;
     if(query.size)throw new StudioError(upload.selection);
     store.project(p);
     if(!pin){
@@ -133,7 +148,7 @@ export function createPrintIntake({store,libraryFiles,scratchRoot,canDirect,prin
       if(!pin)return await convert(action,printer,request,response,work,abort.signal,check,formData);
       const {media,input}=await readUpload(request,multipart(request,upload),work,upload);
       check();
-      saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal,titles);
+      saved=await retain(store,libraryFiles,canDirect,p,media,input,check,abort.signal,upload);
     }finally{
       response.off('close',cancel);
       if(!request.complete)request.resume();

@@ -42,6 +42,12 @@ async function save(page){
 export async function portableTitles(t,browser,page,{movie,result,srt,vtt}){
   const {zip,files,state}=await save(page);
   assert.equal(Object.keys(files).length,8);
+  let directory=zip.readUInt32LE(zip.length-6);
+  for(let i=0;i<8;i++){
+    assert.equal(zip.readUInt32LE(directory+8),8);
+    directory+=46+zip.readUInt16LE(directory+28);
+  }
+  assert.equal(directory,zip.length-22);
   assert.ok(!zip.includes('blob:http')&&!zip.includes('/studio/projects'));
   assert.deepEqual(Buffer.from(files['clean.mp4']),await readFile(movie));
   assert.deepEqual(Buffer.from(files['captioned.mp4']),await readFile(result));

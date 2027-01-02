@@ -1,4 +1,5 @@
 import {fieldTrip} from './trip.mjs';
+import {printLibrary} from '../bloodshot/print-host.mjs';
 import {replayRate} from './ride-reel.mjs';
 
 // Leave the movie writer and its dependencies out of downloaded games.
@@ -9,6 +10,7 @@ export function studioTrip(root,recording){
 function mountTrim({get,screen,current,preview,stop,draw,restore,download}){
   const panel=get('film'),controls=get('timeline'),progress=get('progress'),status=get('status');
   const start=get('in'),end=get('out'),reset=get('whole'),play=get('watch'),print=get('print'),cancel=get('cancel');
+  const library=printLibrary(get,'replay');
   let frames=0,first=0,last=0,active=null;
   function update(){
     stop();
@@ -37,6 +39,7 @@ function mountTrim({get,screen,current,preview,stop,draw,restore,download}){
     update();
   }
   function close(){
+    library.reset(true);
     active?.abort();
     active=null;
     busy(false);
@@ -51,11 +54,13 @@ function mountTrim({get,screen,current,preview,stop,draw,restore,download}){
   print.onclick=async()=>{
     if(active||!frames||last-first<2)return;
     stop();
+    const reference=current()>=first&&current()<=last?current()-first:0;
     const job=new AbortController();
     active=job;
     const {signal}=job,count=last-first+1;
     const filename='run-'+(get('edit').checked?'edit':get('angle').value)+'-'+(first+1)+'-'+(last+1);
     status.textContent='Preparing the local encoder…';
+    library.reset(false);
     busy(true);
     try{
       const {encodeRun}=await import('./replay-writer.mjs');
@@ -69,6 +74,8 @@ function mountTrim({get,screen,current,preview,stop,draw,restore,download}){
       }
       const name=filename+'.'+video.ext;
       download(video.blob,name);
+      get('receipt').textContent='Last export · '+name+' · review frame '+(reference+1)+' of '+count;
+      library.start(video.blob,[replayRate,count,reference]);
       status.textContent='Download requested · '+name+' · '+count+' frames at 24 fps';
     }catch{
       if(active===job)status.textContent=signal.aborted?'Export canceled.':'Could not render here. Try a shorter range or save a PNG.';

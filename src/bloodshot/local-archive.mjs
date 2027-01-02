@@ -1,5 +1,24 @@
 // Browser downloads share one store-only ZIP writer. Keep each movie
 // in its own Blob and read bounded slices, including on small devices.
+// ZipPassThrough emits a data descriptor after every entry. In Three r188
+// the final directory clears that bit because it already knows the sizes.
+// Restore it in the writer's final directory chunk only, never in a payload.
+function describeStreams(bytes){
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const end=bytes.length-22;
+  if(end<0||view.getUint32(end,true)!==0x06054b50||view.getUint32(end+12,true)!==end)
+    throw Error('Missing ZIP directory');
+  const entries=view.getUint16(end+10,true);
+  let at=0;
+  for(let i=0;i<entries;i++){
+    if(at+46>end||view.getUint32(at,true)!==0x02014b50||view.getUint16(at+10,true)!==0)
+      throw Error('Unexpected ZIP entry');
+    bytes[at+8]|=8;
+    at+=46+view.getUint16(at+28,true)+view.getUint16(at+30,true)+view.getUint16(at+32,true);
+  }
+  if(at!==end)throw Error('Incomplete ZIP directory');
+}
+
 export async function localArchive(files,signal,progress=()=>{}){
   const {Zip,ZipPassThrough,strToU8}=await import('../cast/fflate.module.js');
   signal.throwIfAborted();
@@ -8,6 +27,7 @@ export async function localArchive(files,signal,progress=()=>{}){
   const total=Object.values(files).reduce((n,v)=>n+(v instanceof Blob?v.size:0),0);
   const archive=new Zip((err,data,last)=>{
     if(err)throw err;
+    if(last)describeStreams(data);
     if(data.length)parts.push(data);
     if(last)complete=true;
   });
