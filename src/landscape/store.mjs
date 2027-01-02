@@ -42,6 +42,14 @@ export const landscapeOpeningSchema=`
   PRAGMA user_version=276;
 `;
 
+// Independent of the opening. Existing builds always use the walking route.
+export const landscapeRaceSchema=`
+  CREATE TABLE IF NOT EXISTS landscape_race(
+    revision_id TEXT PRIMARY KEY REFERENCES landscape_build(revision_id)
+  ) STRICT;
+  PRAGMA user_version=280;
+`;
+
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
 function check(ok,message='Review the landscape settings.',status=400){
   if(!ok)throw new StudioError(message,status);
@@ -176,35 +184,39 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks,
       .get(p,revision));
   }
   function review(p,id){
-    const row=db.prepare(`SELECT b.revision_id AS id,o.revision_id IS NOT NULL AS opening
+    const row=db.prepare(`SELECT b.revision_id AS id,o.revision_id IS NOT NULL AS opening,
+        g.revision_id IS NOT NULL AS race
       FROM landscape_build b JOIN landscape_take t ON t.id=b.take
       JOIN revision r ON r.id=b.revision_id LEFT JOIN landscape_opening o ON o.revision_id=b.revision_id
+      LEFT JOIN landscape_race g ON g.revision_id=b.revision_id
       WHERE t.project_id=? AND r.project_id=t.project_id AND t.id=?`).get(p,id);
-    return row?{id:row.id,opening:!!row.opening}:null;
+    return row?{id:row.id,opening:!!row.opening,...(row.race&&{race:true})}:null;
   }
-  function built(p,id,opening=null){
+  function built(p,id,opening=null,race=false){
     const prior=review(p,id);
-    if(prior&&opening!==null)check(prior.opening===opening,
+    if(prior&&opening!==null)check(prior.opening===opening&&!!prior.race===race,
       'This version has a different start. Reopen it or save a copy to change how play begins.',409);
     return prior?.id??null;
   }
-  function build(p,id,label,files,opening=false){
+  function build(p,id,label,files,opening=false,race=false){
     return write(()=>{
       const saved=open(p,id);
       check(!built(p,id),'This landscape version has a build. Reopen the saved version.',409);
       check(!opening||saved.data.shots?.length,'Save camera shots for the opening.',409);
       const start=opening?' Watch or skip the opening to take control.':'';
-      const notes=`Landscape · v${saved.version}.${start} Walk, swim or fly to three stops. Change lenses to frame a shot.`;
+      const notes=race?`Time trial · v${saved.version}.${start} Hold Go or W. Cross eight gold gates. Return to gate adds two seconds.`:
+        `Landscape · v${saved.version}.${start} Walk, swim or fly to three stops. Change lenses to frame a shot.`;
       const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
       db.prepare('INSERT INTO landscape_build VALUES(?,?)').run(id,revision);
       if(opening)db.prepare('INSERT INTO landscape_opening VALUES(?)').run(revision);
+      if(race)db.prepare('INSERT INTO landscape_race VALUES(?)').run(revision);
       return revision;
     });
   }
   // The route selects the start. A retry can never substitute another
   // start even if both builds have the same user-entered label.
-  function forRelease(opening){
-    return {open,built:(p,id)=>built(p,id,opening),build:(p,id,label,files)=>build(p,id,label,files,opening)};
+  function forRelease(opening,race=false){
+    return {open,built:(p,id)=>built(p,id,opening,race),build:(p,id,label,files)=>build(p,id,label,files,opening,race)};
   }
   return {open,save,history,view,original,built,build,review,forRelease};
 }

@@ -391,7 +391,7 @@ import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {landscapeMovieSchema,landscapeMovies} from './landscape/movie-store.mjs';
-import {landscapeSchema,landscapeBuildSchema,landscapeOpeningSchema,landscapeStudio} from './landscape/store.mjs';
+import {landscapeSchema,landscapeBuildSchema,landscapeOpeningSchema,landscapeRaceSchema,landscapeStudio} from './landscape/store.mjs';
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {runRehearsals} from './levels/team-play-store.mjs';
 import {playerSets,playerSchema} from './levels/player-store.mjs';
@@ -428,7 +428,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
-export const studioSchemaVersion = 279;
+export const studioSchemaVersion = 280;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -754,6 +754,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 275) db.exec(landscapeOpeningSchema);
       if (version <= 277) db.exec(viewSchema);
       if (version <= 278) upgradePieceWork(db);
+      if (version <= 279) db.exec(landscapeRaceSchema);
     });
   } catch (error) {
     db.close();

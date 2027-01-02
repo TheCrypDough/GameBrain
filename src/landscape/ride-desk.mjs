@@ -41,7 +41,7 @@ function mapPath(canvas,course){
 
 // Borrow the same renderer for one drive. The walk, cast, map, cues,
 // camera track and environment clock are kept out of the simulation.
-export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,schedule,focus,restore}){
+export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,schedule,focus,restore,crossing}){
   const get=key=>root.querySelector('[data-ride-'+key+']');
   const course=trackFor(site,plants);
   let ride=startRide(course),help=true,boost=false;
@@ -65,6 +65,7 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
     recover(course,ride);
     schedule();
     focus();
+    crossing('rejoin','Gate '+(ride.next+1)+' · +2 s');
   };
   function draw(){
     const {gap,speed,turn,seconds}=rideStats(course,ride);
@@ -102,8 +103,13 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
     draw,reset,done:()=>ride.complete,
     advance(input,dt,weather){
       const forward=input.forward||input.tilt||0,right=input.right||input.pan||0;
+      const prior=ride.next;
       drive(course,ride,{forward,right,boost:boost||input.boost,help},weather(clock+ride.elapsed),dt);
       if(ride.complete)pause();
+      if(ride.next!==prior){
+        const name=ride.complete?'lap':ride.next===1?'first-gate':ride.next===4?'halfway':null;
+        crossing(name,ride.complete?'Lap complete':'Gate '+ride.next);
+      }
     },
     close(){
       root.classList.remove('tr-racing');

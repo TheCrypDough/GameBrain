@@ -530,6 +530,100 @@ test('a landscape opens with saved shots on Canvas and keeps the start through a
   assert.deepEqual(errors,[]);
 });
 
+test('landscape races keep their gates through a Library scene on Canvas and offline',live,async t=>{
+  const {landKind,originalLand,landSettings}=await import('../src/landscape/plan.mjs');
+  const {createGrid,landscapePlants}=await import('../src/landscape/grid.mjs');
+  const {worldOpening}=await import('../src/landscape/move-design.mjs');
+  const {root,store,project,other,base,send,route,get,post,clip0,visit}=await studio(t,true);
+  const plan=landSettings(originalLand),grid=createGrid(plan);
+  const shots=worldOpening(grid,plan,landscapePlants(grid,plan),'left');
+  const save=items=>store.landscapes.save(project,{id:randomUUID(),title:'Private circuit',workflow:null,
+    previous:null,copied:null,sources:[],data:{kind:landKind,land:originalLand,
+      frame:{turn:18,tilt:24,distance:140,clock:5},...(items&&{shots:items})}});
+  const take=save(shots),empty=save(),path=base+'/landscape/'+take.id;
+  const build=(action='build-race-opening',source=path)=>send(source+'/'+action,{data:JSON.stringify({label:source===path?'Coast trial':'Without opening'})});
+  const plain=path.replace(take.id,empty.id);
+  assert.equal((await build(undefined,plain)).status,409);
+  assert.equal((await build('build-race',plain)).status,201);
+  assert.equal((await build('build',plain)).status,409);
+  assert.equal((await build(undefined,path.replace(project,other))).status,404);
+  assert.equal((await send(path+'/build-race')).status,405);
+  const page=await visit(path,true,['--enable-unsafe-swiftshader']);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const errors=[],el=s=>page.locator(s);
+  page.on('pageerror',e=>errors.push(e.message));
+  await el('[data-landscape]:not([inert])').waitFor();
+  await el('.ls-film summary').tap();
+  await el('[data-ls-release] input').fill('Coast trial');
+  await el('[data-ls-release] select').selectOption('race-opening');
+  await el('[data-ls-release] button').tap();
+  await el('[data-ls-review]').waitFor();
+  const {id}=store.landscapes.review(project,take.id);
+  assert.deepEqual(store.landscapes.review(project,take.id),{id,race:true,opening:true});
+  const crew=store.missions.revisionCrew.resolve(project,id,'web');
+  assert.ok(crew.roles.includes('racing-game-specialist')&&crew.roles.includes('controls-designer'));
+  assert.equal(store.landscapes.review(other,take.id),null);
+  assert.equal((await (await build()).json()).id,id);
+  assert.equal((await build('build-opening')).status,409);
+  assert.equal((await build('build-race')).status,409);
+  await page.reload();
+  assert.match(await el('[data-ls-started]').innerText(),/Time trial · Starts with your saved camera opening/);
+  const editor=await (await send(route(id))).text();
+  for(const [name] of levelEvents.rally)assert.ok(editor.includes('value="'+name+'"'),name);
+  assert.ok(!editor.includes('value="takeoff"'));
+  const cut=(await post(route(id),{when0:'first-gate',clip0,when1:'rejoin',clip1:clip0,
+    label:'Gate line',fingerprint:webBuildFingerprint(get(id))})).split('=').at(-1);
+  assert.ok(canCarryLevel(store,project,get(cut)));
+  await page.goto(new URL(base+'/canvas?revision='+cut,page.url()).href);
+  await waitForReleaseInput(page);
+  async function lap(host,skip){
+    const find=key=>host.locator('[data-ride-'+key+']');
+    await host.locator('[data-tr-skip]').tap();
+    await find('boost').tap();
+    await find('go=forward').tap();
+    const timer=host.locator('[data-tr-time]');
+    await timer.tap();
+    await timer.filter({hasText:'Resume'}).waitFor();
+    const before=parseFloat((await find('speed').innerText()).split(' · ')[1]);
+    const penalty=(before+2).toFixed(2)+' s';
+    const rejoin=host.locator('#gb-cinematic[data-gb-event=rejoin]');
+    await find('recover').tap();
+    await rejoin.waitFor();
+    await find('speed').filter({hasText:' · '+penalty}).waitFor();
+    if(skip)await rejoin.locator('#gb-skip').tap();
+    await rejoin.waitFor({state:'detached'});
+    assert.equal(await timer.innerText(),'Resume');
+    assert.equal(await find('speed').innerText(),'0 km/h · '+penalty);
+    assert.match(await find('target').innerText(),/Gate 1/);
+    const first=host.locator('#gb-cinematic[data-gb-event=first-gate]');
+    await host.locator('[data-tr-screen]').focus();
+    await page.keyboard.down('w');
+    await first.waitFor();
+    await page.keyboard.up('w');
+    await find('target').filter({hasText:'Gate 2'}).waitFor();
+    if(skip)await first.locator('#gb-skip').tap();
+    await first.waitFor({state:'detached'});
+    assert.match(await find('target').innerText(),/Gate 2/);
+    await host.locator('[data-tr-reset]').tap();
+    await find('speed').filter({hasText:'0.00 s'}).waitFor();
+    await find('go=forward').tap();
+    await find('recover').tap();
+    await rejoin.locator('#gb-skip').tap();
+  }
+  await lap(page.frameLocator('iframe.web-player'),true);
+  const response=await send(base+'/revisions/'+cut+'/play/export?format=html');
+  assert.equal(response.status,200);
+  const file=join(root,'Coast trial.html'),html=await response.text();
+  for(const value of ['Private circuit','Private credit',project,take.id])assert.ok(!html.includes(value));
+  await writeFile(file,html);
+  await page.goto('about:blank');
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url())});
+  await page.goto(pathToFileURL(file).href);
+  await lap(page,false);
+  assert.deepEqual(errors,[]);
+});
+
 test('landscape routes pin a film to real movement, support a team comparison and return control offline',live,async t=>{
   const {originalLand,landKind}=await import('../src/landscape/plan.mjs');
   const {root,store,project,other,base,send,route,get,post,clip0,open}=await studio(t,true);

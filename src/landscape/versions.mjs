@@ -57,8 +57,10 @@ export function projectVersions(root,ref,snapshot,hold){
     root.setAttribute('aria-busy','true');
     status.textContent='Building a private revision…';
     try{
-      const opening=form.elements.namedItem('start')?.value==='opening';
-      const {id}=await call(path+'/'+ref.id+(opening?'/build-opening':'/build'),{label:form.elements.namedItem('label').value});
+      const start=form.elements.namedItem('start').value;
+      if(!['play','opening','race','race-opening'].includes(start))throw new Error('Choose how play begins.');
+      const opening=start.endsWith('opening'),race=start.startsWith('race');
+      const {id}=await call(path+'/'+ref.id+'/build'+(start==='play'?'':'-'+start),{label:form.elements.namedItem('label').value});
       if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id))
         throw new Error('Could not confirm the revision. Reopen this version to check.');
       const base=root.dataset.project;
@@ -67,8 +69,8 @@ export function projectVersions(root,ref,snapshot,hold){
       find('revision').href=base+'#revision-'+id;
       find('review').hidden=false;
       form.remove();
-      status.textContent='Private revision ready. '+(opening?'Starts with your saved camera opening.':'Starts in play.')+
-        ' Choose a scene or play it on Canvas.'+(ref.data.shots?.length?' Save a copy to try the other start.':'');
+      status.textContent='Private revision ready. '+(race?'Time trial':'Walk')+' · '+(opening?'Starts with your saved camera opening.':'Starts in play.')+
+        ' Choose a scene or play it on Canvas. Save a copy to try another start.';
     }catch(error){status.textContent=error.message;}
     finally{
       working=false;
