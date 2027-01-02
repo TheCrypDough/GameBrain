@@ -2,7 +2,9 @@ import {attachNotes} from '../workspace/drawing-notes-client.mjs';
 import {requestId} from '../studio-request.mjs';
 import {compareTakes} from './compare.mjs';
 import {acting} from './acting.mjs';
-import {study,actions,palettes,retime} from './study.mjs';
+import {renderer} from './paint.mjs';
+import {places} from './places.mjs';
+import {study,actions,palettes,retime,surface,backdrop} from './study.mjs';
 import {filmPanel} from './movie.mjs';
 import {targetLine,matched,fitHolds} from './target.mjs';
 import {layout,deliver,readFile} from './export.mjs';
@@ -42,6 +44,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,s
     if(!game.hidden)game.href=base+'/levels?drawing='+selected.id;
     get('planes').hidden=game.hidden;
     if(!game.hidden)get('planes').href=base+'/multiplane?cel='+selected.id;
+    previewPlace();
     cinema.update();
     review.update();
     const atlas=layout(clip,Number(get('resolution').value));
@@ -211,9 +214,33 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,s
   function movement(){
     const kind=get('movement').value,theme=get('scheme').value;
     get('motion-label').textContent=actions[kind]+' · '+palettes[theme][0]+' · Change movement';
-    return {kind,theme,step:Number(get('speed').value),scenery:get('scenery').checked};
+    return {kind,theme,step:Number(get('speed').value),scenery:get('scenery').checked,place:get('place').value};
   }
-  get('movement').onchange=get('scheme').onchange=movement;
+  const placeView=get('place-preview'),paintPlace=renderer();
+  function setting(){
+    const {clip}=state(),desk=surface(clip.size);
+    return {...clip,back:backdrop(desk,get('scheme').value,get('place').value)};
+  }
+  function previewPlace(){
+    if(!placeView.closest('details').open)return;
+    const {clip,index}=state(),{width,height}=surface(clip.size);
+    placeView.width=Math.round(480*width/Math.max(width,height));
+    placeView.height=Math.round(480*height/Math.max(width,height));
+    placeView.setAttribute('aria-label',places[get('place').value]+' · Drawing '+(index+1));
+    paintPlace(placeView,setting(),index);
+  }
+  placeView.closest('details').addEventListener('toggle',previewPlace);
+  get('movement').onchange=movement;
+  get('scheme').onchange=get('place').onchange=()=>{movement();previewPlace()};
+  get('apply-place').onclick=()=>{
+    if(busy||drawing()||pending())return notice('Finish the current drawing or field first.');
+    stop();
+    try{
+      const next=readClip(setting());
+      apply(next);
+      notice(places[get('place').value]+' applied to all drawings. Undo to return to the last backdrop.');
+    }catch(error){notice(error.message)}
+  };
   movement();
   function drawPoses(plan){
     if(busy||drawing())return;
@@ -255,5 +282,5 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,s
     (panel.matches('details')?panel:panel.querySelector('details')).open=true;
   };
   acting({root,get,state,proposals,base,locked:()=>busy||drawing(),apply,stop,notice});
-  return {update,frameChange:review.frameChange,locked:()=>busy};
+  return {update,previewPlace,frameChange:review.frameChange,locked:()=>busy};
 }

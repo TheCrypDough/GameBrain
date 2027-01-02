@@ -2,6 +2,7 @@ import {changePicture,separateVariation,variationSummary} from './variation.mjs'
 import {StudioError} from '../studio-fields.mjs';
 import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
+import {places} from '../cels/places.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {starterSubject} from './variation.mjs';
 import {challenge} from '../rule-lab/starter.mjs';
@@ -94,8 +95,8 @@ function sceneSummary({plan,labels}){
   return [...labels,count+(count===1?' shot':' shots'),+seconds.toFixed(2)+'s',
     ...(plan.format==='tall'?['Vertical']:[])].join(' · ');
 }
-function celSummary({kind,theme,size,scenery,step}){
-  return [actions[kind],palettes[theme][0],size,24/step+' poses/s',...(!scenery?['No backdrop']:[])].join(' · ');
+function celSummary({kind,theme,size,scenery,step,place}){
+  return [actions[kind],palettes[theme][0],size,24/step+' poses/s',...(!scenery?['No backdrop']:place?[places[place]]:[])].join(' · ');
 }
 
 export function pieceChoices(saved,row,part){
@@ -103,7 +104,7 @@ export function pieceChoices(saved,row,part){
 }
 
 // Reuse these exact settings for the first picture and the editor behind it.
-export function preparedChoices(saved,row,part){
+export function preparedChoices(saved,row,part,classic=false){
   const text=setupText(saved,row,part);
   const token=part===undefined?row.id:row.id+'.'+part;
   const primary=preferredLevel(text)??(part===undefined?undefined:preferredLevel(setupText(saved,row)));
@@ -118,7 +119,7 @@ export function preparedChoices(saved,row,part){
     });
     return {preview:{kind:'level',genre,data:preview.data},label:play[genre],path:'/levels'+suffix+'&genre='+genre,summary:summary.join(' · ')||'Starter layout · adjust any setting'};
   };
-  const stage=stageSetup(text),study=drawnSetup(text);
+  const stage=stageSetup(text),study=drawnSetup(text,classic);
   const scene={label:'Film stage',path:'/film-stage?startPiece='+token,summary:sceneSummary(stage),
     preview:{kind:'scene',plan:stage.plan,a:stage.a,b:stage.b}};
   const drawing={label:'Cel Studio',path:'/cels'+suffix,summary:celSummary(study),preview:{kind:'drawing',study}};

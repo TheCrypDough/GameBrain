@@ -17,7 +17,7 @@ const modules=new Map([
     ['rule-lab/'+name+'.mjs',new URL('../rule-lab/'+name+'.mjs',import.meta.url)]),
   ...['choice','model','plates','frame','image','offline','play'].map(name=>
     ['multiplane/'+name+'.mjs',new URL('../multiplane/'+name+'.mjs',import.meta.url)]),
-  ...['model','paint','study','offline'].map(name=>['cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)]),
+  ...['model','paint','places','study','offline'].map(name=>['cels/'+name+'.mjs',new URL('../cels/'+name+'.mjs',import.meta.url)]),
   ...['offline','trip','ride-desk','ride-reel','replay-desk','edit-angles','rally','skimmer','trip-controls','opening-player','shots','meeting','partner','escort','stride','traveller','traversal','compass','plan','scene','grid','mesh','light','surfaces','canopy']
     .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
   ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],

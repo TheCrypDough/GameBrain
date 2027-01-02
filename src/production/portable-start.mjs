@@ -6,6 +6,7 @@ import {levelKind} from '../levels/kinds.mjs';
 import {downloadCourse} from '../levels/kit.mjs';
 import {downloadRules} from '../rule-lab/kit.mjs';
 import {controls} from '../rule-lab/play-page.mjs';
+import {places} from '../cels/places.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {raceHTML,walkHTML} from '../landscape/portable.mjs';
 import {starterLand} from '../landscape/move-design.mjs';
@@ -30,7 +31,7 @@ async function packageStarter(stage,preview){
     }
     case 'drawing':{
       const {study}=preview;
-      const label=actions[study.kind]+' · '+palettes[study.theme][0];
+      const label=actions[study.kind]+' · '+palettes[study.theme][0]+(study.place?' · '+places[study.place]:'');
       return ['animation',await standalone('cel',e=>`<main data-motion="${e(JSON.stringify(study))}">
         <h1>${e(label)}</h1>
         <canvas role="img" aria-label="${e(label)}"></canvas>

@@ -1,3 +1,4 @@
+import {paintPlace,places} from './places.mjs';
 import {formats,freshPose,newClip,readClip,timingPlan} from './model.mjs';
 
 // Every part is a normal brush stroke on the existing ink, paint or
@@ -37,7 +38,9 @@ export function surface(size){
   return {width,height,marks};
 }
 
-export function backdrop(desk,theme){
+export function backdrop(desk,theme,place='city'){
+  if(!Object.hasOwn(places,place)||!Object.hasOwn(palettes,theme))throw new Error('Choose a backdrop and colors.');
+  if(place!=='city')return paintPlace(desk,palettes[theme],place,mix);
   const [,dark,shade,,,paper,,sky,haze,hills]=palettes[theme];
   const marks=[],{box,oval,line}=desk.marks(marks);
   const left=-desk.width/2,top=-desk.height/2;
@@ -146,7 +149,7 @@ const beats={
   wave:['Wait','Notice','Lift','Reach','Wave','Turn wrist','Lower','Return','Rest'],
   turn:['Listen','Blink','Turn','Check','Pause','Look back','Follow','Blink','Resolve']
 };
-export function study(clip,{kind,theme,step=2,scenery=false},sheet=''){
+export function study(clip,{kind,theme,step=2,scenery=false,place='city'},sheet=''){
   if(!Object.hasOwn(actions,kind)||!Object.hasOwn(palettes,theme))throw new Error('Choose a movement and palette.');
   const timing=sheet.trim()?timingPlan(sheet):null;
   const [first]=clip.poses;
@@ -163,7 +166,7 @@ export function study(clip,{kind,theme,step=2,scenery=false},sheet=''){
   const insert=empty?0:clip.poses.length;
   const next=readClip({...clip,fps,
     name:clip.name==='Untitled action'&&empty?actions[kind]:clip.name,
-    back:scenery&&empty&&!clip.back.length?backdrop(desk,theme):clip.back,
+    back:scenery&&empty&&!clip.back.length?backdrop(desk,theme,place):clip.back,
     poses:empty?drawings:[...clip.poses,...drawings]});
   return {clip:next,insert};
 }
