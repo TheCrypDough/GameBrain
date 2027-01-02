@@ -8,8 +8,8 @@ import {storyWave} from '../story-wave.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {returnAnchors,returnSounds} from '../transition-cues.mjs';
 import {levelFootage} from './events.mjs';
-import {downloadCourse} from './kit.mjs';
-import {downloadRules} from '../rule-lab/kit.mjs';
+import {courseKit,downloadCourse} from './kit.mjs';
+import {downloadRules,ruleKit} from '../rule-lab/kit.mjs';
 import {verifiedLevelMovie} from './movie.mjs';
 import {readyCourse} from './route.mjs';
 import {streamLibraryZip} from '../library-zip.mjs';
@@ -18,8 +18,11 @@ import {godotScenes} from '../film-pack/godot.mjs';
 import {unityScenes} from '../film-pack/unity.mjs';
 import {unrealScenes} from '../film-pack/unreal.mjs';
 
+// Godot regenerates the source before running an approved mission. Use
+// reproducible Ogg stream serials so the byte checks cover the actual films.
 const theora={
-  extension:'.ogv',format:'ogg',read:'ogg',codec:'theora',encoder:['-c:v','libtheora','-q:v','7'],
+  extension:'.ogv',format:'ogg',read:'ogg',codec:'theora',
+  encoder:['-fflags','+bitexact','-serial_offset','1','-c:v','libtheora','-q:v','7'],
   support:'Theora and Vorbis'
 };
 const vp8={
@@ -145,6 +148,7 @@ async function buildGame(store,p,build,id,ruleId,webBuilds,libraryFiles,recheck)
   return {
     prefix:'godot/',
     clips:[...clips],chunks:clip=>webBuilds.archiveChunks(build,clip),
+    native:()=>game?ruleKit(game,null,movie):courseKit(take,null,movie),
     async send(response,scratch,signal,files,archiveChunks){
       const path=join(scratch,'index.html');
       await writeFile(path,page(),{flag:'wx',mode:0o600,signal});
@@ -168,11 +172,50 @@ async function buildPlayer(films,recheck,factory){
   };
 }
 
-// Share one bounded local encoder across full games and drop-in players.
+async function renderClips(kit,scratch,signal,target,recheck){
+  const budget={seconds:300,bytes:256*1024*1024};
+  const files=[];
+  for(const clip of kit.clips){
+    recheck();
+    const file=clip.path.slice('gb-cinematics/'.length);
+    const input=join(scratch,'source-'+file);
+    const name=file.replace(/\.[^.]+$/u,target.extension);
+    const path=join(scratch,name);
+    await writeFile(input,kit.chunks(clip),{flag:'wx',mode:0o600,signal});
+    recheck();
+    const size=await transcode(input,path,budget,signal,target);
+    await rm(input);
+    files.push({path:kit.prefix+name,version:{path,size}});
+  }
+  recheck();
+  return files;
+}
+
+// The caller owns a newly created empty stage. Convert directly into it,
+// remove the originals and return only generated documents. Any failure
+// unwinds the whole stage before the Godot worker can open it.
+export async function stageGameFilms({store,webBuilds,libraryFiles},p,build,source,directory,signal=new AbortController().signal){
+  const recheck=()=>{
+    if(signal.aborted)throw new StudioError('Game and film build stopped.',409);
+  };
+  startEncoding(store);
+  try{
+    recheck();
+    const kit=await buildGame(store,p,build,source.level,source.rule,webBuilds,libraryFiles,recheck);
+    await renderClips(kit,directory,signal,theora,recheck);
+    return await kit.native();
+  }finally{encoding.delete(store);}
+}
+
+// Share one bounded local encoder across downloads and draft or worker builds.
+const encoding=new WeakSet();
+function startEncoding(store){
+  if(encoding.has(store))throw new StudioError('Another film is converting. Try again when it finishes.',409);
+  encoding.add(store);
+}
+
 export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot}){
-  let busy=false;
   const serve=async (response,p,revision,format,check,selection)=>{
-    if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
     const build=selection?null:store.revisionWebBuild(p,revision).build;
     const cut=build?.cinematic;
     const id=cut?.kind==='level'&&store.levels.sourceTake(p,cut.revisionId);
@@ -187,7 +230,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
       if(signal.aborted||response.destroyed)throw new StudioError('Game and film download stopped.',409);
       check();
     };
-    busy=true;
+    startEncoding(store);
     let scratch;
     response.once('close',cancel);
     try{
@@ -195,27 +238,14 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
       const kit=player?await buildPlayer(selection?await selection(recheck):
         await savedFilms(store,p,revision,webBuilds,recheck),recheck,player.factory):
         await buildGame(store,p,build,id,ruleId,webBuilds,libraryFiles,recheck);
-      const budget={seconds:300,bytes:256*1024*1024};
-      const files=[];
       recheck();
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       scratch=await mkdtemp(join(scratchRoot,'level-film-'));
-      for(const clip of kit.clips){
-        recheck();
-        const file=clip.path.slice('gb-cinematics/'.length);
-        const input=join(scratch,'source-'+file);
-        const name=file.replace(/\.[^.]+$/u,target.extension);
-        const path=join(scratch,name);
-        await writeFile(input,kit.chunks(clip),{flag:'wx',mode:0o600,signal});
-        recheck();
-        const size=await transcode(input,path,budget,signal,target);
-        files.push({path:kit.prefix+name,version:{path,size}});
-      }
-      recheck();
+      const files=await renderClips(kit,scratch,signal,target,recheck);
       return await kit.send(response,scratch,signal,files,version=>createReadStream(version.path));
     }finally{
       response.off('close',cancel);
-      busy=false;
+      encoding.delete(store);
       if(scratch)await rm(scratch,{recursive:true,force:true,maxRetries:4});
     }
   };
@@ -231,8 +261,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
   serve.convertPrint=async(engine,input,work,signal)=>{
     const target=players.get(engine+'-scenes')?.target;
     if(!target)throw invalid();
-    if(busy)throw new StudioError('Another film is converting. Try again after the download.',409);
-    busy=true;
+    startEncoding(store);
     try{
       // Text-only outcomes share a silent backdrop. The native player
       // displays the author's words separately, including while paused.
@@ -249,7 +278,7 @@ export function createNativeFilmExport({store,webBuilds,libraryFiles,scratchRoot
     }catch(error){
       if(error instanceof StudioError)throw error;
       throw unreadable(target);
-    }finally{busy=false;}
+    }finally{encoding.delete(store);}
   };
   return serve;
 }

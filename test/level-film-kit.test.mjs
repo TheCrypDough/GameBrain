@@ -159,6 +159,12 @@ test('six native Rule Lab games carry saved films across skips and keep the race
     await invoke(['--import']);
     await writeFile(join(dir,'check.gd'),checkRules(moves,when0,when1));
     assert.match(await invoke(['--script','check.gd','--quit-after','1500']),/return-ok/);
+    if(key==='puzzle'){
+      assert.match(await invoke(['--script','smoke.gd','--quit-after','300']),/Starter game source opened/);
+      await rm(join(dir,rows[0].file));
+      await assert.rejects(run(godot,['--headless','--path',dir,'--script','smoke.gd','--quit-after','300'],
+        {windowsHide:true,timeout:18000}),err=>err.code===1&&/saved film is missing/u.test(err.stderr));
+    }
   }
 });
 

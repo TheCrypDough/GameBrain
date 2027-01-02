@@ -4613,7 +4613,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               : 'Reopen the player with local Godot Build and desktop Test enabled.', 409);
           }
           const source = { projectId, revisionId, manifest: fields.manifest };
-          const plan = mobile ? await runner.freezePlayerAndroid(source) : await runner.freezePlayerGame(source);
+          const controller = new AbortController();
+          const cancel = () => controller.abort();
+          response.once('close', cancel);
+          let plan;
+          try {
+            plan = mobile ? await runner.freezePlayerAndroid(source) : await runner.freezePlayerGame({ ...source, signal: controller.signal });
+          } finally { response.off('close', cancel); }
+          if (controller.signal.aborted || response.destroyed) return;
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to build this game.', 401);
           const id = store.missions.draftPlayerBuild(projectId, revisionId, fields, plan);
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
@@ -4748,9 +4755,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const screening = prepareScreening(revisionId, build, origin, session);
           const scope = store.missions.scope(projectId);
-          const savedGame = savedGameSource(store, projectId, revisionId);
+          const savedGame = savedGameSource(store, projectId, revisionId, build);
           const desktopGame = (savedGame || flightProjects || launchProject || isStoryBuild(build)) && {
-            path, previous: store.missions.playerDesktop(projectId, revisionId),
+            path, film: savedGame?.film, previous: store.missions.playerDesktop(projectId, revisionId),
             platform: runner.freezePlayerGame && runner.desktopStartupPlatform === runner.godotDesktopPlatform && runner.godotDesktopPlatform,
             scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope,
             android: !savedGame && { previous: store.missions.playerAndroid(projectId, revisionId), configured: Boolean(runner.freezePlayerAndroid),

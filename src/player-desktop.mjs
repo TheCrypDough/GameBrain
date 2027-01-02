@@ -29,14 +29,16 @@ export async function withStagedRuntime(scratchRoot, files, use) {
 
 // Generate only the same fixed runtimes and validated data offered by the private player.
 // Recreate them at dispatch so the package check can compare the entire approved source.
-export async function withPlayerProject({ store, webBuilds, libraryFiles, scratchRoot, android = false }, { projectId, revisionId, manifest }, use) {
+export async function withPlayerProject({ store, webBuilds, libraryFiles, scratchRoot, android = false }, { projectId, revisionId, manifest, signal }, use) {
   const { build } = store.revisionWebBuild(projectId, revisionId);
   if (webBuildFingerprint(build) !== manifest) throw new StudioError('Reopen the private player to review this version.', 409);
-  const saved = savedGameSource(store, projectId, revisionId);
+  const saved = savedGameSource(store, projectId, revisionId, build);
   if (saved) {
     if (android) throw new StudioError('Choose a desktop build for this saved game.', 409);
-    const files = await savedGameFiles({ store, webBuilds, libraryFiles }, projectId, build, saved);
-    return withStagedRuntime(scratchRoot, files, use);
+    return withStagedRuntime(scratchRoot, {}, async directory => {
+      const files = await savedGameFiles({ store, webBuilds, libraryFiles }, projectId, build, saved, directory, signal);
+      return stageRuntime(directory, files, use);
+    });
   }
   if (isStoryBuild(build)) {
     const { files } = await storyProject(webBuilds, build, true, { desktopOnly: !android });

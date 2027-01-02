@@ -3662,7 +3662,7 @@ function playerAndroidPanel({ path, android: { previous, configured, scope } }, 
   </details>`;
 }
 
-function playerDesktopPanel({ path, previous, platform, scope }, projectId, build) {
+function playerDesktopPanel({ path, previous, platform, scope, film }, projectId, build) {
   const base = projectPath(projectId);
   const system = name => name === 'windows' ? 'Windows' : 'Linux';
   const checked = previous?.revisionId && previous.outcome === 'passed';
@@ -3675,6 +3675,7 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
       ${previous.revisionId ? `<a href="${base}#revision-${e(previous.revisionId)}">Review startup · ${e(previous.outcome)}</a>` : ''}
       ${checked ? `<a class="action" href="${base}/revisions/${e(previous.revisionId)}/package">Download ${system(previous.platform)} game</a>` : ''}
     </div>` : ''}
+    ${film ? '<p><strong>Includes saved film scenes.</strong> Studio converts the clips on this host when you prepare the build and again when it runs. Keep this page open while preparing. Check the captions and try both watching and skipping before release.</p>' : ''}
     <p>Godot builds a temporary copy of this version. A second worker launches the package and checks the startup log.
       The new revision stays private until you publish it.</p>
     ${!platform ? '<p>Enable <code>GAMEBRAIN_LOCAL_GODOT=1</code> on a Windows or Linux Studio host with matching Godot 4 export templates.</p>'

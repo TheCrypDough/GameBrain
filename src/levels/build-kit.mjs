@@ -43,7 +43,9 @@ export async function withGameBuilds(files,genre){
   const data=Object.keys(files).filter(k=>/^godot\/[a-z]+\.json$/u.test(k)).map(k=>k.slice(6));
   files['godot/export_presets.cfg']=presets(data,genre);
   files['godot/gamebrain-godot.json']=JSON.stringify({smokeScript:'smoke.gd',startupMarker:marker},null,2)+'\n';
-  files['godot/Ready.gd']=(await script('Ready.gd')).replace('@@GAME@@',genre).replace('@@MARKER@@',marker);
+  const movie=files['godot/Cutscenes.gd']?(files['godot/films.json']?'films.json':'course.json'):'';
+  files['godot/Ready.gd']=(await script('Ready.gd')).replace('@@GAME@@',genre).replace('@@MARKER@@',marker)
+    .replace('@@FILM@@',movie);
   files['godot/smoke.gd']=await script('smoke.gd');
   files['README.md']+=`
 ## Build a player
