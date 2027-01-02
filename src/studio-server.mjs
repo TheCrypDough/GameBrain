@@ -351,7 +351,8 @@ import {serveCamera} from './bloodshot/take-route.mjs';
 import {servePlayable} from './bloodshot/detail-route.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
 import { defaultEditRate } from './joins/timing.mjs';
-import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
+import { measuredFilm, reviewRoute } from './review-copy/route.mjs';
+import { editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyPlayerVersion, storyRehearsal } from './story-game.mjs';
@@ -791,6 +792,7 @@ const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/ver
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
+const copyRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/review-copy(?:/(download|read|save))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
 const readingDeskRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-reader$`);
@@ -1538,17 +1540,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     teaserResponses: store.teaserResponses, returnFeedback: store.returnFeedback, screenings, reserveScreening });
 
   async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
-    if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
-    const video = store.revisionPreview(projectId, revisionId);
-    const source = store.content.comparisonPreview(projectId, revisionId);
-    let measurement;
-    if (source.render) await reviewMedia.verify(video.media);
-    else measurement = await reviewMedia.measureVideo(source);
-    checkFilmTime(source, '0', measurement);
-    const durationMs = Math.ceil((source.render?.duration ?? measurement.duration) * 1000);
-    if (durationMs > 86400000) throw new StudioError('Choose a video of up to 24 hours.');
-    checkHost();
-    firstPlays.inviteFilm(session, projectId, revisionId, { ...video, measurement, durationMs }, trial);
+    const film = await measuredFilm(store, reviewMedia, projectId, revisionId, checkHost);
+    firstPlays.inviteFilm(session, projectId, revisionId, film, trial);
   }
 
   function invitePlayer(session, projectId, saved, pair, side, trial) {
@@ -5563,6 +5556,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             playtest: { configured: runner.browserQaConfigured, scope, runs: store.missions.comparisonPlaytests(projectId, id) },
             startup: { platform: runner.desktopStartupPlatform, scope, runs: store.missions.comparisonStartupChecks(projectId, id) }
           }));
+        }
+        const copyMatch = path.match(copyRoute);
+        if(copyMatch){
+          back='/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/review-copy';
+          if(url.search)throw new StudioError('Open the selected review copy.');
+          const check=()=>{
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          };
+          return await reviewRoute(copyMatch,{store,request,response,reviewMedia,formData,page,redirect,check});
         }
         const screening = path.match(screeningRoute);
         if (screening) {

@@ -50,6 +50,7 @@ export function firstScreeningDesk(project, revisionId, video, active, replies, 
   return layout('First screening', `<header class="cue-heading film-heading">
     <a class="back" href="${selected ? path : base + '/canvas?revision=' + revisionId + '&amp;view=preview'}">← ${selected ? 'All responses' : 'Canvas'} · ${e(project.title)}</a>
     <h1>First screening</h1>
+    <p><a href="${revision}/review-copy">Offline screening · Make a portable copy or review a returned note →</a></p>
   </header>
   <div class="detail-grid studio-grid first-desk film-desk${!selected && !active && replies.length ? ' film-replies' : ''}">
     <div>

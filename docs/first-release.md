@@ -3359,6 +3359,14 @@ From a saved shot, select a pinned `.blend` file, camera and frame range. The Bl
 
 Windows Chrome at 390 CSS pixels drafted an original shot from its storyboard. Native Blender 4.4.3 rendered the selected camera’s four frames. Studio verified the MP4 and used those bytes as a source for a real FFmpeg rough cut. The Blender shot also entered private revision review. The tests cover a changed shot, a stale form, duplicate submissions, another project and a rolled-back pin. Native Omarchy verification remains open. [Blender shot verification](../test/blender-runner.test.mjs) · [Blender 4.4 command-line rendering](https://docs.blender.org/manual/en/4.4/advanced/command_line/render.html)
 
+### Offline screening
+
+From the private preview of a saved movie choose **Offline screening**. Download the ZIP only when you can share the whole video, its embedded metadata and any saved captions. It is a permanent copy. Use the single-use First screening link when you want temporary access through Studio instead.
+
+Extract the ZIP. Keep the movie beside **Watch.html** and open that page in a browser. Mark a moment, write what you understood and prepare feedback. Save the small JSON file or copy the feedback text. Return it to the creator yourself. The player has no upload step.
+
+Bring the file or text back to **Offline screening** on the original revision. Replay the moment and read the note before saving it to private Canvas. A copy code distinguishes different revisions even when the pictures are identical. Reopening the same response recovers the saved note. The comment and reported playback settings are unverified. They never count as a guest screening, approve a change, send a crew request or publish a release.
+
 ### Captioned film releases
 
 On December 5, 2026, the Studio tests authored two timed caption cues and froze them in an approved cut mission. An edit made after drafting left the rendered track intact. Windows Chrome at 390 CSS pixels loaded the lead-in and second-scene captions and activated the correct cue after seeking. The private track required sign-in. The explicit hosted release required acceptance and a separate publish action. Its watch page served the verified MP4 and WebVTT, and release withdrawal removed both public endpoints. A mismatched video blocked publication. Public deployment, multiple tracks and native Omarchy desktop acceptance remain open. [Content Studio tests](../test/content.test.mjs) · [HTML timed text tracks](https://html.spec.whatwg.org/multipage/media.html#the-track-element)
