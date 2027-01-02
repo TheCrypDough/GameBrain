@@ -66,6 +66,12 @@ function filmMedia(film,build){
 // Preserve the original markup, decision graph, player script and checked
 // clip bytes. A later player release must never replace a saved decision.
 export async function downloadMovie(response,build,webBuilds,check){
+  const page=await portableFilm(build,webBuilds);
+  check();
+  return sendMovie(response,build,page());
+}
+
+export async function portableFilm(build,webBuilds){
   if(!canCarryMovie(build))throw unsupported();
   const script=build.files.find(file=>file.path==='player.js'&&file.bytes<=256*1024);
   if(!script)throw unsupported();
@@ -86,8 +92,7 @@ export async function downloadMovie(response,build,webBuilds,check){
     for(const file of media)yield* embed(file,webBuilds.archiveChunks(build,file));
     yield `<script>${code}</script>${end}`;
   }
-  check();
-  return sendMovie(response,build,page());
+  return page;
 }
 
 export async function sendMovie(response,build,chunks){

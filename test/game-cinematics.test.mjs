@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {workflowMessage} from '../src/workspace/store.mjs';
 import {canCarryLevel} from '../src/levels/movie.mjs';
+import {unzip} from './fixtures/scene-studio.mjs';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import { createServer as httpsServer } from 'node:https';
@@ -880,7 +881,7 @@ test('a cut discussion binds two events to one saved game and scene, with the pl
 });
 
 test('a Level Studio movie carries only the saved game and clips, never an imported player',async t=>{
-  const {store,project,other,send,get,route,builds,id,cut,path,game}=await levelMovie(t,false);
+  const {store,project,other,send,get,route,builds,id,cut,path,game,base}=await levelMovie(t,false);
   const build=get(cut);
   assert.equal(canCarryLevel(store,other,build),false);
   assert.equal(canCarryLevel(store,project,{...build,files:[{bytes:96*1024*1024+1}]}),false);
@@ -899,12 +900,20 @@ test('a Level Studio movie carries only the saved game and clips, never an impor
   assert.ok(!html.includes('<script src='));
   for(const privateText of [project,id,cut,build.cinematic.cues[0].versionId,'Hidden <name>','private-footage','Private credit'])
     assert.ok(!html.includes(privateText),privateText);
+  const testCopy=revision=>send(base+'/revisions/'+revision+'/play-copy/download',{format:'zip'});
+  const archive=await testCopy(cut);
+  assert.equal(archive.status,200);
+  const files=await unzip(archive,/^(?:Feedback|Play-[a-f0-9]{12})\.html$/u);
+  assert.equal(Object.keys(files).length,2);
+  assert.equal(files[Object.keys(files).find(k=>k.startsWith('Play-'))].toString(),html);
+  assert.ok(files['Feedback.html'].toString().includes('Game with cinematics'));
   const entry=await readFile(join(builds,get(id).id,'index.html'),'utf8');
   const imported=await game(entry);
   const repeat=await imported.save({when0:'maker'});
   assert.equal(get(repeat).cinematic.kind,'level');
   assert.ok(!(await (await send(route(repeat))).text()).includes('Download game and film'));
   assert.equal((await send(path.replace(cut,repeat))).status,409);
+  assert.equal((await testCopy(repeat)).status,409);
   await writeFile(join(builds,build.id,'gb-cinematics','clip-1.mp4'),'damaged content');
   const changed=await send(path);
   assert.ok(changed.status>=400);

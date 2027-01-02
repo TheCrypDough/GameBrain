@@ -7,12 +7,14 @@ import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {buffer} from 'node:stream/consumers';
-import yauzl from 'yauzl';
-import {extract,studio} from './fixtures/scene-studio.mjs';
+import {extract,studio,unzip} from './fixtures/scene-studio.mjs';
 import {createReviewMedia} from '../src/review-media.mjs';
 import {parseCaptions} from '../src/captions.mjs';
-import {filmReply,filmSource} from '../src/review-copy/reply.mjs';
+import {reviewBuild} from '../src/review-copy/game.mjs';
+import {assemblePlayableFilm} from '../src/playable-film.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {initial} from '../src/levels/track.mjs';
+import {filmReply,filmSource,points} from '../src/review-copy/reply.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const ffmpeg=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
@@ -39,7 +41,8 @@ async function filmStudio(t,webm=false){
   const dir=await mkdtemp(join(tmpdir(),'gb-return-cut-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const reviewMedia=createReviewMedia({sourceDirectory:dir,storageDirectory:join(dir,'managed')});
-  const ctx=await studio(t,{reviewMedia});
+  const webBuilds=createWebBuilds({storageDirectory:join(dir,'games')});
+  const ctx=await studio(t,{reviewMedia,webBuilds});
   const {store}=ctx;
   const p=store.createProject({title:'Private project name',media:'film',creator:'Secret name',description:'Private direction.'});
   const name='private-name.'+(webm?'webm':'mp4');
@@ -51,7 +54,7 @@ async function filmStudio(t,webm=false){
   const revision=await add('Secret original',webm?null:track),later=await add('Secret copy',webm?null:track);
   const base='/studio/projects/'+p,detail=base+'/revisions/'+revision;
   const path=detail+'/review-copy';
-  return {...ctx,dir,p,base,detail,path,revision,later,original:await readFile(join(dir,name))};
+  return {...ctx,webBuilds,reviewMedia,dir,p,base,detail,path,revision,later,original:await readFile(join(dir,name))};
 }
 
 async function copy(t,ctx){
@@ -60,16 +63,7 @@ async function copy(t,ctx){
   assert.equal(result.status,200);
   assert.equal(result.headers.get('cache-control'),'no-store');
   assert.match(result.headers.get('content-disposition'),/^attachment; filename="screening-[a-f0-9]{12}\.zip"$/u);
-  const zip=await yauzl.fromBufferPromise(Buffer.from(await result.arrayBuffer()),{strictFileNames:true});
-  const files={};
-  try{
-    for await(const entry of zip.eachEntry()){
-      const name=entry.fileName;
-      assert.match(name,/^(?:Watch\.html|picture-[a-f\d]{12}\.(?:mp4|webm)|captions-[a-f\d]{12}\.vtt)$/u);
-      assert.ok(!Object.hasOwn(files,name));
-      files[name]=await buffer(await zip.openReadStreamPromise(entry));
-    }
-  }finally{zip.close()}
+  const files=await unzip(result,/^(?:Watch\.html|picture-[a-f\d]{12}\.(?:mp4|webm)|captions-[a-f\d]{12}\.vtt)$/u);
   const film=store.revisionPreview(p,revision);
   assert.equal(Object.keys(files).length,film.captions?3:2);
   assert.deepEqual(files[Object.keys(files).find(k=>k.startsWith('picture-'))],original);
@@ -172,4 +166,153 @@ test('a viewer marks a captioned offline MP4, returns one file or text and the c
     assert.equal((await send(path+'/save',{reply:JSON.stringify({...note,observation:'Different'})})).status,409);
     assert.equal(store.missions.list(p,1).length,0);
     assert.deepEqual(errors,[]);
+});
+
+async function playCopy(t,{origin,send,path,privateIds},original){
+  const page=await send(path);
+  assert.equal(page.status,200);
+  assert.match(await page.text(),/Download playtest ZIP/u);
+  const result=await send(path+'/download',{format:'zip'});
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.match(result.headers.get('content-disposition'),/^attachment; filename="playtest-[a-f0-9]{12}\.zip"$/u);
+  const files=await unzip(result,/^(?:Feedback|Play-[a-f0-9]{12})\.html$/u);
+  assert.equal(Object.keys(files).length,2);
+  const player=Object.keys(files).find(name=>name.startsWith('Play-'));
+  assert.deepEqual(files[player],original);
+  const html=files['Feedback.html'].toString();
+  assert.ok(html.includes('href="./'+player+'"'));
+  for(const secret of [origin,'/studio/','Private motivation',...privateIds])assert.ok(!html.includes(secret),secret);
+  return (await extract(t,files)).root;
+}
+
+test('an ordinary uploaded page cannot obtain an offline playtest, even if it copies a Studio player',async t=>{
+  const ctx=await gameStudio(t);
+  const {path,send,revision,store,p,other,webBuilds,original,dir}=ctx;
+  const clone=await webBuilds.assemble([{path:'index.html',content:original}],build=>
+    store.addRevision(p,{label:'Unsigned sibling',destination:'browser',notes:'Private'},null,null,build));
+  const copy=path.replace(revision,clone);
+  assert.equal((await send(copy)).status,409);
+  assert.equal((await send(copy+'/download',{format:'zip'})).status,409);
+  assert.equal((await send(path.replace(p,other))).status,404);
+  assert.equal((await send(path+'/download',{format:'zip'},false)).status,401);
+  assert.equal((await send(path+'/download',{format:'zip'},true,'https://example.org')).status,403);
+  assert.equal((await send(path+'/download')).status,405);
+  const {build}=store.revisionWebBuild(p,revision);
+  const {source}=reviewBuild(store,p,revision);
+  const data={format:'gamebrain-feedback-1',source,key:'c'.repeat(32),point:'start',observation:'Where is the ramp?'};
+  const save=patch=>send(path+'/save',{reply:JSON.stringify({...data,...patch})});
+  for(const point of ['constructor','__proto__','unknown',0,false,{}])assert.equal((await save({point})).status,400);
+  assert.equal((await save({ms:0})).status,400);
+  assert.equal((await save({source:'a'.repeat(64)})).status,409);
+  assert.equal((await save({})).status,303);
+  await writeFile(join(dir,build.id,'index.html'),Buffer.alloc(original.length));
+  assert.equal((await save({key:'e'.repeat(32)})).status,409);
+  assert.equal((await send(path+'/download',{format:'zip'})).status,409);
+});
+
+async function gameStudio(t){
+  const dir=await mkdtemp(join(tmpdir(),'gb-offline-test-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const webBuilds=createWebBuilds({storageDirectory:dir});
+  const ctx=await studio(t,{webBuilds});
+  const {store,send}=ctx;
+  const p=store.createProject({title:'Private project name',media:'game',creator:'Secret name',description:'Private direction.'});
+  const base='/studio/projects/'+p;
+  const take=store.levels.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,data:initial,sources:[]});
+  const result=await send(base+'/levels/'+take.id+'/build',{data:JSON.stringify({label:'Hidden label'})});
+  assert.equal(result.status,201);
+  const {id:revision}=await result.json();
+  const {build}=store.revisionWebBuild(p,revision);
+  const original=await readFile(join(dir,build.id,'index.html'));
+  const path=base+'/revisions/'+revision+'/play-copy';
+  const privateIds=[p,build.id,take.id,revision,ctx.accessKey,'Private direction','Hidden label'];
+  return {...ctx,dir,base,webBuilds,p,revision,path,original,privateIds};
+}
+
+async function tryBuild(t,ctx,point,play){
+  const {store,revision,p,path,origin,base,accessKey,send}=ctx;
+  const root=await playCopy(t,ctx,ctx.original);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--mute-audio']});
+  t.after(()=>browser.close());
+  const errors=[],net=[];
+  const device=await browser.newContext({viewport:{width:320,height:740},hasTouch:true,offline:true});
+  device.setDefaultTimeout(9000);
+  device.on('weberror',e=>errors.push(e.error().message));
+  device.on('request',r=>{if(!/^(file|data|blob):/u.test(r.url()))net.push(r.method())});
+  const form=await device.newPage();
+  await form.goto(pathToFileURL(join(root,'Feedback.html')).href);
+  assert.ok(await form.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [game]=await Promise.all([device.waitForEvent('page'),form.locator('.launch a').tap()]);
+  await game.waitForLoadState();
+  assert.equal(await game.evaluate(()=>window.opener),null);
+  await play(game);
+  await game.close();
+  await form.locator('#point').selectOption(point);
+  await form.locator('#observation').fill('I tried <b>twice</b> before I got it.');
+  await form.locator('#prepare').tap();
+  const text=await form.locator('#copy').inputValue();
+  const note=JSON.parse(text);
+  assert.equal(note.point,point);
+  assert.deepEqual(Object.keys(note).sort(),['format','key','observation','point','source']);
+  await form.locator('#point').selectOption('ending');
+  assert.equal(await form.locator('#copy').inputValue(),'');
+  assert.ok(await form.locator('#return').isHidden());
+  assert.deepEqual(net,[]);
+  const owner=await browser.newPage({viewport:{width:375,height:820},hasTouch:true});
+  owner.setDefaultTimeout(9000);
+  await owner.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await owner.goto(origin+path.replace(/play-copy$/u,'play'));
+  await owner.locator('a[href$="/play-copy"]').tap();
+  await owner.waitForURL(origin+path);
+  await owner.locator('#return textarea').fill(text);
+  await owner.locator('#return button').tap();
+  await owner.waitForURL(origin+path+'/read');
+  assert.equal(await owner.locator('#check blockquote').innerText(),note.observation);
+  assert.equal(await owner.locator('#check .cue-change').innerText(),points[point]);
+  assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await owner.locator('#check button').tap();
+  await owner.waitForURL(origin+base+'/canvas?note=*');
+  const id=new URL(owner.url()).searchParams.get('note'),saved=store.canvasNote(p,id);
+  assert.equal(saved.revision_id,revision);
+  assert.equal(saved.position_ms,null);
+  assert.ok(saved.body.includes(points[point]));
+  assert.equal((await send(path+'/save',{reply:text})).headers.get('location'),base+'/canvas?note='+id);
+  assert.equal(store.missions.list(p,1).length,0);
+  assert.deepEqual(errors,[]);
+}
+
+test('a phone playtest carries the exact game, starts a jump offline and returns a private observation',
+  {skip:!chrome,timeout:38000},async t=>{
+    const ctx=await gameStudio(t);
+    await tryBuild(t,ctx,'move',async game=>{
+      await game.locator('[data-lv-pad=jump]').tap();
+      await game.keyboard.press('ArrowRight');
+    });
+});
+
+test('a playable movie keeps its original captions, choice, ending and player offline alongside the form',
+  {skip:!ffmpeg||!chrome,timeout:38000},async t=>{
+    const ctx=await filmStudio(t);
+    const {store,p,base,webBuilds,reviewMedia,send,accessKey}=ctx;
+    const renderId=randomUUID(),preview=store.revisionPreview(p,ctx.revision).media;
+    const renders=new Map([[renderId,{preview,captions:track}]]);
+    const graph={title:'Open the shutters',opening:'s1',scenes:[
+      {id:'s1',label:'Dawn',renderId,choices:[{label:'Look outside',next:'s2'},{label:'Stay here',next:'s3'}]},
+      {id:'s2',label:'Outside',renderId,choices:[]},{id:'s3',label:'Inside',renderId,choices:[]}
+    ]};
+    const revision=await assemblePlayableFilm({graph,renders},{webBuilds,reviewMedia},build=>
+      store.addRevision(p,{label:'Private label',destination:'browser',notes:'Secret'},null,null,build));
+    const path=base+'/revisions/'+revision+'/play-copy';
+    const original=Buffer.from(await (await send(base+'/revisions/'+revision+'/play/export?format=html')).arrayBuffer());
+    const privateIds=[p,revision,renderId,accessKey,'Private label',preview.id,'Open the shutters'];
+    await tryBuild(t,{...ctx,revision,path,original,privateIds},'choice',async game=>{
+      await game.locator('#start-film').tap();
+      await game.getByRole('button',{name:'Look outside'}).tap();
+      assert.equal(await game.locator('#scene-title').innerText(),'Outside');
+      await game.waitForFunction(()=>document.querySelector('track')?.readyState===2);
+      assert.deepEqual(await game.locator('track').evaluate(node=>[node.track.mode,node.track.cues.length]),['showing',1]);
+      await game.getByRole('heading',{name:'The end'}).waitFor();
+    });
 });

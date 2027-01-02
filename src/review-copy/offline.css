@@ -13,6 +13,11 @@ h1{font-size:clamp(1.7rem,2.3vw,2.45rem);letter-spacing:-.045em;line-height:1.08
 h2{font-size:1.2rem;line-height:1.25}
 video{display:block;max-height:74vh;width:100%;background:#070a0a;min-height:144px}
 figure{margin:0}
+select{width:100%;min-width:0;background:#1a2022;color:inherit;font:inherit;border:1px solid var(--line);border-radius:6px;min-height:46px;padding:8px;margin:6px 0}
+.launch{border-left:4px solid var(--sea);background:#1b2928;padding:clamp(20px,4vw,64px);margin-bottom:10px}
+.launch p{max-width:38ch;overflow-wrap:anywhere}
+.launch p:first-child{color:var(--sea);margin:0}
+.launch h2{font-size:clamp(1.6rem,4vw,4rem);letter-spacing:-.04em;margin:.4em 0;line-height:1.07;text-wrap:balance}
 figcaption,.row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
 figcaption{justify-content:space-between;margin-top:10px}
 p{margin:.6em 0 1em;color:var(--quiet)}

@@ -115,5 +115,9 @@ export function encounterStudio(db,write,project,workflows,actors,insertRevision
       return revision;
     });
   }
-  return {recent,page,open,save,view,built,build};
+  function original(p,revision){
+    return !!db.prepare(`SELECT 1 FROM encounter_build b JOIN encounter_take t ON t.id=b.take
+      JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.revision_id=?`).get(p,revision);
+  }
+  return {recent,page,open,save,view,built,build,original};
 }

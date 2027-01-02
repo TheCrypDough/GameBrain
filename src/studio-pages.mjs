@@ -3708,7 +3708,7 @@ function practicePaths({ projectId, revisionId, plan }) {
   </section><script type="module" src="/film-practice.js"></script>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, playReview, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const fitGame = environment || publicCinematic || build?.cinematic || build?.provenance?.source === 'street';
   const desk = capture?.plan?.desk;
@@ -3736,6 +3736,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${rescuePath ? `<a class="action" href="${e(rescuePath)}">Test and edit rescue</a>` : ''}
+      ${capture && playReview ? `<a class="quiet" href="${e(playReview)}">Offline playtest</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
       ${download && storyProjects ? `<section aria-label="Editable story project">
         <h2>Continue in another engine</h2>

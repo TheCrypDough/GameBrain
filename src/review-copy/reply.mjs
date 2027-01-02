@@ -39,6 +39,17 @@ function read(text,source,fields){
   return {...data,observation:note.trim().replace(/\r\n?/gu,'\n')};
 }
 
+export const points={
+  start:'Before the first move',move:'Trying a control',play:'During play',watch:'Watching a scene',
+  skip:'After skipping',choice:'Making a choice',retry:'Trying again',ending:'At the ending'
+};
+export const gameSource=(revision,id,fingerprint)=>hash(['play',revision,id,fingerprint]);
+export function gameReply(text,source){
+  const data=read(text,source,['point']);
+  if(typeof data.point!=='string'||!Object.hasOwn(points,data.point))throw invalid();
+  return {data,playback:points[data.point],view:{source:'web'}};
+}
+
 export function filmReply(text,source,duration,captions){
   const data=read(text,source,['ms','muted','captions']);
   if(!Number.isSafeInteger(data.ms)||data.ms<0||data.ms>=duration||data.ms>=86400000)

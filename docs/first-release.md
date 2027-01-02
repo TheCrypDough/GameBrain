@@ -3359,6 +3359,16 @@ From a saved shot, select a pinned `.blend` file, camera and frame range. The Bl
 
 Windows Chrome at 390 CSS pixels drafted an original shot from its storyboard. Native Blender 4.4.3 rendered the selected camera’s four frames. Studio verified the MP4 and used those bytes as a source for a real FFmpeg rough cut. The Blender shot also entered private revision review. The tests cover a changed shot, a stale form, duplicate submissions, another project and a rolled-back pin. Native Omarchy verification remains open. [Blender shot verification](../test/blender-runner.test.mjs) · [Blender 4.4 command-line rendering](https://docs.blender.org/manual/en/4.4/advanced/command_line/render.html)
 
+### Offline playtest
+
+Open **Play** on the private revision and choose **Offline playtest**. Download the permanent copy only if you can share the entire build, including the art, media, hidden branches and credits.
+
+1. Send the ZIP to your tester. Ask them to extract both files together and open **Feedback.html** on a computer. No Studio sign-in or server is needed.
+2. Play in the second tab. Come back to the first tab to describe a point in play, such as trying a control, skipping a scene or making a choice. Save the small feedback file or copy the reply text. The tester returns it directly.
+3. Bring the reply back to the original revision. Try the same build and read the observation before saving it on private Canvas. A second import reopens that note. The tester chose the moment. The form does not record a run, verify who played, award a pass or ask the crew to change the game.
+
+This uses Studio’s standalone browser players, including saved Level Studio games, encounters, illustrated scenes, challenges, landscapes, visits, supported Three.js worlds, scan games and title games. Playable movies and supported games with cinematics must fit the existing 96 MiB offline limit. Uploaded games and engine builds that need their own host keep their normal delivery options.
+
 ### Offline screening
 
 From the private preview of a saved movie choose **Offline screening**. Download the ZIP only when you can share the whole video, its embedded metadata and any saved captions. It is a permanent copy. Use the single-use First screening link when you want temporary access through Studio instead.

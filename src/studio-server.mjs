@@ -352,6 +352,7 @@ import {servePlayable} from './bloodshot/detail-route.mjs';
 import { serveBloodshot } from './bloodshot/route.mjs';
 import { defaultEditRate } from './joins/timing.mjs';
 import { measuredFilm, reviewRoute } from './review-copy/route.mjs';
+import { reviewKind } from './review-copy/game.mjs';
 import { editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -792,7 +793,7 @@ const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/ver
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
-const copyRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/review-copy(?:/(download|read|save))?$`);
+const copyRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/(review-copy|play-copy)(?:/(download|read|save))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
 const readingDeskRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-reader$`);
@@ -4644,6 +4645,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               scope: canRunGodotPackagedCheck(scope) && scope }
           };
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
+            playReview: reviewKind(store,projectId,revisionId,build) && '/studio/projects/'+projectId+'/revisions/'+revisionId+'/play-copy',
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,
@@ -5559,12 +5561,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const copyMatch = path.match(copyRoute);
         if(copyMatch){
-          back='/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/review-copy';
+          back='/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/'+copyMatch[3];
           if(url.search)throw new StudioError('Open the selected review copy.');
           const check=()=>{
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           };
-          return await reviewRoute(copyMatch,{store,request,response,reviewMedia,formData,page,redirect,check});
+          return await reviewRoute(copyMatch,{store,request,response,reviewMedia,webBuilds,formData,page,redirect,check});
         }
         const screening = path.match(screeningRoute);
         if (screening) {
