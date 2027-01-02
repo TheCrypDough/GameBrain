@@ -67,7 +67,7 @@ function previewBar(){
   </div>`;
 }
 
-function rideControls(){
+function rideControls(race){
   return `<section class="tr-ride-panel" aria-label="Time trial">
     <div class="tr-ride-pad" role="group" aria-label="Drive">
       <button type="button" data-ride-go="left" aria-label="Steer left">←</button>
@@ -84,13 +84,14 @@ function rideControls(){
     <details><summary>How to drive</summary>
       <p id="ride-controls">Hold Go or W to accelerate. Steer with A and D or the arrow keys. Brake with S and keep holding to reverse. Shift adds thrust. P pauses the race clock.</p>
       <p>Cross each gold gate from the front. Follow the light posts. The gold arrow points to the next gate, even behind a ridge. With steering assist on, release the steering controls while accelerating to follow the circuit. Return to gate puts you on the next approach and adds two seconds.</p>
-      <p>The clock measures local simulation time. The hovercraft follows land and sea level. The race clears a path through trees for this run only. Returning to the walk restores the original scene and ends the run.</p>
+      <p>The clock measures local simulation time. The hovercraft follows land and sea level. The race clears a path through trees for this run only. ${race?'Restart puts the craft back on the starting line.':'Returning to the walk restores the original scene and ends the run.'}</p>
     </details>
   </section>`;
 }
 
 export function tripPanel(escape,data=null,rehearsing=false){
   const portable=data!==null,idea=rehearsing==='idea';
+  const race=!!data?.race;
   const tag=portable?'main':'dialog';
   const attr=portable?' data-trip-data="'+escape(JSON.stringify(data))+'"':'';
   return `<${tag} class="ls-trip" data-trip${attr} aria-label="Explore landscape">
@@ -98,7 +99,7 @@ export function tripPanel(escape,data=null,rehearsing=false){
       <div class="tr-line">
         <h2>${idea?'First walk':rehearsing?'Rehearsal':'Field trip'}</h2>
         <button type="button" data-tr-back-shot hidden>Back to shot</button>
-        ${portable?'':'<button type="button" data-tr-ride aria-pressed="false">Race</button>'}
+        ${portable&&!race?'':'<button type="button" data-tr-ride aria-pressed="false">Race</button>'}
         <button type="button" data-tr-reset>Restart</button>
         <button type="button" data-tr-time>Pause</button>
         ${portable?'':`<button type="button" data-tr-exit>Back to ${idea?'idea':rehearsing?'crew':'editor'}</button>`}
@@ -108,14 +109,14 @@ export function tripPanel(escape,data=null,rehearsing=false){
         <canvas width="240" height="240" data-tr-map aria-label="Map with north up and next stop marked"></canvas>
         <div class="tr-card"><strong data-tr-goal></strong><br><span data-tr-range></span></div>
         <div class="tr-cross" aria-hidden="true"></div>
-        ${portable?'':`<canvas width="240" height="240" data-ride-map aria-label="Time trial circuit with the next gate in gold"></canvas>
+        ${portable&&!race?'':`<canvas width="240" height="240" data-ride-map aria-label="Time trial circuit with the next gate in gold"></canvas>
           <svg data-ride-compass role="img" aria-label="Gate direction" viewBox="-22 -22 44 44">
             <circle r="21" fill="#09131ad4" stroke="#ffe4af" stroke-opacity=".5"></circle>
             <path d="M0 -16L12 12L0 6L-12 12Z" fill="#ffcb69" stroke="#392503" stroke-width="1.5"></path>
           </svg>
           <div class="tr-ride-card"><strong data-ride-target></strong><br><span data-ride-speed></span></div>`}
       </div>
-      ${portable?'':rideControls()}
+      ${portable&&!race?'':rideControls(race)}
       ${portable||rehearsing?'':previewBar()}
       ${rehearsing&&!idea||portable&&!data.shots&&!data.handoff?'':`<section data-tr-opening hidden aria-label="Camera opening">
         <div class="tr-line">

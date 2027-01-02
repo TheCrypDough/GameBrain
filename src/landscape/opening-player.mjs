@@ -82,8 +82,9 @@ export function openingPlayer(root,paint,release){
     frames=custom?file.handoff:cameraFrames(file,site);
     if(!frames.length){cancel();return false;}
     scrub.max=String(frames.length);
-    take.hidden=!!file.guest;
+    take.hidden=!!file.guest||!!file.race;
     panel.querySelector('p').textContent=custom?'Take control on picture '+frames.length+' or choose an earlier picture. Skip takes you to the planned handoff.':
+      file.race?'Watch or skip to the starting line. Hold Go or W to follow the gates.':
       file.guest?'The last shot cuts to your meeting. Choose a reply or move to explore.':
       'Slide to a picture and take control, or wait for the cut. Use W A S D or touch to move.';
     panel.hidden=false;

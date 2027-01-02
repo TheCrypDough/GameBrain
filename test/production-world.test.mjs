@@ -324,6 +324,63 @@ test('linking a landscape cannot attach an unrelated save or carry authoring det
   assert.equal(store.production.work.list(p,a.id).rows[0].project,child);
 });
 
+test('export a race with or without the saved camera opening and take control offline',
+  {skip:!chrome,timeout:65000},async t=>{
+  const {send,p,other,store}=await studio(t);
+  const {land,surface,travel}=worldDirection('Coast at sunset. Autumn.');
+  const plan=landSettings(land),grid=createGrid(plan),plants=landscapePlants(grid,plan);
+  const shots=worldOpening(grid,plan,plants,travel);
+  const save=frames=>store.landscapes.save(p,{id:uuid(),previous:null,copied:null,workflow:null,sources:[],title:'Private headland',
+    data:{kind:landKind,land,frame:{turn:-18,tilt:14,distance:225,clock:4},surface,...(frames&&{shots:frames})}});
+  const take=save(shots),empty=save(),path='/studio/projects/'+p+'/landscape/'+take.id;
+  const intro=path+'/race-opening.html';
+  assert.equal((await send(intro.replace(p,other))).status,404);
+  assert.equal((await send(intro.replace(take.id,empty.id))).status,409);
+  assert.equal((await send(intro+'?later=true')).status,400);
+  assert.equal((await send(intro,{data:'{}'})).status,405);
+  assert.notEqual((await send(intro,null,false)).status,200);
+  assert.ok((await (await send(path)).text()).includes('/race-opening.html'));
+  const dir=await mkdtemp(join(tmpdir(),'gb-lap-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:5}));
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true,reducedMotion:'reduce',offline:true});
+  const errors=[],el=s=>page.locator(s);
+  page.on('request',r=>{if(!r.url().startsWith('file:'))errors.push(r.url())});
+  page.on('pageerror',e=>errors.push(e.message));
+  for(const opening of [true,false]){
+    const r=await send(opening?intro:path+'/race.html');
+    assert.equal(r.status,200);
+    const html=await r.text();
+    for(const text of [p,take.id,'Private headland'])assert.ok(!html.includes(text));
+    const file=join(dir,opening?'opening.html':'race.html');
+    await writeFile(file,html);
+    await page.goto(pathToFileURL(file).href);
+    const data=JSON.parse(await el('[data-trip]').getAttribute('data-trip-data'));
+    assert.equal(data.race,true);
+    assert.deepEqual(data.shots,opening?shots:undefined);
+    if(opening){
+      assert.equal(await el('[data-tr-step]').isVisible(),false);
+      await el('[data-tr-skip]').tap();
+    }
+    const target=el('[data-ride-target]');
+    await target.filter({hasText:'Gate 1'}).waitFor();
+    const initial=await target.innerText();
+    await el('[data-ride-go=forward]').tap();
+    await el('[data-ride-recover]:enabled').waitFor();
+    if(opening){
+      await el('[data-tr-ride]').tap();
+      await el('[data-tr-frame]').fill('96');
+      await el('[data-tr-opening] button').first().tap();
+      await el('[data-ride-speed]').filter({hasText:'0.00 s'}).waitFor();
+      assert.equal(await target.innerText(),initial);
+    }else assert.ok(!await el('[data-tr-ride]').isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  assert.deepEqual(errors,[]);
+  assert.ok(!store.landscapes.built(p,take.id));
+});
+
 test('offline landscape opening carries only the saved cut and works at phone width',{skip:!chrome,timeout:50000},async t=>{
   const {send,p,other,store}=await studio(t);
   const {land,surface,travel}=worldDirection('Coast at sunset after a storm. Track left. Autumn.');

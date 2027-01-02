@@ -4221,6 +4221,8 @@ Open **Landscape → Race this landscape**, or choose **Race** while exploring a
 
 A hovercraft follows the terrain and mean water level, with vertical suspension, lateral drift and crosswind. It uses a fixed circuit on the generated tile. The run clears a temporary corridor through the trees. A reverse pass or missed gate earns no credit. Return to gate adds two seconds. The clock measures local simulation time. **End race** returns to the paused walk. The race leaves the original camera sequence, cast and landscape unchanged.
 
+On a saved version, open **Take the race offline**. **Download race** starts on the line. **Download race with opening** first plays the saved shots, with Skip and Replay opening available. Both files contain the landscape, its look and the drivable course. They leave behind the cast, visit, notes and project identifiers. Open either file directly in a WebGL 2 browser.
+
 ### Play a saved performer in a landscape
 
 In **Performance Studio**, save a take, then choose **Play outdoors**.
