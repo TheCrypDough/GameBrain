@@ -114,7 +114,7 @@ function startPiece(row,base,saved,latest,e){
     ar:'Try the action on a flat screen first. Check tracking later on your device.',
     vr:'Start on a flat screen. Test reach and comfort later in your headset.',
     mmo:'Try one player’s route here. Test two connected players in Shared world.',
-    interactive:'Block the scene, then choose Try a choice to play both paths.',
+    interactive:'Try Watch, then play in a 3D landscape. Change the weather or the camera, then take control at the cut.',
     stopmotion:'Try the timing with stand-ins. Use Light table for physical frames.'
   }[row.kind]??guideFor(row).first;
   const go=latest?latest.href:open;

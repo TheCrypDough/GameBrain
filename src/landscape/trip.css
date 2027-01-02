@@ -8,6 +8,14 @@ dialog.ls-trip::backdrop {background:#070c0de6}
 body:has(dialog.ls-trip[open]) {overflow:hidden}
 main.ls-trip {max-width:1120px;margin:auto}
 .ls-trip * {box-sizing:border-box}
+.ls-trip.tr-opening .tr-body {display:block}
+.ls-trip.tr-opening .tr-body > :not([data-tr-opening],.tr-window),
+.ls-trip.tr-opening .tr-window > :not([data-tr-screen]) {display:none}
+.ls-trip.tr-opening [data-tr-screen] {cursor:default}
+.ls-trip.tr-opening [data-tr-opening] {margin:8px 0}
+.ls-trip.tr-opening [data-tr-opening] p {margin:.5rem 0;font-size:.9rem;color:#c6dbd7}
+.ls-trip.tr-opening [data-tr-skip] {background:#fac06d;color:#152422}
+.ls-trip.tr-opening [data-tr-opening] span {font-variant-numeric:tabular-nums}
 .ls-trip [hidden],.ls-trip .tr-line[hidden] {display:none}
 .ls-trip .tr-body {padding:clamp(7px,1vw,18px);margin:0 auto;max-width:min(1150px,calc((100dvh - 252px)*16/9))}
 .ls-trip .tr-window {margin:.6rem 0;position:relative;background:#182727;isolation:isolate;border-radius:8px;overflow:hidden}

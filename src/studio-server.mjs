@@ -202,6 +202,7 @@ import { partyPage } from './studio-pages.mjs';
 import { playerModules } from './harbor/pack.mjs';
 import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage,spanPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
+import {fromPiece} from './production/starters.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { serveLightTable } from './light-table/route.mjs';
 import {serveSoundEdit} from './sound-edit/route.mjs';
@@ -520,7 +521,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/codes.mjs','references/mentions.js','references/rules.js','references/plan.mjs','register/page.js','register/takes.js','register/strip.mjs','register/inspect.js','register/takes.css','register/matches.js','register/matches.css',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
-  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
+  'landscape/trip.mjs','landscape/opening-player.mjs','landscape/trip-controls.mjs','landscape/meeting.mjs','landscape/partner.mjs','landscape/escort.mjs','landscape/stride.mjs','landscape/traveller.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/kit.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/replies.mjs','quest/portrait.mjs','quest/reply-client.mjs','quest/reply-booth.mjs','quest/reply-sources.mjs','quest/cast-room.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs','quest/story-client.mjs','quest/interlude.mjs',
@@ -2604,7 +2605,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(before)return canvasReply(response,store.landscapes.history(p,before));
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'");
-          return page(response,landscapePage({project,...store.landscapes.view(p,id,url.searchParams),
+          const planned=url.searchParams.has('piece');
+          if(planned&&(id||url.searchParams.size!==1))throw new StudioError('Open one piece or a saved landscape.');
+          const draft=planned?fromPiece(store,p,url.searchParams.get('piece'),'landscape'):null;
+          return page(response,landscapePage({project,draft,...store.landscapes.view(p,id,planned?new URLSearchParams():url.searchParams),
             canBlend:!!landscapeExporter,
             printing:!!(filmPrinter?.ready&&filmPrinter.landscape&&libraryFiles),
             film:id&&libraryFiles?store.landscapeMovies.find(p,id):null,

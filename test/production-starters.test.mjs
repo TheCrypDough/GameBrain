@@ -47,7 +47,7 @@ test('the first pass respects separate directions, exclusions, duplicate formats
     const choices=pieceChoices({outputs:[row],vision:'Private line'},row);
     assert.equal(new Set(choices.map(x=>x.path)).size,choices.length);
     assert.ok(choices.length>=2);
-    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels\?piece|film-stage\?startPiece)=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
+    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels\?piece|landscape\?piece|film-stage\?startPiece)=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
   }
 });
 
@@ -336,7 +336,8 @@ test('a saved passage translates to editor settings only on its own piece, proje
   const res=await send(url,{part});
   assert.equal(res.status,200);
   const {choices}=await res.json();
-  assert.equal(choices.length,2);
+  assert.equal(choices.length,3);
+  assert.ok(choices[2].url.endsWith('/landscape?piece='+film.id+'.'+part));
   assert.match(choices[0].summary,/Midnight rooftop.*1 shot/);
   assert.ok(choices[1].url.endsWith('/cels?piece='+film.id+'.'+part));
   assert.ok(choices[0].url.startsWith('/studio/projects/'+child+'/'));
@@ -391,7 +392,7 @@ test('try a sentence or a highlighted passage across formats on a phone and keep
   await choose(book);
   await choose(play);
   await get('[data-try-go][href*="'+play.id+'."]').waitFor();
-  assert.equal(await get('[data-try-editor] option').count(),8);
+  assert.equal(await get('[data-try-editor] option').count(),9);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   await get('[data-selection] summary').tap();
   const mark=words=>get('[data-vision]').evaluate((e,text)=>{
@@ -404,6 +405,8 @@ test('try a sentence or a highlighted passage across formats on a phone and keep
   await mark('midnight two friends run across a rooftop');
   await get('[data-preview]').tap();
   await get('[data-try-go][href*="'+play.id+'."]').waitFor();
+  assert.match(await get('[data-try-go]').getAttribute('href'),/landscape\?piece=/);
+  await get('[data-try-editor]').selectOption({label:'Film stage'});
   const [draft]=await Promise.all([page.waitForEvent('popup'),get('[data-try-go]').tap()]);
   const stage=draft.locator('[data-film-stage]:not([inert])');
   await stage.waitFor();

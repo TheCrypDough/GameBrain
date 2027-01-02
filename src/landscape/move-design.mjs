@@ -1,5 +1,5 @@
-import {clamp,radians,distance,bearing} from './traversal.mjs';
-import {fps} from './shots.mjs';
+import {arrival,survey,clamp,radians,distance,bearing} from './traversal.mjs';
+import {fps,mark} from './shots.mjs';
 
 // The same choices drive a manual setup and the camera crew's proposals.
 export const moveFields={
@@ -122,4 +122,14 @@ export function opening(site){
     planMove(site,{...firstMove,subject:'first',height:'low',travel:'left',lens:'35'}),
     planMove(site,{...firstMove,subject:'second',travel:'lift',lens:'35',finish:'24'})
   ];
+}
+
+// Compute the marks once in the browser from the actual landscape mesh.
+// Subsequent edits preserve these marks just like a manually aimed shot.
+export function worldOpening(grid,plan,plants,travel){
+  const site=survey(grid,plan,plants);
+  const first=planMove(site,{...firstMove,travel,seconds:'2',lens:'24',height:'high'});
+  const end=mark({...arrival(site),lens:24});
+  const start={...end,pitch:-29,up:end.up+17};
+  return [first,{start,end,frames:2*fps,motion:'ease'}];
 }

@@ -38,6 +38,10 @@
 .ls .ls-movie p {line-height:1.5;margin:.5rem 0}
 .ls .ls-movie video {width:100%;aspect-ratio:16/9;border-radius:6px;background:#0e1618;margin:.6rem 0}
 .ls .ls-movie [hidden] {display:none}
+.ls .ls-start {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin:0 0 16px;padding:6px 0 6px 14px;border-left:3px solid var(--accent)}
+.ls .ls-start b {color:var(--accent)}
+.ls .ls-start small {flex-basis:100%;color:var(--muted)}
+.ls [data-ls-watch][hidden] {display:none}
 .ls .ls-head {justify-content:space-between;margin-bottom:1.1rem;align-items:flex-end}
 .ls .ls-head h1 {font-size:clamp(1.75rem,3.5vw,2.8rem);margin:5px 0;letter-spacing:-.04em}
 .ls .ls-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,29%);gap:clamp(16px,3vw,38px);align-items:start}
@@ -61,6 +65,10 @@
 .ls .ls-grade output {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 .ls .ls-grade p {font-size:.9rem;line-height:1.45;margin:.3rem 0 0}
 .ls .ls-transport {margin:.8rem 0 0;gap:14px;flex-wrap:nowrap}
+@media(max-width:570px){
+  .ls .ls-transport:has([data-ls-watch]:not([hidden])) {flex-wrap:wrap;gap:8px}
+  .ls .ls-transport [data-ls-watch] {flex-basis:100%}
+}
 .ls .ls-transport input {flex:1 1 0;width:0;min-width:35px;margin:0;padding:0;accent-color:#fac06c;cursor:pointer}
 .ls .ls-time,.ls .ls-readout {font-variant-numeric:tabular-nums;font-size:.9rem}
 .ls .ls-time {white-space:nowrap;min-width:84px;text-align:right}

@@ -204,5 +204,5 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     el('design').querySelector('summary').focus();
     el('design').scrollIntoView({block:'nearest'});
   }
-  return {reset,close,pause,active,plan};
+  return {reset,close,pause,active,plan,list:()=>readShots({shots})};
 }
