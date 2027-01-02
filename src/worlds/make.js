@@ -5,11 +5,13 @@ const form=document.querySelector('[data-make]');
 const result=form.querySelector('[data-result]');
 const submit=form.querySelector('[data-download]');
 const keep=form.querySelector('[data-keep-story]');
+const screen=form.querySelector('[data-screen-story]');
+const stage=document.querySelector('dialog.story-screen');
 let job;
 function controls(){
   load.disabled=!!job;
   keep.disabled=!!job||form.dataset.pinned!=='true';
-  submit.disabled=!!job||form.dataset.print!=='true';
+  submit.disabled=screen.disabled=!!job||form.dataset.print!=='true';
 }
 async function request(mode){
   if(job||mode!=='clip'&&form.elements.choice.disabled)return;
@@ -74,6 +76,42 @@ async function request(mode){
     }
   }
 }
+// A native form POST targets only this short-lived, sandboxed screen.
+// Nothing is written to the Library or to a URL containing the draft.
+function stop(){
+  stage.querySelector('iframe')?.remove();
+  if(stage.open)stage.close();
+}
+screen.onclick=()=>{
+  if(job||stage.open||form.elements.choice.disabled||!form.reportValidity())return;
+  movie.pause();
+  const status=stage.querySelector('[data-screen-status]');
+  status.textContent='Preparing…';
+  const frame=document.createElement('iframe');
+  frame.setAttribute('sandbox','allow-scripts');
+  frame.name='screen-'+crypto.getRandomValues(new Uint32Array(4)).join('-');
+  frame.title='Read, watch and play the draft';
+  stage.append(frame);
+  stage.showModal();
+  frame.onload=()=>{if(frame.isConnected)status.textContent='Private rehearsal'};
+  const projection=document.createElement('form');
+  projection.method='post';
+  projection.target=frame.name;
+  projection.action=form.action+'?screen=private';
+  for(const [name,value] of new FormData(form)){
+    const field=document.createElement('input');
+    field.type='hidden';
+    field.name=name;
+    field.value=value;
+    projection.append(field);
+  }
+  document.body.append(projection);
+  projection.submit();
+  projection.remove();
+};
+stage.querySelector('[data-end-story]').onclick=stop;
+stage.oncancel=event=>{event.preventDefault();stop()};
+window.addEventListener('pagehide',stop);
 load.onclick=()=>request('clip');
 keep.onclick=()=>{
   for(const field of ['title','passage','choice'])if(!form.elements[field].reportValidity())return;

@@ -68,6 +68,13 @@
 .opening-edits bdi {white-space:pre-wrap}
 .opening-edits del {background:#b968622b;text-decoration-thickness:1px}
 .opening-edits ins {background:#65aa782b;text-underline-offset:3px}
+body:has(.story-screen[open]) {overflow:hidden}
+.story-screen {width:min(1120px,100vw);height:min(860px,100dvh);max-height:100dvh;max-width:100vw;padding:0;border:0;background:#111411;color:inherit}
+.story-screen::backdrop {background:#080a09de}
+.story-screen[open] {display:grid;grid-template-rows:auto minmax(0,1fr)}
+.story-screen>div {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;font-size:.9rem}
+.story-screen>div button {flex:none}
+.story-screen iframe {width:100%;height:100%;border:0;background:#101416}
 .world-sampler [data-reading] {margin-top:10px}
 .world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
 .world-sampler fieldset legend {padding:0 8px;color:var(--accent)}
