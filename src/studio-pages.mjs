@@ -3449,6 +3449,7 @@ export function previewPage(project, revisionId, label, media, captions) {
       </video>
       ${captionDownload(captions, `${preview}/captions`)}
       <p><a href="${path}/revisions/${revisionId}/first-screening">First screening · Invite a viewer or read responses →</a></p>
+      <p><a href="${path}/revisions/${revisionId}/review-copy">Offline screening · Download a copy or bring feedback back →</a></p>
       <details><summary>Preview file details</summary><p>${e(formatBytes.format(media.size))} bytes</p>
         <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
       <a class="quiet" href="${path}#${revision}">Return to revision review</a>

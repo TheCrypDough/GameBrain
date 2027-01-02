@@ -1311,6 +1311,10 @@
   if (find('[data-shot-rule]')) add('Directing rule', [
     ['One fix or a pattern?', 'Compare notes about this shot or asset. If the problem only appears once, you can leave it in the shot log.', '[data-shot-rule] section'],
     ['Decide what carries forward', 'State when the rule applies, what to do and why. Only your decision goes into future crew guidance. You can revise it later.', '[data-shot-rule] section:last-child']]);
+  if (find('[data-review-copy]')) add('Offline screening', [
+    ['Prepare a copy', 'Only share a movie and captions you can distribute. The ZIP stays playable without Studio. There is no expiry or recall.', '#send-copy button'],
+    ['Return a response', 'Open Watch.html inside the extracted folder. Mark a point, save the feedback file and bring it back to this revision.', '#return input'],
+    ['Check before saving', 'Read the returned text and replay the mark. A copy code identifies the version. It cannot verify the person or what they watched. Save a private note only if it helps.', '#check blockquote']]);
   if (find('[data-shot-matches]')) add('Match shots', [
     ...(find('.mc-search')?[['Find unfinished work', 'Choose Needs footage for gaps, Review keeper for possible placements or Pin missing to restore the original clip. Use a code or name to narrow the list.', '.mc-search']]:[]),
     ...(find('#shoot')?[['Check shoot progress', 'A shot can have several tests but no footage on the board. Review a waiting keeper or rehearse a gap. Watch a placed performance to check the cut.', '#shoot'],
