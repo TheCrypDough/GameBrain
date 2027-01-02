@@ -1,3 +1,5 @@
+import {pictureFrame} from '../bloodshot/follow-window.mjs';
+
 function credits(movie){
   const sound=movie.sound==='silent'?'Silent.':'Original GameBrain score and sound.';
   return ['Layout v'+movie.layout+' · Film '+movie.version,sound,
@@ -33,7 +35,7 @@ export function screenings($,path,enter,pause){
       if(ready)$('film-frame').textContent='Loading…';
       return;
     }
-    at=cap(Math.floor(player.currentTime*24+1e-6));
+    at=cap(pictureFrame(player.currentTime,24));
     $('film-frame').textContent='Frame '+(at+1)+' / '+movie.frames;
     controls();
   }

@@ -81,6 +81,55 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   assert.deepEqual([video.width,video.height,video.frameRate,video.frameCount],[1280,720,'24/1',26]);
   assert.equal((await (await post('print')).json()).id,result.id);
   assert.ok(await at('download').isVisible());
+  // A zoom frame is halfway between the two presets. The saved film
+  // is still at second 1.25 even with the editor scrubbed to second 7.
+  await page.locator('[data-ls-scrub]').fill('7');
+  const tr=k=>page.locator('[data-tr-'+k+']');
+  const atFrame=async n=>{
+    await page.waitForFunction(n=>{
+      const button=document.querySelector('[data-movie-enter]');
+      return !button.disabled&&document.querySelector('[data-movie-position]').textContent.endsWith('Frame '+n+' / 26');
+    },n,{timeout:10000});
+  };
+  await at('match').waitFor();
+  await at('seek').fill('7');
+  await atFrame(7);
+  await at('enter').tap();
+  await tr('exit').waitFor();
+  assert.equal(await tr('lens').innerText(),'29.5 mm');
+  assert.match(await tr('note').innerText(),/Picture 7 · Weather 1.25 s/);
+  assert.match(await tr('state').innerText(),/Flying · E 0 · N 21 · 61 m/);
+  assert.equal(await tr('time').innerText(),'Resume');
+  assert.equal(await page.locator('[data-shot-new]').isVisible(),false);
+  await tr('lens').tap();
+  assert.equal(await tr('lens').innerText(),'35 mm');
+  await page.locator('[data-tr-go=up]').tap();
+  await tr('reset').tap();
+  assert.equal(await tr('lens').innerText(),'29.5 mm');
+  assert.equal(await tr('time').innerText(),'Resume');
+  await tr('exit').tap();
+  await atFrame(7);
+  assert.equal(await page.locator('[data-ls-scrub]').inputValue(),'7');
+  await at('seek').fill('13');
+  await atFrame(13);
+  assert.match(await at('position').innerText(),/Shot 1/);
+  await at('next').tap();
+  await atFrame(14);
+  assert.match(await at('position').innerText(),/Shot 2/);
+  await at('enter').tap();
+  assert.equal(await tr('lens').innerText(),'35 mm');
+  assert.match(await tr('note').innerText(),/Picture 14 · Weather 1.54 s/);
+  await tr('exit').tap();
+  await at('seek').press('End');
+  await atFrame(26);
+  assert.equal(await at('next').isDisabled(),true);
+  await at('prev').tap();
+  await atFrame(25);
+  await page.locator('[data-ls-trip]').tap();
+  assert.equal(await tr('lens').innerText(),'24 mm');
+  assert.equal(await page.locator('[data-shot-new]').isVisible(),true);
+  await tr('exit').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   s.library.unpin(p,result.id);
   assert.equal((await post('cut')).status,409);
   assert.equal((await (await post('pin')).json()).pinned,1);

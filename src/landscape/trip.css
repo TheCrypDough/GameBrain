@@ -8,6 +8,7 @@ dialog.ls-trip::backdrop {background:#070c0de6}
 body:has(dialog.ls-trip[open]) {overflow:hidden}
 main.ls-trip {max-width:1120px;margin:auto}
 .ls-trip * {box-sizing:border-box}
+.ls-trip[data-tr-film] .tr-shot-list {display:none}
 .ls-trip.tr-opening .tr-body {display:block;max-width:min(1150px,max(260px,calc((100dvh - 164px)*16/9)))}
 .ls-trip.tr-opening .tr-body > :not([data-tr-opening],.tr-window),
 .ls-trip.tr-opening .tr-window > :not([data-tr-screen]) {display:none}

@@ -96,6 +96,18 @@ function moviePanel(saved,printing,film,e){
     <p class="ls-meta">${frames} frames · 24 fps · 1280 × 720 · Silent MP4</p>
     <p>Render these saved shots into your Library. Save any new changes as a version first.</p>
     <video controls playsinline preload="metadata" data-movie-player aria-label="Rendered landscape movie" hidden></video>
+    <div class="ls-match" data-movie-match hidden data-guide-clear>
+      <div class="ls-actions">
+        <button type="button" data-movie-prev aria-label="Previous movie frame" disabled>−1</button>
+        <input type="range" min="1" max="${frames}" step="1" value="1" aria-label="Movie frame" data-movie-seek disabled>
+        <button type="button" data-movie-next aria-label="Next movie frame" disabled>+1</button>
+      </div>
+      <div class="ls-actions">
+        <button type="button" class="action" data-movie-enter disabled>Step into this frame</button>
+        <span data-movie-position></span>
+      </div>
+      <p>Explore the saved scenery at this moment. Restart returns to this frame. Your current edits stay in the editor.</p>
+    </div>
     <div class="ls-actions">
       ${printing?'<button type="button" class="action" data-movie-print>Render MP4</button>':!film?
         '<p>Enable the local Library and film renderer to make a movie.</p>':''}

@@ -406,7 +406,12 @@ if(trial){
 const currentTake=()=>({data:snapshot(),sources:team.selected(),...(moves&&{camera:moves()})});
 const hold=()=>{edited();stop();};
 projectVersions(root,ref,currentTake,hold);
-movieControls(root,ref,currentTake,hold);
+movieControls(root,ref,currentTake,hold,picture=>{
+  // Rendering excludes the visitor and player. Match only that private,
+  // saved camera take and leave even an unsaved shot list untouched.
+  const {player,visit,...movie}=ref.data;
+  explore(movie,{picture});
+});
 briefCrew(el('brief'));
 briefCrew(el('camera-brief'));
 refresh();

@@ -483,6 +483,7 @@
     ['Ask about your terrain', 'Open Ask a specialist or crew below. Choose Add settings from this editor and pick a line such as Terrain or Water. Review it with the weather team or a specialist.', '[data-ls-screen]'],
     ['Choose your player', 'Pick a saved performance in Play as. Play outside follows that actor. Tap Follow to see the face and Perform to try the saved action. Photos include the actor in these views.', '[data-ls-player]'],
     ...(find('[data-ls-watch]:not([hidden])') ? [['Watch, then play', 'Watch the opening or skip straight to control. The last camera position becomes your view. If you have a meeting, you’ll start beside your guest.', '[data-ls-watch]']] : []),
+    ...(find('[data-movie-match]')?[['Play a frame', 'Render your saved shots locally, then move the slider to the cut. Step into this frame lets you steer from the camera. Restart returns to that picture. Back to movie keeps your edits.', '[data-movie-match]:not([hidden]), [data-movie-print]']]:[]),
     ['Stand inside the scene', 'Walk toward the first stop. Fly over the ridge and land on the other side. The distance and direction help you find the route.', '[data-ls-trip]'],
     ['Bring in your cast', 'Save a version and choose Film here with actors. On Film stage, position your cast at any of the four route stops and turn the set to face the view.', '.ls-stage a, [data-ls-screen]'],
     ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
