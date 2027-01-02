@@ -231,6 +231,7 @@ export function landscapeContent({project,draft,back,crew,moves,cast=[],playerId
           <button type="button" class="quiet" data-ls-view="water" aria-pressed="false">Low</button>
           <button type="button" class="quiet" data-ls-view="survey" aria-pressed="false">Above</button>
           <button type="button" class="action" data-ls-trip>Step inside</button>
+          <button type="button" class="quiet" data-ls-race>Race this landscape</button>
           <button type="button" class="quiet" data-ls-direct>Plan camera moves</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>

@@ -4215,6 +4215,12 @@ Library retains the editable Blender mesh and the original animated camera when 
 
 Windows Rasterio 1.5.2 and Blender 4.4.3 built adjoining tiles from the verified Seattle USGS raster at 65 × 65 samples. Studio preserved a test Earth Studio camera and its source digest. Both exported heightmaps encoded the same values along their shared edge. Native Godot 4.7.2 loaded the exact GLB and a collision ray hit the sampled ground at 57.944 m. Phone-width Chrome built and downloaded the terrain kit. A scaled high-elevation integer test checked alignment away from the origin. Whole-world streaming and qualification in the other engines remain open. [Terrain workflow tests](../test/terrain.test.mjs) · [Exact Seattle elevation source](production-connections.md#environments-and-simulation)
 
+### Race your landscape
+
+Open **Landscape → Race this landscape**, or choose **Race** while exploring a playable landscape from your idea. Hold **Go** or W to follow the eight gold gates. Steer with A and D, the arrow keys or touch. Brake with S, hold to reverse and use Shift or Boost for more thrust. Turn off steering assist for a manual lap. The compass points to the next gate even if a ridge blocks the view.
+
+A hovercraft follows the terrain and mean water level, with vertical suspension, lateral drift and crosswind. It uses a fixed circuit on the generated tile. The run clears a temporary corridor through the trees. A reverse pass or missed gate earns no credit. Return to gate adds two seconds. The clock measures local simulation time. **End race** returns to the paused walk. The race leaves the original camera sequence, cast and landscape unchanged.
+
 ### Play a saved performer in a landscape
 
 In **Performance Studio**, save a take, then choose **Play outdoors**.

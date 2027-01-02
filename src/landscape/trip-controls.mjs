@@ -22,8 +22,8 @@ export function tripControls(root,canvas,{live,play,turn,flight,toggle,nudge}){
   });
   root.addEventListener('keyup',event=>held.delete(keys[event.code]));
   root.addEventListener('focusout',event=>{if(!root.contains(event.relatedTarget))reset();});
-  for(const b of root.querySelectorAll('[data-tr-go]')){
-    const name=b.dataset.trGo;
+  for(const b of root.querySelectorAll('[data-tr-go],[data-ride-go]')){
+    const name=b.dataset.trGo??b.dataset.rideGo;
     b.onpointerdown=event=>{
       if(event.button!==0||!live())return;
       event.preventDefault();
