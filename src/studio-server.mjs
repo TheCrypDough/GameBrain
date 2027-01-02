@@ -644,7 +644,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'assembly/footage.js','assembly/contact-sheet.mjs','assembly/compare.js','assembly/bins.js','assembly/selects.mjs','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
+  'assembly/footage.js','assembly/contact-sheet.mjs','assembly/compare.js','assembly/bins.js','assembly/selects.mjs','assembly/plan.mjs','assembly/desk.mjs','assembly/draft-pair.js','assembly/recut.mjs','assembly/picture-pass.mjs',
   'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
@@ -7970,10 +7970,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             "; media-src 'self'; script-src 'self'; connect-src 'self'");
           if(method==='GET'){
             const query=url.searchParams;
-            if(query.has('draft')||query.has('drafts')){
-              if(query.size!==1)throw new StudioError('Choose one draft.');
+            if(query.has('draft')||query.has('drafts')||query.has('pair')){
+              const held=query.get('against');
+              if(query.size!==1+Number(query.has('drafts')&&held!==null))
+                throw new StudioError('Choose a draft or a comparison.');
               back+='/assembly?drafts';
-              const model=query.has('draft')?assembly.resume(projectId,query.get('draft')):assembly.history(projectId,query.get('drafts'));
+              const model=query.has('pair')?assembly.compare(projectId,query.get('pair')):
+                query.has('draft')?assembly.resume(projectId,query.get('draft')):assembly.history(projectId,query.get('drafts'),held);
               return page(response,roughCutPage(store.project(projectId),model));
             }
             const model=assembly.view(projectId);

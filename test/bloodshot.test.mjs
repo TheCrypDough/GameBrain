@@ -4,6 +4,7 @@ import {followPoints} from '../src/bloodshot/follow.mjs';
 import {divergence} from '../src/bloodshot/track-review.mjs';
 import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import assert from 'node:assert/strict';
+import {differences} from '../src/assembly/differences.mjs';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -2409,6 +2410,79 @@ test('the Content Studio picture pass opens the second use of a shot and keeps d
     assert.ok(!missing.includes('data-cs-film'));
     assert.deepEqual(errors,[]);
   });
+
+test('draft comparison uses the source clock and exact stored take decision for each interval',()=>{
+  const first=[['A',0,1000],['A',500,1500,'t','r1']];
+  assert.deepEqual(differences(first,first),[]);
+  assert.deepEqual(differences(first,[['A',0,1000],['A',500,1500,'t','r2']]),
+    [{start:1000,end:2000,a:2,b:2,reason:'Different take review'}]);
+  assert.deepEqual(differences(first,[['A',0,1000],['A',500,1500]]).map(x=>x.reason),['Different take link']);
+  assert.deepEqual(differences(first,[['A',0,1000],['A',700,1800]]).map(x=>[x.reason,x.start]),
+    [['Different source time',1000],['B continues',2000]]);
+  assert.deepEqual(differences([['A',0,1500]],[['A',0,750],['A',750,1500]]),
+    [{start:750,end:1500,a:1,b:2,reason:'Different shot boundary'}]);
+});
+
+test('switch between silent drafts on a phone at the same source change or beyond one ending',
+  {skip:!ff||!chrome,timeout:40000},async t=>{
+  const {origin,accessKey,p,other,route,send,content,a,b}=await cut(t);
+  const base=route.split('/cuts/')[0]+'/assembly';
+  const save=async(title,shots)=>{
+    const request=uuid();
+    assert.equal((await send(base+'?draft',{request,title,shots:JSON.stringify(shots),format:'landscape',parent:''})).status,200);
+    return request;
+  };
+  const first=await save('Open on the shore',[[a,500,1500],[b,0,1800]]);
+  const second=await save('Hold on the lamp',[[a,500,1500],[a,2200,4000],[b,500,1500]]);
+  const pair=base+'?pair='+first+'.'+second;
+  assert.equal((await send(pair.replace(p,other))).status,404);
+  assert.equal((await send(pair+'&clip='+a)).status,400);
+  assert.equal((await send(base+'?pair='+first+'.'+first)).status,400);
+  assert.equal((await send(base.replace(p,other)+'?drafts&against='+first)).status,404);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  page.setDefaultTimeout(6000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
+  const el=k=>page.locator('[data-as-'+k+']');
+  await page.goto(origin+base+'?drafts');
+  await el('hold').last().tap();
+  await el('compare').tap();
+  await page.waitForURL(origin+pair);
+  const time=async(side,at,pin,ms)=>{
+    const screen=el('watch').nth(side);
+    assert.ok(await screen.isVisible());
+    assert.equal(await screen.locator('[data-cs-seek]').inputValue(),String(at));
+    assert.equal(await page.locator('[data-cs-film][src]').count(),1);
+    assert.ok((await screen.locator('video').getAttribute('src')).includes(pin));
+    await page.waitForFunction(value=>{
+      const v=document.querySelector('[data-as-watch]:not([hidden]) video');
+      return v.readyState>=2&&!v.seeking&&Math.abs(v.currentTime*1000-value)<2;
+    },ms);
+  };
+  await time(0,1000,b,0);
+  await el('view').last().tap();
+  await time(1,1000,a,2200);
+  await el('lead').tap();
+  await time(1,0,a,500);
+  await el('changes').selectOption('2800');
+  await time(1,2800,b,500);
+  await el('view').first().tap();
+  await time(0,2799,b,1799);
+  assert.match(await el('where').innerText(),/ended/);
+  await el('view').last().tap();
+  await time(1,2800,b,500);
+  await page.locator('.as-deltas summary').tap();
+  await el('go').first().tap();
+  await time(1,1000,a,2200);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(content.list(p).length,1);
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
+});
 
 test('save alternate rough cut drafts from the same sequence and reopen without making a cut',
   {skip:!ff||!chrome,timeout:45000},async t=>{

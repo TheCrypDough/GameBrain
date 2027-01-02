@@ -3,7 +3,9 @@ import {quickPass} from '../content-shelf-page.mjs';
 
 import {screenTime} from '../content-clock.mjs';
 
-function history(path,{rows,before,more},e){
+function history(path,{rows,before,more,held},e){
+  const keep=held?'&amp;against='+held.id:'';
+  const here=before?'='+before:'';
   const home=path+'/content',base=home+'/assembly';
   return `<article class="cs-home as-history">
     <header>
@@ -12,21 +14,74 @@ function history(path,{rows,before,more},e){
     </header>
     <p>${rows.length?'Reopen any sequence. Saving your changes keeps both drafts.':
       'No drafts here yet. Add clips in Make a rough cut and choose Save draft.'}</p>
+    ${held?`<div class="as-hold"><span>A · Draft ${held.number} · ${e(held.title)}</span>
+      <a href="${base}?drafts${here}">Release A</a></div>`:''}
     <ol>${rows.map(row=>`<li>
       <a data-as-resume href="${base}?draft=${row.id}">
         <span>Draft ${row.number}</span><b dir="auto">${e(row.title)}</b>
         <small>${row.count} ${row.count===1?'shot':'shots'} · ${screenTime(row.duration)} · ${row.format==='portrait'?'9:16':'16:9'} · ${row.created.slice(0,10)}</small>
       </a>
+      ${held?held.id===row.id?'<span class="as-held">A</span>':`<a class="as-from" data-as-compare href="${base}?pair=${held.id}.${row.id}">Compare with A</a>`:
+        `<a class="as-from" data-as-hold href="${base}?drafts${here}&amp;against=${row.id}">Hold as A</a>`}
       ${row.earlier?`<a class="as-from" href="${base}?draft=${row.parent}">From draft ${row.earlier}</a>`:''}
     </li>`).join('')}</ol>
     <nav aria-label="Draft pages">
-      ${before?`<a href="${base}?drafts">Latest drafts</a>`:''}
-      ${more?`<a href="${base}?drafts=${rows.at(-1).number}">Earlier drafts →</a>`:''}
+      ${before?`<a href="${base}?drafts${keep}">Latest drafts</a>`:''}
+      ${more?`<a href="${base}?drafts=${rows.at(-1).number}${keep}">Earlier drafts →</a>`:''}
     </nav>
   </article>`;
 }
 
+function comparison(path,{sides,changes},e){
+  const base=path+'/content/assembly';
+  const [a,b]=sides;
+  const seconds=ms=>(ms/1000).toFixed(3)+' s';
+  const details=(side,n)=>'Shot '+n+' · '+side.shots[n-1].title;
+  const difference=b.duration-a.duration;
+  return `<article class="cs-home as-pair" data-as-pair>
+    <header>
+      <div><a class="back" href="${base}?drafts">← Saved drafts</a><h1>Compare drafts</h1></div>
+      <nav aria-label="Choose an edit">
+        ${sides.map((side,i)=>`<a href="${base}?draft=${side.id}">Edit ${i?'B':'A'} · Draft ${side.number} →</a>`).join('')}
+      </nav>
+    </header>
+    <div class="as-sides" role="group" aria-label="Show version">
+      ${sides.map((side,i)=>`<button type="button" class="quiet" data-as-view="${i}" aria-pressed="${!i}">
+        <span>${i?'B':'A'} · Draft ${side.number} · ${side.format==='portrait'?'9:16':'16:9'}</span>
+        <b dir="auto">${e(side.title)}</b><span>${side.count} ${side.count===1?'shot':'shots'} · ${seconds(side.duration)}</span>
+      </button>`).join('')}
+    </div>
+    <div class="as-split">
+      <section class="as-pair-tools" aria-label="Edit differences">
+        <h2>${difference?'B runs '+seconds(Math.abs(difference))+(difference>0?' longer':' shorter'):'Same running time'}</h2>
+        ${a.format!==b.format?'<p>Frame format changed. Both previews show the source picture.</p>':''}
+        ${changes.length?`<label>Jump to a change
+          <select data-as-changes>${changes.map(({start,reason},i)=>`<option value="${start}">${i+1} · ${seconds(start)} · ${reason}</option>`).join('')}</select>
+        </label>
+        <div class="cs-actions">
+          <button class="quiet" type="button" data-as-jump>At change</button>
+          <button class="quiet" type="button" data-as-lead>1 s earlier</button>
+        </div>`:'<p>Same source versions, timing, shot boundaries and take decisions.</p>'}
+        <p role="status" data-as-where></p>
+        <small>Switch between A and B at the same time. This is a silent preview. Source files and edits stay intact.</small>
+      </section>
+      <div class="as-watches">
+        ${sides.map((side,i)=>`<div data-as-watch="${i}" ${i?'hidden':''}>${quickPass(side.shots,side.duration,e)}</div>`).join('')}
+      </div>
+    </div>
+    ${changes.length?`<details class="as-deltas">
+      <summary>What changed · ${changes.length} ${changes.length===1?'section':'sections'}</summary>
+      <ol>${changes.map(({start,end,a:left,b:right,reason},i)=>`<li>
+        <button class="quiet" type="button" data-as-go="${i}">${seconds(start)} – ${seconds(end)} · ${reason}</button>
+        <span>A · ${left?e(details(a,left)):'Ended'}</span>
+        <span>B · ${right?e(details(b,right)):'Ended'}</span>
+      </li>`).join('')}</ol>
+    </details>`:''}
+  </article><script type="module" src="/assembly/draft-pair.js"></script>`;
+}
+
 export function assemblyPage(path,model,e,formats){
+  if(model.comparison)return comparison(path,model.comparison,e);
   if(model.history)return history(path,model.history,e);
   const files=model.files.map(v=>`<option data-size="${v.size}" data-title="${e(v.title)}"
     data-media="/studio/library/assets/${e(v.asset_id)}/versions/${e(v.id)}/preview"
@@ -75,7 +130,7 @@ export function assemblyPage(path,model,e,formats){
           </div>
         </section>
         <section class="as-edit">
-          ${model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
+          ${model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a> · <a href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.id}" target="_blank" rel="noopener">Compare drafts ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
           <div class="as-heading"><h2>Sequence</h2><output data-as-count></output></div>
           <p data-as-empty>${model.first&&!model.draft?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
           <ol data-as-order aria-label="Ordered shots"></ol>

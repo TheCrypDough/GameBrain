@@ -3,6 +3,7 @@ import {required,choice,StudioError} from '../studio-fields.mjs';
 import {inspectAssembly} from './plan.mjs';
 import {collectedTakes,collectedOrder,linkCollectedClip} from './clip-source.mjs';
 import {projectVideos} from './footage.mjs';
+import {differences} from './differences.mjs';
 import {listDrafts,readDraft,recordDraft} from './drafts.mjs';
 import {footageBins} from './bins.mjs';
 
@@ -71,9 +72,31 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
       return recordDraft(db,p,request,input.parent||null,title,format,shots);
     });
   }
-  function history(p,before){
+  function history(p,before,against=null){
     project(p);
-    return {history:listDrafts(db,p,before)};
+    const history=listDrafts(db,p,before);
+    if(against!==null){
+      if(!requestId.test(against))throw new StudioError('Choose the first draft.');
+      const {id,title,number}=readDraft(db,p,against);
+      history.held={id,title,number};
+    }
+    return {history};
+  }
+  function compare(p,pair){
+    const ids=typeof pair==='string'?pair.split('.'):[];
+    if(ids.length!==2||ids[0]===ids[1])throw new StudioError('Choose two different drafts.');
+    const drafts=ids.map(id=>resume(p,id));
+    const changes=differences(drafts[0].draft,drafts[1].draft);
+    const sides=drafts.map(({saved,draft,files,labels})=>{
+      const index=new Map(files.map(f=>[f.id,f]));
+      const shots=draft.map(([version_id,start_ms,end_ms,...take])=>{
+        const file=index.get(version_id),entry=take.length&&labels[take.join('/')];
+        const title=file.title+' · '+file.label+(entry?' · '+entry.label:'');
+        return {version_id,asset_id:file.asset_id,start_ms,end_ms,title};
+      });
+      return {...saved,shots};
+    });
+    return {comparison:{sides,changes}};
   }
   function resume(p,id){
     project(p);
@@ -132,5 +155,5 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const fps=n/d;
     return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
   }
-  return {view,assemble,measure,draft,saveDraft,history,resume,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
+  return {view,assemble,measure,draft,saveDraft,history,resume,compare,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
 }

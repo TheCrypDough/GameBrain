@@ -244,6 +244,12 @@ In **Make a rough cut**, give the sequence a title and choose **Save draft**. Op
 
 Try changing the ending. Save the new draft, then open its earlier draft and try another ending. Both versions remain available. **Create cut** is a separate choice. Your shots stay private until you decide what to release.
 
+#### Compare saved drafts
+
+Open **Saved drafts**. Choose **Hold as A**, then **Compare with A** on another draft. Switch versions at the same point in the edit. Use **Jump to a change** to find where a different shot starts, a repeated clip uses another source moment or an ending keeps going. Choose **1 s earlier** to play through the transition. If one sequence has ended, switch back to return to the same place in the longer one.
+
+**What changed** lists source or timing differences and changes in take or review links. It compares the edit records. Use your eyes to judge the performance. The preview is silent and shows the source picture. Use **Edit A** or **Edit B** to continue from either draft.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.
