@@ -30,7 +30,7 @@ function dial({heading,fov}){
 }
 function start({base},e){
   return `<h1>Build a place</h1>
-    <nav class="pl-jumps"><a href="${base}/design/layout">Walk through The Tide Room or draw a plan →</a></nav>
+    <nav class="pl-jumps"><a href="${base}/design/layout">Walk through The Tide Room or draw a plan →</a> <a href="${base}/floors">Connect floors →</a></nav>
     <details id="reconstruct" data-local-set><summary>Reconstruct from photos · no coordinates needed</summary>
       <form action="${base}/local" method="post"><label>Private set name<input name="name" maxlength="96" required placeholder="The entrance hall"></label>
         <p>Use 6–48 overlapping photos of one space. Check the camera path, then train a Gaussian splat on this workstation.</p>

@@ -1144,6 +1144,12 @@
     ['Walk through', 'Choose Walk. Drag to look and hold the arrows to move. Check whether your opening clears the top of the view and both shoulders.', '#walk'],
     ['Check the same edit twice', 'Test speed rebuilds every section and then just the neighbors. Inspect the six stills before judging frame times.', '[data-tab="test"]'],
     ['Keep this version', 'Save to the project in Studio, then ask the crew or render the saved orbit as a private MP4. Save also offers editable HTML, VOX and PNG.', '#save']]);
+  if (find('[data-location-editor]')) add('Connect floors', [
+    ['Pick your floors', 'Use a saved plan on both levels or choose two different ones. To start from scratch, open Rooms and save a large rectangle with the Room tool. Refresh plans when you return.', '[data-location-editor] [data-refresh]'],
+    ['Line up the stairs', 'Tap a clear area on each plan. The gold centres meet. Keep both dashed landing areas inside their rooms. Fit stairs tries a few lengths and directions.', '.fl-drawings'],
+    ['Measure a floor', 'Floor spacing includes walls and any ceiling. The length runs along the floor. If the flight is too steep, make it longer or find a larger room.', '.fl-main [data-section]'],
+    ['Walk both ways', 'Choose Walk in 3D. Try the steps, then turn around or start at the top. Take control during a moving shot to check the view. A third floor needs space for a different flight.', '.fl-tools [data-walk]'],
+    ['Keep this arrangement', 'Save the location and reopen it under Saved locations. If you change a room later, refresh plans and deliberately choose the new version.', '.fl-main [data-save]']]);
   if (find('[data-rooms]')) add('Walk the set', [
     ['Read the plan', 'Open Plan. Tap opposite corners to draw a room. Place a door on a wall and set Start in front of it. Trace only a plan you can use.', '[data-mode="plan"]'],
     ['Try the opening', 'Switch to Walk. Drag to look and use the arrows or WASD to move. A person needs 56 cm of width and 1.8 m of headroom here. Glass stops movement.', '[data-mode="walk"]'],
@@ -1853,7 +1859,7 @@
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
-              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture],[data-dc-brief],[data-dc-results],[data-dc-totals],[data-dc-restored],[data-dc-error],.pc-scrub,.pc-foot,[data-scene=message],.pl-clock output'))) return true;
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture],[data-dc-brief],[data-dc-results],[data-dc-totals],[data-dc-restored],[data-dc-error],.pc-scrub,.pc-foot,[data-scene=message],.pl-clock output,.fl-drawing .fl-row,.fl-note,.fl-tip,.fl-view'))) return true;
           }
         }
         return false;

@@ -445,6 +445,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
   return `<section class="rm" data-rooms data-path="${path}">
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
+      <a data-location href="/studio/projects/${project.id}/places/floors">Connect floors</a>
       <span>${e(project.title)} · Private</span></nav>
     <header class="rm-row rm-head">
       <h1 data-title>Layout &amp; walk</h1>

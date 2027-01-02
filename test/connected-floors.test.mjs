@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as id} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {empty,addRoom,addProp,addOpening} from '../src/rooms/plan.mjs';
+import {area,triangles,contains} from '../src/rooms/geometry.mjs';
+import {connect,suggest,steps,along} from '../src/rooms/flights.mjs';
+import {architecture,aperture,stagePlan} from '../src/rooms/stair-mesh.mjs';
+import {ride,travel,distance,landing} from '../src/rooms/stair-walk.mjs';
+import {studio} from './fixtures/scene-studio.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+const near=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' differs from '+b);
+
+function shell(name,x=0,y=0){
+  const plan=empty();plan.name=name;
+  addRoom(plan,[x-6,y-6],[x+6,y+6]);
+  return plan;
+}
+function levels(a=shell('Lower'),b=shell('Upper')){
+  const first=id(),next=id();
+  const plans=new Map([[first,a],[next,b]]);
+  const flight=suggest(a,b);
+  const inputs=s=>({name:'Gallery',levels:[first,next],stairs:[{...flight,...s}]});
+  const build=s=>connect(inputs(s),plans);
+  return {build,flight,plans,inputs};
+}
+test('stairs align distant drawings, open the actual ceiling and slab, and stay walkable both ways',()=>{
+  const a=shell('Entry'),b=shell('Library',22,17);
+  const {build,flight}=levels(a,b);
+  assert.deepEqual(flight.from,[0,0]);
+  assert.deepEqual(flight.to,[22,17]);
+  for(const heading of [-35,0,45,90,123.4,180,270,360]){
+    const set=build({heading});
+    const [f]=set.flights;
+    const parts=architecture(set);
+    assert.equal(stagePlan(set).props.length,0);
+    const pieces=parts.filter(p=>p.shape==='floor');
+    const uncut=pieces.filter(p=>p.base<0||p.base>flight.rise);
+    const hole=pieces.filter(p=>!uncut.includes(p));
+    near(uncut.reduce((sum,s)=>sum+area(s.points),0),288);
+    near(hole.reduce((sum,s)=>sum+area(s.points),0),288-2*1.5*f.run);
+    for(const p of hole)assert.ok(!contains(p.points,...f.center));
+    assert.equal(parts.filter(p=>p.id==='flight-1'&&p.surface==='oak'&&p.size[1]===.044).length,steps(f));
+    for(const down of [false,true]){
+      const at=landing(set,0,down),far=travel(set,at,distance(f),0),reverse=landing(set,0,!down);
+      assert.equal(far.level,reverse.level);
+      assert.equal(far.climb,null);
+      for(const key of ['height','east','north'])near(far[key],reverse[key]);
+      const start=travel(set,far,-distance(f),0);
+      for(const key of ['height','east','north'])near(start[key],at[key]);
+      for(const t of [0,.125,.5,.75,1]){
+        const v=ride(set,0,down,t),q=travel(set,at,distance(f)*t*t*(3-2*t),0);
+        for(const key of ['height','east','north'])near(q[key],v[key]);
+      }
+      const mid=travel(set,at,distance(f)/2,0);
+      const side=travel(set,mid,0,4);
+      assert.ok(Math.abs(along(f,[side.east,side.north])[0])<.4);
+    }
+  }
+});
+
+test('guards on the wrong ends, walls, upper edges and the stair void stop the player',()=>{
+  const {build}=levels();
+  const set=build(),f=set.flights[0];
+  const below=landing(set,0,false),above=landing(set,0,true);
+  for(const at of [below,above]){
+    const atSide=travel(set,{...at,east:-2,north:0,heading:90},4,0);
+    assert.ok(atSide.east<-1&&atSide.climb===null);
+    const closed=travel(set,{...at,north:-at.north,heading:at.heading+180},3,0);
+    assert.ok(Math.abs(closed.north)>f.run/2&&closed.climb===null);
+    const blocked=travel(set,at,-10,0);
+    assert.ok(Math.abs(blocked.north)<5.7);
+  }
+  const a=shell('No walls');a.walls=[];
+  const bare=levels(a,a).build();
+  const edge=travel(bare,landing(bare,0,true),-20,0);
+  assert.ok(edge.north<5.75);
+  const multi={name:'Long climb',levels:[...set.saved.levels,set.saved.levels[0]],stairs:[set.saved.stairs[0],set.saved.stairs[0]]};
+  const plans=new Map(multi.levels.map(id=>[id,a]));
+  assert.throws(()=>connect(multi,plans),/Separate this flight/u);
+  multi.stairs[1]=suggest(a,a,multi.stairs[0]);
+  const joined=connect(multi,plans);
+  assert.equal(joined.layers.length,3);
+  const up=travel(joined,landing(joined,1,false),distance(joined.flights[1]),0);
+  near(up.height,2*f.rise+1.63);
+  assert.equal(up.level,2);
+});
+
+test('a recess, thin wall, bookcase, low spacing and short run require correction',()=>{
+  const wall=shell('Partition');
+  wall.walls.push({...wall.walls[0],a:[-.04,.4],b:[1.5,.4],thickness:.06,id:'edge'});
+  const prop=shell('Bookcase');
+  addProp(prop,'cabinet',[0,.4]).angle=47;
+  for(const plan of [wall,prop]){
+    const {build}=levels(shell('Entry'),plan);
+    assert.throws(()=>build({from:[0,0],to:[0,0]}),/Floor 2 .*Move/u);
+    assert.doesNotThrow(()=>build());
+  }
+  const {build}=levels();
+  assert.throws(()=>build({rise:2.7}),/at least/u);
+  assert.throws(()=>build({run:2.4}),/Lengthen/u);
+  assert.throws(()=>build({heading:NaN}),/compass/u);
+  const a=shell('Notch');
+  const points=[[-6,-6],[6,-6],[6,0],[.4,0],[.4,.2],[6,.2],[6,6],[-6,6]];
+  a.floors[0].points=points;
+  assert.throws(()=>levels(a,a).build({from:[0,0],to:[0,0]}),/edge/u);
+  const opened=aperture({points,faces:triangles(points)},{center:[-3,0],heading:16,run:4});
+  near(opened.reduce((sum,row)=>sum+area(row.points),0),area(points)-6);
+  for(const row of opened)assert.ok(!contains(row.points,2,.1));
+});
+
+function assemble(store,p){
+  const rooms=store.library.places.rooms;
+  const plan=shell('Ground hall');
+  addOpening(plan,plan.walls[2].id,6,'window');
+  plan.source='Private floor details';
+  plan.walls[0].id='private-wall';
+  addProp(plan,'lamp',[-3,0]);
+  const a=rooms.save(p,'design','',JSON.stringify(plan));
+  const upper=shell('Upper gallery');
+  upper.floors[0].finish='cedar';
+  addProp(upper,'cabinet',[-3,0]);
+  const b=rooms.save(p,'design',a.id,JSON.stringify(upper));
+  const input={name:'The old house',levels:[a.id,b.id],stairs:[suggest(plan,upper)]};
+  return {a,b,input,save:{id:id(),parent:'',record:JSON.stringify(input)}};
+}
+
+test('a connected location pins private versions and rejects stale, duplicate and cross-project edits',async t=>{
+  const {p,other,store,send}=await studio(t);
+  const path='/studio/projects/'+p+'/places/floors',bad=path.replace(p,other);
+  const {a,b,input,save}=assemble(store,p);
+  const wrong=assemble(store,other);
+  assert.notEqual((await send(path,save,false)).status,200);
+  assert.equal((await send(path,{...save,levels:'[]'})).status,400);
+  const rows=await (await send(path+'/options')).json();
+  assert.deepEqual(rows.map(row=>row.id),[b.id,a.id]);
+  const geometry=await (await send(path+'/plan/'+a.id)).json();
+  assert.equal(geometry.plan.source,'');
+  assert.ok(!JSON.stringify(geometry).includes('private-wall'));
+  assert.equal((await send(path+'/plan/'+wrong.a.id)).status,404);
+  assert.equal((await send(path+'?plan='+wrong.a.id)).status,404);
+  assert.equal((await send(bad,save)).status,404);
+  const attempt=record=>send(path,{...save,record:JSON.stringify(record)});
+  assert.equal((await attempt({...input,levels:[a.id,wrong.b.id]})).status,404);
+  assert.equal((await attempt({...input,stairs:[{...input.stairs[0],to:[-3,0]}]})).status,400);
+  assert.equal(store.connectedPlaces.history(p).length,0);
+  const res=await send(path,save),{current}=await res.json();
+  assert.equal(res.headers.get('cache-control'),'private, no-store');
+  assert.equal(current.id,save.id);
+  assert.equal((await send(bad+'/'+current.id)).status,404);
+  assert.equal((await send(path+'/'+current.id)).status,200);
+  assert.deepEqual((await (await send(path,save)).json()).current,current);
+  assert.equal((await attempt({...input,name:'Different'})).status,409);
+  assert.equal((await send(path,{...save,id:id(),parent:save.id})).status,200);
+  assert.equal(store.connectedPlaces.history(p).length,1);
+  const v2={...input,name:'The new house'};
+  const next=await send(path,{id:id(),parent:save.id,record:JSON.stringify(v2)});
+  assert.equal((await next.json()).current.version,2);
+  assert.equal((await send(path,{id:id(),parent:save.id,record:JSON.stringify({...input,name:'Lost edit'})})).status,409);
+  assert.equal((await send(bad,{...wrong.save,parent:save.id})).status,404);
+  assert.equal(store.connectedPlaces.history(p).length,2);
+  assert.equal(store.connectedPlaces.history(other).length,0);
+  assert.deepEqual(store.connectedPlaces.open(p,current.id).saved,input);
+});
+
+test('upgrade a flat project and recover all linked plans even after adding a newer room',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-connected-'));
+  const host=join(dir,'host'),filename=join(host,'studio.sqlite'),archive=join(dir,'copy'),other=join(dir,'relocated');
+  await mkdir(host);
+  let store=openStudio(filename);
+  t.after(async()=>{try{store.close()}catch{}await rm(dir,{recursive:true,force:true,maxRetries:3})});
+  const p=store.createProject({title:'Project',creator:'Creator',description:'A location',media:'film'});
+  const {save,input,a,b}=assemble(store,p);
+  store.close();
+  const old=new DatabaseSync(filename);
+  try{old.exec('DROP TABLE connected_place; PRAGMA user_version=270;')}finally{old.close()}
+  store=openStudio(filename);
+  const {id}=store.connectedPlaces.save(p,save);
+  const rooms=store.library.places.rooms;
+  const later=rooms.save(p,'design',b.id,JSON.stringify(shell('Separate')));
+  store.close();
+  await backupStudio(host,archive);
+  await restoreStudioBackup(archive,other);
+  store=openStudio(join(other,'studio.sqlite'));
+  const set=store.connectedPlaces.stage(p,id);
+  assert.deepEqual(set.saved,input);
+  assert.equal(store.library.places.rooms.latest(p,'design').id,later.id);
+  assert.deepEqual(store.library.places.rooms.latest(p,'design',a.id),a);
+  assert.deepEqual(store.library.places.rooms.latest(p,'design',b.id),b);
+  assert.equal(set.layers[1].plan.props[0].kind,'cabinet');
+  assert.equal(travel(set,landing(set,0,false),distance(set.flights[0]),0).level,1);
+});
+
+test('choose, save and edit exact floor plans on a phone, then take control on the stairs',{skip:!chrome},async t=>{
+  const {p,store,origin,accessKey}=await studio(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(10000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const base=origin+'/studio/projects/'+p+'/places',path=base+'/floors';
+  const el=name=>page.locator('[data-location-editor] [data-'+name+']');
+  await page.goto(base);
+  await page.locator('a[href$="/places/floors"]').first().tap();
+  await el('empty').waitFor();
+  const {a,b}=assemble(store,p);
+  await el('refresh').tap();
+  await el('from').selectOption(a.id);
+  await page.waitForFunction(()=>document.querySelector('[data-from-edit]').href.endsWith(document.querySelector('[data-from]').value));
+  assert.equal(await el('to').inputValue(),b.id);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByText('Set exact centres in metres',{exact:true}).tap();
+  await el('from-east').fill('-3');
+  await el('from-east').blur();
+  assert.ok(await el('walk').isDisabled());
+  await el('undo').tap();
+  assert.ok(await el('walk').isEnabled());
+  await el('add').tap();
+  assert.equal(await el('flight').inputValue(),'1');
+  await el('undo').tap();
+  assert.equal(await el('flight').inputValue(),'0');
+  await el('name').fill('Upper gallery');
+  const guarded=page.waitForEvent('dialog').then(async d=>{await d.dismiss();return d.type()});
+  await page.locator('#saved-locations a').first().tap({noWaitAfter:true});
+  assert.equal(await guarded,'beforeunload');
+  assert.equal(await el('name').inputValue(),'Upper gallery');
+  await el('save').tap();
+  const saved=store.connectedPlaces;
+  await page.waitForURL(path+'/*');
+  const savedPath=page.url();
+  const [first]=saved.history(p);
+  assert.deepEqual(saved.open(p,first.id).saved.levels,[a.id,b.id]);
+  await page.reload();
+  await el('walk').tap();
+  const wait=text=>page.waitForFunction(text=>document.querySelector('[data-at]').textContent.includes(text),text);
+  await wait('Floor 1');
+  await el('reverse').tap();await wait('Floor 2');
+  await el('preview').tap();await wait('Stairs');
+  await el('preview').tap();
+  assert.equal(await el('preview').innerText(),'Watch descent');
+  try{await page.keyboard.down('w');await wait('Floor 1');}finally{await page.keyboard.up('w')}
+  await el('plan').tap();
+  const [tab]=await Promise.all([page.waitForEvent('popup'),el('from-edit').tap()]);
+  await tab.locator('[data-rooms] [data-message]').filter({hasText:'Editing floor v1'}).waitFor();
+  await tab.locator('[data-rooms] [data-save]').tap();
+  await tab.locator('[data-rooms] [data-message]').filter({hasText:'Saved v3.'}).waitFor();
+  const edited=store.library.places.rooms.latest(p,'design');
+  await tab.close();
+  await el('refresh').tap();
+  await el('from').locator('option[value="'+edited.id+'"]').waitFor({state:'attached'});
+  assert.equal(await el('from').inputValue(),a.id);
+  await el('from').selectOption(edited.id);
+  await el('save').tap();
+  await page.waitForURL(u=>u.href!==savedPath);
+  assert.equal(saved.history(p)[0].version,2);
+  await page.goto(savedPath);
+  await el('from').waitFor();
+  assert.equal(await el('from').inputValue(),a.id);
+  assert.deepEqual(errors,[]);
+});
