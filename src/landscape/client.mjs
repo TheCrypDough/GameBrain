@@ -236,7 +236,7 @@ function take(list){
   el('opening-label').textContent=list.length?'Include camera shots in Blender or Godot · '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
     'Record camera shots to include them in Blender or Godot.';
   el('shots').textContent=list.length?
-    `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Choose whether to include them under Export. The browser walk leaves them out.`:
+    `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Save a version for Download with opening. The plain walk starts in play. For Blender and Godot choose under Export.`:
     'Step inside to frame a camera move or cut between views.';
 }
 take(readShots(ref.data??{}));

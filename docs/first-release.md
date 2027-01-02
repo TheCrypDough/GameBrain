@@ -4320,6 +4320,8 @@ Choose **Playable landscape** on a saved Production plan. For a playable film th
 
 **Play weather** previews the weather clock by itself. **Step inside** opens the landscape at the regular starting point. Open **Shots** inside the walk to adjust timing, order and framing. Your project changes only when you save. The standard browser walk opens directly in play.
 
+**Download with opening** appears beside **Download playable** when the saved version includes camera shots. Open the single HTML file in a WebGL 2 browser, even offline. The camera runs locally. Pause, skip or restart it. The opening waits for you to press Play if your device requests reduced motion. Downloads use the saved version, including its playable characters and dialogue. Save again to include edits. Only the opening download includes the camera sequence. Both leave out private discussion, source links and the production brief.
+
 ### Seeded landscape generation
 
 In **Geographic terrain → Generate terrain**, choose a coast, rolling hills or mountain ridges. A seed and scale control the shape. Base elevation and relief set the local Up range. The algorithm samples world coordinates and uses a fixed heightmap range of base elevation ± relief. To extend the landscape in Blender or an engine, keep the same origin, recipe and sample spacing, and place the next tile against a matching edge. An Earth Studio camera can supply the anchor and stay in the editable Blender scene. Generated geometry comes from the recipe. [Earth Studio camera export](https://earth.google.com/studio/docs/advanced-features/3d-camera-export/)
