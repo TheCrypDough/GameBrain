@@ -147,6 +147,11 @@ export function fieldTrip(root,recording){
   const opening=openingPlayer(root,paint,land);
   function land(last,index){
     if(!opened)return;
+    if(portable&&manifest.race){
+      time=last.second;
+      startRace();
+      return;
+    }
     const result=arrivalView(site,last,manifest.guest);
     controls.reset();
     time=result.second;
@@ -311,20 +316,29 @@ export function fieldTrip(root,recording){
     setView();
     schedule();
   }
-  if(ride)ride.onclick=()=>{
-    if(!opened||screening||shots?.active()||opening?.active())return;
-    const focus=()=>screen.focus({preventScroll:true});
-    if(race)leaveRace();
-    else{
-      pause();
-      const paint=(view,subject,second)=>scene.render({data,plan,grid,style:manifest.style,
-        state:sampleEnvironment(plan.profile,second),view,subject});
-      race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast});
+  const focus=()=>screen.focus({preventScroll:true});
+  function startRace(){
+    pause();
+    const paint=(view,subject,second)=>scene.render({data,plan,grid,style:manifest.style,
+      state:sampleEnvironment(plan.profile,second),view,subject});
+    race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast});
+    if(portable){
+      ride.removeAttribute('aria-pressed');
+      ride.hidden=!withOpening;
+      ride.textContent='Replay opening';
+    }else{
       ride.setAttribute('aria-pressed','true');
       ride.textContent='End race';
-      schedule();
     }
     focus();
+    schedule();
+  }
+  if(ride)ride.onclick=()=>{
+    if(!opened||screening||shots?.active()||opening?.active())return;
+    if(!race)return startRace();
+    leaveRace();
+    if(portable&&withOpening){reset();begin();}
+    else focus();
   };
   function close(){
     if(race)leaveRace();
@@ -353,6 +367,7 @@ export function fieldTrip(root,recording){
       pause();
       if(opening.start(sequence(),site))return;
     }
+    if(portable&&manifest.race)return startRace();
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
     cue();
   }
@@ -401,7 +416,7 @@ export function fieldTrip(root,recording){
     }
     if(!portable)root.showModal();
     screen.focus({preventScroll:true});
-    if(design==='race'&&ride)ride.click();
+    if(design==='race'&&ride)startRace();
     else if(design===true&&shots)shots.plan();
     else begin();
   }

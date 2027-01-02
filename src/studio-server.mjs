@@ -140,7 +140,7 @@ import {serveAtlas} from './figure/atlas-route.mjs';
 import {serveHighlight} from './encounter/clip-route.mjs';
 import {serveReplay} from './encounter/replay-route.mjs';
 import {landscapeMovie} from './landscape/movie-route.mjs';
-import {walkHTML,handoffHTML} from './landscape/portable.mjs';
+import {walkHTML,handoffHTML,raceHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
 import {landscapeRuntime,blenderRuntime} from './landscape/runtime.mjs';
 import {createPerformanceExporter} from './figure/stage-blender.mjs';
@@ -782,7 +782,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|build-opening|movie|crew|handoff\\.html|opening\\.html|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|build-opening|race\\.html|race-opening\\.html|movie|crew|handoff\\.html|opening\\.html|play\\.html))?|/(save|cameras|godot|blender)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(crew|build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2603,6 +2603,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                   throw new StudioError('Sign in again to finish this movie.',401);
               }});
+            if(output==='race.html'||output==='race-opening.html'){
+              const opening=output==='race-opening.html';
+              return await releaseLandscape(p,id,'play.html',{request,response,store,check(){
+                if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                  throw new StudioError('Sign in again to download the race.',401);
+              }},{game:({data})=>raceHTML(data,opening),book:store.landscapes,
+                filename:opening?'GameBrain-race-opening.html':'GameBrain-race.html'});
+            }
             const opening=output==='opening.html'||output==='build-opening';
             return await releaseLandscape(p,id,output==='opening.html'?'play.html':output,{request,response,store,formData,webBuilds,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)

@@ -46,7 +46,15 @@ function versions(saved,history,apply,base,e){
       ${latest?'Earlier version. Save a copy to branch. '+link(saved.latest,'Latest'):''}
       ${apply&&apply!==saved.workflow&&apply!==saved.camera?.workflow?link(saved.id,'Original crew'):''}
     </p>
-    ${saved.data.shots?.length||saved.data.player||saved.data.visit?`<p class="muted">${saved.data.shots?.length?'Choose the opening to start with the saved shots. The plain download starts in play. ':''}${saved.data.player?'Downloads include your player’s appearance and motion. ':''}${saved.data.visit?'Downloads include the visitor’s name, appearance, playable lines and behavior.':''}</p>`:''}`:''}
+    <details class="ls-versions">
+      <summary>Take the race offline</summary>
+      <p>Includes the saved landscape, lighting, weather and time trial. Leaves the cast, visits and conversations out.</p>
+      <p class="ls-meta">
+        <a href="${path}${saved.id}/race.html" download>Download race</a>
+        ${saved.data.shots?.length?`<a href="${path}${saved.id}/race-opening.html" download>Download race with opening · ${totalFrames(saved.data.shots)} frames</a>`:''}
+      </p>
+    </details>
+    ${saved.data.shots?.length||saved.data.player||saved.data.visit?`<p class="muted">${saved.data.shots?.length?'Choose the opening to start with the saved shots. The plain download starts in play. ':''}${saved.data.player?'Walking downloads include your player’s appearance and motion. ':''}${saved.data.visit?'Walking downloads include the visitor’s name, appearance, playable lines and behavior.':''}</p>`:''}`:''}
     ${history.rows.length?`<details class="ls-versions">
       <summary>Project versions · ${total}</summary>
       <p>Open a version in a new tab. Your edits stay here.</p>
