@@ -254,6 +254,8 @@ Choose a change and **Ask the crew**. The Editor checks rhythm, the Continuity E
 
 Keep the suggested question, request separate replies and review the assignment. From Canvas, open **Compare drafts** to try each suggestion. **Try B** opens B at the proposed time. Switch to A to check the difference. Each discussion stays with the two saves in that order at that change. **Latest discussion** and **Earlier discussion** let you revisit answers and your own notes.
 
+Like the opening of A and a shot from B? Open **Combine drafts**. Choose the full shots you want from B, then **Try combined edit**. Its times and frame format start from A. Other shots from A keep their place. If B runs longer, its ending includes the whole shot crossing A’s end and every shot after it. If B ends earlier, choose **Stop at B’s ending** to shorten A. You can trim, reorder and watch before saving a new draft from A. Both originals remain available.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.

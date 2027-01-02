@@ -4,6 +4,7 @@ import {followPoints} from '../src/bloodshot/follow.mjs';
 import {divergence} from '../src/bloodshot/track-review.mjs';
 import {correctPath} from '../src/bloodshot/detail-path.mjs';
 import assert from 'node:assert/strict';
+import {alternatives,combineShots} from '../src/assembly/combine.mjs';
 import {differences} from '../src/assembly/differences.mjs';
 import {createHash,randomUUID as uuid} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -2423,6 +2424,27 @@ test('draft comparison uses the source clock and exact stored take decision for 
     [{start:750,end:1500,a:1,b:2,reason:'Different shot boundary'}]);
 });
 
+test('combine saved shots on a common clock, preserving trims and independent take decisions',()=>{
+  const left=[['A',300,3300,'t','older'],['C',100,600]];
+  const right=[['B',200,800],['A',900,1300,'t','newer'],['B',0,1100],['B',0,2300],['C',0,500]];
+  function compose(a,b,...keys){
+    return combineShots(a,b,alternatives(a,b,differences(a,b)),keys).shots;
+  }
+  assert.deepEqual(compose(left,right,'2'),[
+    ['A',300,900,'t','older'],right[1],['A',1300,3300,'t','older'],left[1]]);
+  assert.deepEqual(compose(left,right,'end','1'),[right[0],['A',900,2400,'t','older'],right[3],right[4]]);
+  assert.deepEqual(compose(right,left,'end'),[...right.slice(0,3),['B',0,1400]]);
+  assert.deepEqual(compose(right,left,'2','1','end'),left);
+  assert.deepEqual(compose(left,right,'3','2','1','end'),right);
+  assert.throws(()=>compose(left,right,'1','1'));
+  assert.throws(()=>compose(left,right,'4'));
+  assert.throws(()=>compose(left,right));
+  assert.throws(()=>compose([['C',0,650],['C',100,2000]],right,'1'),/less than 0.1/);
+  const split=[['C',0,450],['C',450,890]];
+  assert.deepEqual(compose([['C',0,890]],split,'2'),split);
+  assert.deepEqual(compose(split,[['C',0,890]],'1'),[['C',0,890]]);
+});
+
 test('switch between silent drafts on a phone at the same source change or beyond one ending',
   {skip:!ff||!chrome,timeout:40000},async t=>{
   const {origin,accessKey,p,other,route,send,content,a,b}=await cut(t);
@@ -2478,6 +2500,31 @@ test('switch between silent drafts on a phone at the same source change or beyon
   await page.locator('.as-deltas summary').tap();
   await el('go').first().tap();
   await time(1,1000,a,2200);
+  for(const bad of ['2&take=2','3','end&at=1000','end&discussion=x',''])
+    assert.equal((await send(pair+'&take='+bad)).status,400);
+  await el('combine').locator('summary').tap();
+  assert.equal(await el('combined').isEnabled(),false);
+  await el('take').last().check();
+  await el('reset').tap();
+  assert.equal(await el('take').last().isChecked(),false);
+  await el('take').first().check();
+  assert.equal(await el('combined').isEnabled(),true);
+  const next=page.waitForEvent('popup');
+  await el('combined').tap();
+  const combined=await next;
+  combined.setDefaultTimeout(8000);
+  combined.on('pageerror',e=>errors.push(e.message));
+  const room=combined.locator('[data-as-room]');
+  assert.deepEqual(JSON.parse(await room.getAttribute('data-selection')),[[a,500,1500],[a,2200,4000]]);
+  assert.equal(await room.getAttribute('data-parent'),first);
+  assert.equal(content.assembly.history(p,'').history.rows.length,2);
+  await combined.locator('[data-as-draft]').tap();
+  await combined.waitForURL(/assembly\?draft=/);
+  const id=new URL(combined.url()).searchParams.get('draft');
+  assert.deepEqual(content.assembly.resume(p,id).draft,[[a,500,1500],[a,2200,4000]]);
+  assert.equal(content.assembly.resume(p,id).saved.parent,first);
+  assert.deepEqual(content.assembly.resume(p,first).draft,[[a,500,1500],[b,0,1800]]);
+  assert.equal(content.assembly.resume(p,second).draft.length,3);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(content.list(p).length,1);
   assert.deepEqual(posts,[]);

@@ -58,5 +58,18 @@ for(const button of all('try'))button.onclick=()=>{
   views[i].focus({preventScroll:true});
   views[i].scrollIntoView({block:'start'});
 };
+if(get('combine')){
+  const boxes=all('take');
+  function count(){
+    const n=boxes.filter(b=>b.checked).length;
+    get('howmany').textContent=n?n+' from B':'Keep A';
+    get('combined').disabled=!n;
+    get('reset').disabled=!n;
+  }
+  get('combine').onchange=count;
+  get('reset').onclick=()=>{for(const b of boxes)b.checked=false;count();boxes[0].focus()};
+  window.addEventListener('pageshow',count);
+  count();
+}
 if(cue)links();
 show(0,cue?Number(cue.value):0);

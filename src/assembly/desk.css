@@ -40,6 +40,13 @@
 .as-pair .as-pair-tools h2{margin:0 0 1rem;font-size:1.18rem}
 .as-pair [data-as-where]{color:var(--cs-note);line-height:1.35}
 .as-pair .as-pair-tools small{line-height:1.45;color:var(--muted)}
+.as-combine summary{font-weight:700;color:var(--accent);min-height:44px;padding-block:.7rem}
+.as-combine p{line-height:1.5}
+.as-combine label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem;overflow-wrap:anywhere;
+  padding:.8rem .5rem;border-top:1px solid var(--rule);cursor:pointer}
+.as-combine label:has(input:checked){background:var(--cs-wash)}
+.as-combine input[type=checkbox]{width:1.3rem;height:1.3rem;accent-color:var(--accent)}
+.as-combine small{display:block;color:var(--muted);margin-top:.2rem}
 .as-pair .as-review,.as-pair .as-team nav{display:flex;gap:.25rem 1rem;align-items:center;flex-wrap:wrap}
 .as-review a:not([hidden]),.as-team nav a{display:inline-flex;min-height:44px;align-items:center}
 .as-review a[hidden]{display:none}
