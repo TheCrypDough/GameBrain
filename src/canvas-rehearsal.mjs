@@ -84,9 +84,14 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
 export async function previewLevel(data,kind,response,verify){
   // Use the packaged player's exact script and style hashes. Only this
   // read-only starter may be framed here. No project media or network.
-  const {html,policy}=await standalonePage(kind.player,escape=>
+  const player=await standalonePage(kind.player,escape=>
     levelContent({view:{data,rehearsal:true},portable:true},escape));
+  return servePlayer(player,response,verify);
+}
+
+export function servePlayer({html,policy},response,verify){
   verify();
+  response.setHeader('Cache-Control','private, no-store');
   response.setHeader('Content-Type','text/html; charset=utf-8');
   response.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'self'; sandbox allow-scripts allow-pointer-lock");
   response.setHeader('Permissions-Policy','microphone=(), camera=(), display-capture=()');

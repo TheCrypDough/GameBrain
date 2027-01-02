@@ -1,3 +1,6 @@
+import {challengeSetup} from './pitch.mjs';
+import {openingStarts} from '../workspace/opening-crew.mjs';
+import {fromPiece} from '../production/starters.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -9,20 +12,31 @@ import {controls} from './play-page.mjs';
 
 export async function newGame(project,{request,response,query,store,check,formData,redirect,page,render}){
   const p=project.id,key=query.get('genre');
-  if(query.size!==1||!Object.hasOwn(challenges,key))throw new StudioError('Choose a game from Level Studio.');
+  const planned=query.has('piece'),idea=query.get('idea')==='1';
+  if(query.size!==1+Number(planned||idea)||!Object.hasOwn(challenges,key))throw new StudioError('Choose a game from Level Studio.');
   check();
   response.setHeader('Cache-Control','private, no-store');
+  function setup(){
+    if(planned)return fromPiece(store,p,query.get('piece'),'rules',key);
+    if(!idea)return challenge(key);
+    const pitch=store.studioIdea(p)?.body;
+    if(!openingStarts(pitch,project.media).some(row=>row.key===key))
+      throw new StudioError('Choose a suggested game from your idea.');
+    return {...challengeSetup(key,pitch),back:{link:'/studio/projects/'+p+'/idea'}};
+  }
   if(request.method==='POST'){
     const data=await formData(request,8192,['request','fields']);
     let fields;
     try{fields=JSON.parse(data.fields);}catch{throw new StudioError('Check each game setting.');}
     check();
+    setup();
     const {id}=store.workflows.rules.start(p,{request:data.request,key,fields});
     return redirect(response,'/studio/projects/'+p+'/workspace/'+id+'/play-rules');
   }
   if(request.method!=='GET')throw new StudioError('Open the game editor.',405);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
-  return page(response,render({project,tune:{key,request:randomUUID()}}));
+  const {game,back}=setup();
+  return page(response,render({project,tune:{key,game,back,piece:query.get('piece'),request:randomUUID()}}));
 }
 
 function field({name,label,min,max,length,hint},value,e){
@@ -33,17 +47,16 @@ function field({name,label,min,max,length,hint},value,e){
     ${hint?`<small>${e(hint.replace('Click a free tile to block it, or enter','Enter'))}</small>`:''}</label>`;
 }
 
-export function tuneGame({key,request},base,e){
-  const {game}=challenge(key);
+export function tuneGame({key,game,back,piece,request},base,e){
   const team=genreTeams.find(row=>row.key===key);
   const {jobs,lead}=workflows.get(key);
   const crew=[lead,...jobs.map(([id])=>id)].map(id=>findSpecialist(id).name);
   return `<article class="rp-page rp-tune" data-rp-tune="${key}">
     <nav>
-      <a href="${base}/levels">← Level Studio</a>
+      ${back?`<a href="${e(back.link)}">← ${back.version?'Plan '+back.version:'My idea'}</a>`:`<a href="${base}/levels">← Level Studio</a>`}
       <details><summary>Change game</summary>
         ${Object.entries(challenges).filter(([id])=>id!==key).map(([id,label])=>
-          `<a href="${base}/workspace/challenge?genre=${id}">${e(label)}</a>`).join('')}
+          `<a href="${base}/workspace/challenge?genre=${id}${piece?'&amp;piece='+e(piece):''}">${e(label)}</a>`).join('')}
         <small>Switching starts a new game. Save first to keep this one.</small>
       </details>
     </nav>

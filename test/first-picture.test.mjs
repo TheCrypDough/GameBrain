@@ -57,6 +57,77 @@ test('one idea offers local setups and opens the chosen editor with the same nam
   }
 });
 
+test('the rules and specialist match a named genre without disclosing the brief',async t=>{
+  const {store,send}=await studio(t);
+  for(const [text,key,fields] of [
+    ['A kart racer with seven gates','racing',{gates:7}],
+    ['A puzzle game with five lights','puzzle',{initial:'00000',target:'11111'}],
+    ['A tactical RPG with six movement points','tactics',{budget:6}],
+    ['An RTS game with 2 units','squad',{units:2,recall:2,crossed:1}],
+    ['A survival game with 7 supplies','survival',{stock:7}],
+    ['A roguelite with 11 rooms and seed 5489','runmap',{rooms:11,seed:5489}]
+  ]){
+    const p=make(store,text+'. Private draft 54701.'),root=base(p);
+    const {rows,revision,id}=firstPictures(store,store.studioIdea(p));
+    const {game}=rows[0].picture;
+    assert.equal(game?.key,key,text);
+    for(const [field,value] of Object.entries(fields))assert.equal(game.settings[field],value);
+    assert.equal(rows.length,15);
+    assert.ok(rows.every(row=>row.summary&&row.tip));
+    const quick=await send(root+'/workspace/challenge?genre='+key+'&idea=1');
+    assert.equal(quick.status,200);
+    assert.doesNotMatch(await quick.text(),/54701/);
+    const trial=await send(root+'/production/first?revision='+revision+'&option=0');
+    assert.equal(trial.status,200);
+    assert.match(trial.headers.get('content-security-policy'),/sandbox allow-scripts/);
+    assert.doesNotMatch(await trial.text(),/54701|gamebrain-level-v1" content=|data-rp-save/);
+    assert.equal(store.workflows.history(p).items.length,0);
+    const path=(await send(root+'/production/first',{id,revision,option:'0'})).headers.get('location');
+    const plan=store.production.latest(p),[part]=plan.outputs;
+    assert.equal(path,root+'/workspace/challenge?piece='+part.id+'&genre='+key);
+    assert.deepEqual(fromPiece(store,p,part.id,'rules',key).game,game);
+    assert.doesNotMatch(await (await send(path)).text(),/54701/);
+    assert.equal((await send(root+'/production/'+plan.id+'/'+part.id+'/setup?option=14')).status,200);
+    assert.equal((await send(root+'/production/'+plan.id+'/'+part.id+'/setup?option=014')).status,400);
+  }
+  for(const [brief,label] of [
+    ['A stealth puzzle game.','Stealth level'],
+    ['A game. Not a racing game. An RPG instead.','RPG quest'],
+    ['An ad for a racing game.','Film stage']
+  ])assert.equal(firstPictures(store,store.studioIdea(make(store,brief))).rows[0].label,label);
+});
+
+test('play a late entry on a phone, then open its exact settings and reset to the pitch',
+  {skip:!chrome,timeout:35000},async t=>{
+  const {store,origin,accessKey}=await studio(t),p=make(store,'A game with eight gates. A puzzle with five lights.');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+  page.setDefaultTimeout(10000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+base(p)+'/idea');
+  await el('[data-ip-frame] svg').waitFor();
+  assert.match(await el('[data-ip-summary]').innerText(),/5 lights/);
+  await el('[data-ip-choice]').selectOption('14');
+  await el('[data-ip-try]').tap();
+  const frame=page.frameLocator('[data-ip-game] iframe');
+  await frame.locator('[data-move=A]').tap();
+  assert.equal(await frame.locator('[data-rp=measure]').innerText(),'1 / 8 gates');
+  assert.ok(!store.production.latest(p));
+  await el('[data-ip-back]').tap();
+  await el('[data-first-picture] [type=submit]').tap();
+  await el('[name=gates]:enabled').waitFor();
+  assert.equal(await el('[name=gates]').inputValue(),'8');
+  await el('[name=gates]').fill('4');
+  await el('[data-rp-adjust] [type=reset]').tap();
+  assert.equal(await el('[name=gates]').inputValue(),'8');
+  assert.equal(store.workflows.history(p).items.length,0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+});
+
 test('the server rejects foreign, stale and malformed starts and preserves shared rules',async t=>{
   const {store,send}=await studio(t);
   const p=make(store),other=make(store);
@@ -64,7 +135,7 @@ test('the server rejects foreign, stale and malformed starts and preserves share
   const body={id,revision,option:'0'},path=base(p)+'/production/first';
   assert.equal((await send(base(other)+'/production/first',body)).status,409);
   assert.equal((await send(path,{...body,revision:uuid()})).status,409);
-  for(const option of ['9','00','-1','2a','constructor'])assert.equal((await send(path,{...body,option})).status,400);
+  for(const option of ['15','00','-1','2a','constructor','09','014','100'])assert.equal((await send(path,{...body,option})).status,400);
   assert.notEqual((await send(path,body,false)).status,303);
   assert.equal((await send(path,body,true,'https://outside.invalid')).status,403);
   assert.ok(!store.production.latest(p)&&!store.production.latest(other));
@@ -302,7 +373,7 @@ test('a creator can preview one pitch, a specific tab of a saved plan or a setup
   assert.equal((await send(path)).status,200);
 });
 
-test('preview nine alternatives on a phone and open the film without dispatch or an earlier save',
+test('preview all fifteen alternatives on a phone and open the film without dispatch or an earlier save',
   {skip:!chrome,timeout:60000},async t=>{
   const {store,origin,accessKey}=await studio(t),p=make(store),root=origin+base(p);
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
@@ -315,11 +386,11 @@ test('preview nine alternatives on a phone and open the film without dispatch or
   page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
   await page.goto(root+'/idea');
   const choice=el('[data-ip-choice]'),action=el('[data-first-picture] [type=submit]');
-  assert.equal(await choice.locator('option').count(),9);
-  for(const index of [0,1,2,3,4,5,6,7,8,0]){
+  assert.equal(await choice.locator('option').count(),15);
+  for(const index of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,0]){
     await choice.selectOption(String(index));
     await page.waitForFunction(()=>!document.querySelector('[data-ip-message]').textContent);
-    assert.ok(await el('[data-ip-frame] canvas').isVisible());
+    assert.ok(await el('[data-ip-frame] '+(index<9?'canvas':'svg')).isVisible());
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(index===0){
       assert.ok(await action.evaluate(a=>a.getBoundingClientRect().bottom<=innerHeight));

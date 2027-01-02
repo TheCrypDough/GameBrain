@@ -2,6 +2,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
+import {challengeSetup} from '../rule-lab/pitch.mjs';
+import {challenges} from '../rule-lab/starter.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
 import {worldDirection,landscapeLead} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
@@ -51,6 +53,8 @@ export function fromPiece(store,target,key,editor,genre){
   if(editor==='landscape')return {...landscapeSetup(saved,selected,part,brief),back};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
+  if(editor==='rules'&&playKinds.includes(selected.kind)&&Object.hasOwn(challenges,genre))
+    return {...challengeSetup(genre,brief),back};
   if(editor==='levels'&&playKinds.includes(selected.kind)&&Object.hasOwn(play,genre))return {...levelSetup(genre,brief),back};
   throw new StudioError('Choose an editor and starter from this piece.');
 }
@@ -102,6 +106,14 @@ export function preparedChoices(saved,row,part){
   const scenic=['film','ad','trailer','short','series'].includes(row.kind)&&landscapeLead(landscapeText(saved,row,part,text));
   if(row.kind==='interactive'||scenic)choices.unshift(landscape);
   else choices.push(landscape);
+  if(interactive){
+    for(const genre of Object.keys(challenges)){
+      const {label,summary,game}=challengeSetup(genre,text);
+      const option={label,summary,path:'/workspace/challenge'+suffix+'&genre='+genre,preview:{kind:'rules',genre,game}};
+      if(playable&&primary===genre)choices.unshift(option);
+      else choices.push(option);
+    }
+  }
   return choices;
 }
 
