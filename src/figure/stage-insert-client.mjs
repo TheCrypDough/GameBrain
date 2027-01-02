@@ -1,10 +1,10 @@
 import {props} from './stage-dressing.mjs';
-import {findAngle} from './stage-angle.mjs';
+import {findAngle,visibility} from './stage-angle.mjs';
 import {insertView,cutToObject} from './stage-insert.mjs';
 
 // Preview with the existing WebGL renderer. Returning to the edit,
 // even after a failed render, leaves the original monitor and clock.
-export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles,render,restore,apply}){
+export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles,pose,render,restore,apply}){
   const find=k=>dialog.querySelector('[data-in-'+k+']');
   const object=find('object'),size=find('size'),angle=find('height'),orbit=find('yaw'),time=find('time');
   const view=find('view'),submit=find('apply'),reading=find('read');
@@ -13,7 +13,109 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
   object.selectedIndex=Math.max(0,Math.min(plan.dressing.length-1,select));
   size.value='full';angle.value='high';orbit.value='0';
   const search=find('find'),report=find('result');
-  let result,chosen;
+  const slider=find('frame'),meter=find('meter'),summary=find('summary'),scan=find('scan'),worst=find('worst');
+  // Hold the original world mark while scrubbing, even when a moving
+  // object changes size or position. The actual camera does the same.
+  const marks=plan.dressing.map((_,i)=>{try{return measure(i)}catch{return null}});
+  let result,chosen,trial,samples,bad,job=0,checking=false;
+  function reset(){
+    job++;
+    checking=false;
+    scan.textContent='Check movement';
+    summary.textContent=find('step').textContent='';
+    samples=null;
+    worst.hidden=meter.hidden=true;
+  }
+  function showEstimate(n){
+    if(!samples)return;
+    const i=n+1-Number(slider.min),item=samples[i];
+    const words=item.cause?'Check · '+item.cause:'Clear at sampled points';
+    find('step').textContent=words;
+    const g=meter.getContext('2d'),width=meter.width/samples.length;
+    g.fillStyle='#0b1412';g.fillRect(0,0,meter.width,40);
+    samples.forEach(({score},j)=>{
+      g.fillStyle=score<1?'#f5b35d':'#74e1bc';
+      const height=5+Math.round(score*30);
+      g.fillRect(width*j,40-height,Math.max(2,width-2),height);
+    });
+    g.fillStyle='#fff';
+    g.fillRect(width*(i+.5)-2,0,4,40);
+    meter.hidden=false;
+  }
+  function showFrame(){
+    const n=slider.valueAsNumber-1;
+    const image=render(trial,n);
+    if(view.width!==image.width)view.width=image.width;
+    if(view.height!==image.height)view.height=image.height;
+    const ctx=view.getContext('2d');
+    ctx.clearRect(0,0,view.width,view.height);
+    ctx.drawImage(image,0,0);
+    find('at').textContent='· Frame '+(n+1);
+    slider.setAttribute('aria-valuetext','Frame '+(n+1));
+    showEstimate(n);
+  }
+  function failed(){
+    reset();
+    search.disabled=submit.disabled=scan.disabled=slider.disabled=true;
+    view.width=view.width;
+    reading.textContent='Could not show that object. Close and check the original shot.';
+  }
+  function seek(){
+    report.hidden=true;
+    try{showFrame()}catch{failed()}
+  }
+  function progress(){
+    if(checking){
+      reset();
+      seek();
+      return;
+    }
+    reset();
+    const ticket=job,rows=[],begin=+slider.min-1,end=+slider.max;
+    const active=()=>job===ticket&&dialog.open;
+    let n=begin;
+    checking=true;
+    scan.textContent='Stop check';
+    function step(){
+      if(!active())return;
+      const until=performance.now()+10;
+      try{
+        do{
+          pose(trial,n);
+          const sample=angles(object.selectedIndex,(...args)=>visibility(...args,plan,chosen,view.width,view.height));
+          rows.push(sample(chosen.yaw,chosen.height));
+          n++;
+        }while(n<end&&performance.now()<until);
+        // Do not leave the live rig on the last frame in a batch.
+        pose(trial,slider.valueAsNumber-1);
+      }catch{
+        reset();
+        summary.textContent='Could not check the whole cut. Use Preview to check it by eye.';
+        seek();
+        return;
+      }
+      if(n<end){
+        summary.textContent='Checked '+rows.length+' of '+(end-begin)+' frames…';
+        requestAnimationFrame(step);
+        return;
+      }
+      checking=false;
+      samples=rows;
+      scan.textContent='Check movement';
+      const count=rows.filter(s=>s.score<1).length;
+      bad=begin+rows.reduce((j,s,i)=>s.score<rows[j].score?i:j,0);
+      worst.hidden=!count;
+      worst.textContent='Check frame '+(bad+1);
+      summary.textContent=(count?count+' of '+rows.length+' frames to check. A shorter amber bar means less was clear.':
+        'No obstruction detected in '+rows.length+' frames.')+
+        ' Estimate for stage props and built-in performers. Check scenery and imports yourself.';
+      showEstimate(slider.valueAsNumber-1);
+    }
+    requestAnimationFrame(step);
+  }
+  scan.onclick=progress;
+  worst.onclick=()=>{slider.value=bad+1;seek()};
+  slider.oninput=seek;
   function lengths(){
     time.replaceChildren();
     const choice=(n,label)=>{
@@ -24,6 +126,7 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
     time.add(new Option('Entire shot · '+source.frames+' frames','all'));
   }
   function preview(){
+    reset();
     report.hidden=true;
     search.disabled=true;
     const all=time.value==='all',first=all?0:local,count=all?source.frames:Number(time.value);
@@ -32,27 +135,31 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
     submit.disabled=true;
     submit.textContent=all?'Reframe this shot':'Insert cutaway';
     try{
-      const target=measure(object.selectedIndex);
+      const target=marks[object.selectedIndex];
+      if(!target)throw Error();
       const shot=insertView(source,target,{size:size.value,height:angle.value,yaw});
-      const trial=cutToObject(plan.shots,index,shot,first,count);
-      if(!trial.shots)throw Error();
-      const image=render({...plan,shots:trial.shots});
-      view.width=image.width;view.height=image.height;
-      view.getContext('2d').drawImage(image,0,0);
+      const edit=cutToObject(plan.shots,index,shot,first,count);
+      if(!edit.shots)throw Error();
       const back=start+first+count;
+      const at=slider.valueAsNumber;
+      slider.min=start+first+1;
+      slider.max=back;
+      slider.value=at>=start+first+1&&at<=back?at:frame+1;
+      slider.disabled=scan.disabled=false;
+      trial={...plan,shots:edit.shots};
+      showFrame();
       const end=first+count<source.frames?' · Back at '+(back+1):'';
       reading.textContent='Shot '+(index+1)+' · Frames '+(start+first+1)+'–'+back+end+
         (all?' · Replaces this shot’s camera.':'');
-      result=trial.shots;
+      result=edit.shots;
       chosen=shot;
       search.disabled=false;
       submit.disabled=false;
-    }catch{
-      view.width=view.width;
-      reading.textContent='Could not show that object. Close and check the original shot.';
-    }
+    }catch{failed()}
   }
   search.onclick=()=>{
+    if(checking)reset();
+    pose(trial,slider.valueAsNumber-1);
     const best=angles(object.selectedIndex,(...args)=>findAngle(...args,plan,chosen,view.width,view.height));
     if(best.score>best.initial){
       angle.value=best.height;orbit.value=best.yaw;
@@ -63,6 +170,8 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
       best.score===1?'No obstruction detected. ':'Try moving the object or the cast. ')+
       'Estimate for this frame, using stage objects and built-in performers.';
   };
+  slider.min=1;slider.max=start+source.frames;slider.value=frame+1;
+  reset();
   lengths();
   for(const field of [object,size,angle,orbit,time])field.oninput=preview;
   let kept=false;
@@ -71,6 +180,8 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
   dialog.onclose=()=>{
     for(const field of [object,size,angle,orbit,time])field.oninput=null;
     dialog.onclose=search.onclick=find('cancel').onclick=submit.onclick=null;
+    reset();
+    slider.oninput=scan.onclick=worst.onclick=null;
     view.width=view.height=1;
     restore();
     if(kept)apply(result);

@@ -150,8 +150,21 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   let image,pendingImage;
   const abortPhoto=()=>{pendingImage?.abort();pendingImage=null;};
   picture.angles=(index,fn)=>{
-    scene.updateMatrixWorld(true);
+    dressing.group.updateMatrixWorld(true);
+    for(const actor of actors)actor.monitor.updateMatrixWorld(true);
     return fn(T,dressing.group.children,index,actors.map(actor=>actor.monitor),stageCamera(T),frameCamera);
+  };
+  // Pose just the built-in cast and the props. The scan shares the
+  // timeline with the monitor, but never renders or decodes a background.
+  picture.poseForSightline=(plan,n,mouths)=>{
+    dressing.arrange(plan.dressing);
+    dressing.respond(null,n);
+    for(const [index,actor] of actors.entries()){
+      const slot=index?'b':'a';
+      const visible=!plan[slot].avatar;
+      actor.show(visible);
+      if(visible)actor.place(plan,n,actors.length===2,index?-1:1,mouths?.[slot]?.[n]);
+    }
   };
   picture.objectMark=index=>objectBounds(T,dressing.group.children[index]);
   picture.artwork=()=>image?.texture.image;
