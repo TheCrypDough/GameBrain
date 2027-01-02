@@ -105,6 +105,7 @@ function refresh(){
   const sculpt=!grid||JSON.stringify(plan.generator)!==JSON.stringify(next.generator);
   const replant=sculpt||next.woodland!==plan.woodland||next.water!==plan.water;
   plan=next;
+  el('snow-export').hidden=!plan.snow;
   if(sculpt){
     grid=createGrid(plan);
     scene?.setGrid(grid);

@@ -16,9 +16,11 @@ On Windows, use PowerShell and replace `blender` with `& "C:\Program Files\Blend
 
 Open **Performance.blend**. Press Space to play. Switch to camera view with Numpad 0. The first Blender frame corresponds to Studio frame zero. The Timeline markers switch cameras at the start of each shot. Look through a camera to adjust its lens or edit its motion in the Graph Editor.
 
+For a snowy location, select **Snowfall**. Adjust **Flake size**, **Amount** and **Wind** in Modifiers. Move a camera or scrub across a cut and render a frame to check the effect. The field follows the active camera and retains the location’s original bearing. The returned camera file contains camera settings only.
+
 Move an actor’s **mark** to change where they perform. The **entrance** controls travel. The NLA Editor keeps the motion clips and keys the selected strip’s action time to match the cuts, loops and held poses. Studio faces also use mouth keys when a line was recorded. Imported characters use their chosen GLB animation.
 
-The Video Sequencer holds the packed mixed audio when present. Use **Render Image** to see the lighting, material and background. Use the saved Studio movie to compare. The scene preserves framing and timing, with a Blender interpretation of the look and water. Studio filters, dynamic weather and gameplay are separate.
+The Video Sequencer holds the packed mixed audio when present. Use **Render Image** to see the lighting, material and background. Use the saved Studio movie to compare. The scene preserves framing and timing, with a Blender interpretation of the look and water. Studio filters, rain and gameplay are separate.
 
 **performance.json** lists the audience-facing stage settings, zero-based frames and assets. The source kit contains no editable book, private revision labels, crew chat or individual raw recordings. The models include their geometry, embedded textures and animations. Confirm rights before sharing.
 
