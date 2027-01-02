@@ -12,6 +12,7 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {beats,findChanges} from '../src/register/changes.mjs';
 import {samples} from '../src/register/strip.mjs';
+import {cueShots} from '../src/review-copy/moment.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 
 const input=(file,extra={})=>({request:id(),file,reference:'',stage:'test',delta:'Hold one beat.',start:'0.25',end:'1.25',...extra});
@@ -721,6 +722,11 @@ test('two identical clips retain distinct shot sources across a trim, reorder, n
     assert.equal(c.clipSources(p,working).get(b.id).shot,reverse);
     assert.equal(c.clipSources(p,working).get(a.id).set,set.id);
     c.moveClip(p,working,a.id,'up');
+    const recorded=c.recipe(p,working);
+    const directions=app.storyboards.get(p,board,5);
+    const cues=()=>cueShots(directions,recorded.clips,c.screeningPlacements(p,working)).map(s=>s?.id);
+    assert.deepEqual(cues(),[anchor.shot,reverse]);
+    assert.deepEqual(cueShots(directions,recorded.clips,c.screeningPlacements(p,oldCut)),[undefined,undefined]);
     c.trimClip(p,working,b.id,{start:'0.5',end:'0.9'});
     const {stamp,rate}=c.joins.open(p,working);
     alternate=c.joins.save(p,working,{request:id(),title:'Tight',trims:[[1,1]],rate,stamp,copyTracks:false});
@@ -734,7 +740,10 @@ test('two identical clips retain distinct shot sources across a trim, reorder, n
     c.addClip(p,working,{versionId:file,start:'0.25',end:'1.25'});
     assert.equal(c.clipSources(p,working).size,1);
     assert.equal(c.clipSources(p,working).get(b.id).shot,reverse);
-    const recipe=JSON.stringify(c.recipe(p,working));
+    assert.deepEqual(cues(),[anchor.shot,reverse]);
+    const current=c.recipe(p,working);
+    assert.deepEqual(cueShots(directions,current.clips,c.screeningPlacements(p,working)),[undefined,undefined]);
+    const recipe=JSON.stringify(current);
     assert.ok(!recipe.includes(decisions[1])&&!recipe.includes(reverse));
   }finally{app.close()}
   assert.equal((await backupStudio(host,backup)).schema>=284,true);

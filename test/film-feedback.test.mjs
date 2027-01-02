@@ -510,6 +510,8 @@ test('a proposed cue uses cut-relative positions from trimmed clips and a specif
   const clips = [0, 1, 2].map(i => ({ start_ms: i * 200, end_ms: i * 200 + 900 }));
   const cue = { id: 'a', at_ms: 100, start_ms: 500, end_ms: 800 };
   const recipe = { clips, audioCues: [cue, { ...cue, id: 'b', at_ms: 1900 }] };
+  const short={...recipe,clips:[{start_ms:0,end_ms:117},clips[0]],frameRate:30};
+  assert.match(cueStudy(short,133,'a','0.133').timing,/0\.133 s.*33 ms before the cut.*on the cut/);
   const onCut = cueStudy(recipe, 1810, 'b', '1.8');
   assert.match(onCut.timing, /100 ms after the cut.*1\.800 s \(on the cut\)/u);
   assert.match(onCut.placement, /starts after.*starts on.*earlier/u);

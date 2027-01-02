@@ -37,6 +37,16 @@ export function copyClipSource(db,p,cut,clip,source){
     .run(clip,cut,p,source.id,source.version_id);
 }
 
+// Use the placement in the saved render, never the order in today's cut.
+// Do not assign a direction to repinned or newly inserted material.
+export function screeningPlacements(db,p,id){
+  const rows=db.prepare(`SELECT s.clip,s.shot,s.video,s.board,s.version
+    FROM cut_clip_source s JOIN content_cut c ON c.id=s.cut
+    JOIN storyboard b ON b.id=s.board AND b.project_id=c.project_id
+    WHERE c.project_id=? AND s.cut=? AND s.origin='storyboard'`).all(p,id);
+  return rows.length?new Map(rows.map(r=>[r.clip,r])):null;
+}
+
 // Only the signed-in editor asks for these links. Keep them out of
 // render recipes, agent inputs, exports and audience-facing previews.
 export function clipSources(db,p,cut){

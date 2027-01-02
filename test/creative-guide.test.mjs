@@ -4928,6 +4928,10 @@ test('production review uses the recorded storyboard, suppresses mismatched cues
   assert.equal(result.live, false);
   assert.match(result.html, /Edited clip[\s\S]*data-review-at="1150"[\s\S]*Bell &lt;once&gt;/u);
   assert.doesNotMatch(result.html, /Do not transfer this cue|<briefly>/u);
+  task.input=JSON.stringify({...recipe,frameRate:30,clips:[{...recipe.clips[0],end_ms:217},recipe.clips[1]]});
+  assert.match(run().html,/data-review-at="133"[\s\S]*Bell &lt;once&gt;/);
+  task.input=JSON.stringify({...recipe,clips:[recipe.clips[1],recipe.clips[1]]});
+  assert.doesNotMatch(run().html,/Bell &lt;once&gt;/);
   task.input = JSON.stringify({ ...recipe, promo: true });
   assert.equal(run(), undefined);
 });

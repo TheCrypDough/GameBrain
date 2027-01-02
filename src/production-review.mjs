@@ -1,3 +1,4 @@
+import { cueShots, pictureStarts } from './review-copy/moment.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { browserReportLink, captionTrack, e, projectPath } from './studio-pages.mjs';
 
@@ -19,17 +20,13 @@ export function finishedCut(store, mission) {
   if (render.mission_id === mission.id && render.id === id) return render;
 }
 
-function shotGuide(base, board, clips, plan) {
-  let start = 0;
-  const shots = clips.map((clip, i) => {
-    const at = start;
-    start += clip.end_ms - clip.start_ms;
-    const shot = board.shots[i];
-    // The timeline may have changed since the storyboard was turned into a cut.
-    const same = shot?.video?.id === clip.version_id && shot.video.start === clip.start_ms && shot.video.end === clip.end_ms;
+function shotGuide(base, board, recipe, plan, placements) {
+  const starts = pictureStarts(recipe);
+  const shots = cueShots(board,recipe.clips,placements).map((shot, i) => {
+    const at = starts[i];
     return `<li><button type="button" class="quiet" data-review-at="${at}" hidden>${at ? 'Replay into' : 'Play from'} shot ${i + 1}</button>
-      <strong>${(at / 1000).toFixed(2)} s · ${same ? e(shot.title) : 'Edited clip'}</strong>
-      ${same ? `<br>${e(shot.picture)}${shot.notes ? `<br>${e(shot.notes)}` : ''}` : '<br>Check the timeline for this edit.'}</li>`;
+      <strong>${(at / 1000).toFixed(2)} s · ${shot ? e(shot.title) : 'Edited clip'}</strong>
+      ${shot ? `<br>${e(shot.picture)}${shot.notes ? `<br>${e(shot.notes)}` : ''}` : '<br>Check the timeline for this edit.'}</li>`;
   });
   return `<p class="production-cue"><strong>Storyboard v${board.version}</strong> · ${e(board.intent)}</p>
     ${plan ? `<a href="${base}/missions/${plan.id}">Original plan · ${e(plan.tasks[0].specialist)}</a>` : ''}
@@ -39,12 +36,12 @@ function shotGuide(base, board, clips, plan) {
     </details>`;
 }
 
-function filmReview(base, path, render, board, recipe, plan) {
+function filmReview(base, path, render, board, recipe, plan, placements) {
   const media = base + '/content/renders/' + render.id;
   const label = render.title.slice(0, 68).replace(/[\uD800-\uDBFF]$/u, '').trim() + ' · ' + render.id.slice(0, 8);
   return `<video class="review-video" controls playsinline preload="metadata" aria-label="Private cut"
       src="${media}/preview">${captionTrack(render.captions, media + '/captions')}</video>
-    ${board ? shotGuide(base, board, recipe.clips, plan) :
+    ${board ? shotGuide(base, board, recipe, plan, placements) :
       '<p>Watch once for the action. Replay with your eyes closed. What does the sound tell you about the cut?</p>'}
     ${render.revision_id ? `<a class="action" href="${base}/canvas?revision=${e(render.revision_id)}">Watch on Canvas</a>` :
       `<form method="post" action="${path}/screening">
@@ -92,9 +89,10 @@ export function productionReview(store, mission, dispatch, canWatch) {
   const current = mission.tasks.find(t => t.run_state !== 'completed');
   const render = recipe && canWatch && finishedCut(store, mission);
   const board = render && recipe.storyboard && store.storyboards.get(mission.project_id, recipe.storyboard.id, recipe.storyboard.version);
+  const placements = board && store.content.screeningPlacements?.(mission.project_id,recipe.cutId);
   const plan = board?.sourcePlanId && store.missions.details(mission.project_id, board.sourcePlanId);
   const ready = game?.saved && !live ? `<a class="action" href="${base}/canvas?revision=${e(revision)}">Play on Canvas</a>` :
-    render ? filmReview(base, path, render, board, recipe, plan) :
+    render ? filmReview(base, path, render, board, recipe, plan, placements) :
       recipe && mission.complete ? '<p>Private video playback is unavailable on this host.</p>' : '';
   const steps = mission.tasks.map(task => ({
     specialist: task.specialist,
