@@ -1,0 +1,7 @@
+[data-motion] {max-width:1080px;margin:auto;padding:4vh 0}
+[data-motion] h1 {font-size:clamp(1.25rem,3vw,2rem)}
+[data-motion] canvas {display:block;max-height:69svh;width:100%;height:auto;object-fit:contain;background:#161d22}
+[data-motion] section {display:flex;gap:1rem;align-items:center;margin-top:1rem}
+[data-motion] button {background:#ffbd61;color:#23190d;font:inherit;border:0;border-radius:6px;padding:.7rem 1rem;min-height:44px}
+[data-motion] input {min-width:0;flex:1;accent-color:#ffbd61;min-height:44px}
+[data-motion] output {font-variant-numeric:tabular-nums}

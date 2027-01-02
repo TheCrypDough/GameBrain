@@ -14,7 +14,7 @@ import {publicActing} from './stage-acting.mjs';
 import {publicSite} from './stage-site.mjs';
 import {perFrame} from './stage-voice.mjs';
 import {readLines} from './inside-voice.mjs';
-import {readPlay,readRehearsal,clockFor,sides} from './inside-rules.mjs';
+import {firstPlay,readPlay,readRehearsal,clockFor,sides} from './inside-rules.mjs';
 import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
 import {castCredits} from './inside-crew.mjs';
 import {front} from './inside-markup.mjs';
@@ -118,6 +118,16 @@ export async function branchMovie(store,p,rows,title,targets,files,check,compile
   return packageMovie({scenes,targets,compiled},title,{
     *parts(){for(const [index,media] of collection.entries())yield* media.parts(index);}
   });
+}
+
+// A pitch rehearsal can contain only Studio stand-ins and stock settings.
+export function starterMovie(stage,{plan,a,b}){
+  if(plan.plate||plan.site||plan.piece||plan.sound||plan.cues||sceneModels(plan).length)
+    throw new StudioError('Use a stand-in scene with no imported media.');
+  const cast=[stage.standIn('a',a)];
+  if(b)cast.push(stage.standIn('b',b));
+  const settings=readPlay(firstPlay(plan),plan,!!b);
+  return packageMovie(publicPicture({plan,cast},settings),settings.name,packMedia());
 }
 
 async function packageMovie(spec,title,media){
