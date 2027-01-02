@@ -1,3 +1,4 @@
+import {breakdownPage} from './breakdown.mjs';
 import {selectionPage} from './selection-page.mjs';
 import {sequencePage} from './sequence-page.mjs';
 import {scriptReviewPanel} from './review-page.mjs';
@@ -85,7 +86,8 @@ function rewrite(trial,base,e){
   </section>`;
 }
 
-export function screenplayPage({base,project,screenplay},e){
+export function screenplayPage({base,root,project,screenplay},e){
+  if(screenplay.breakdown)return breakdownPage(screenplay,root,e);
   if(screenplay.selection)return selectionPage(base,screenplay,e);
   if(screenplay.sequence)return sequencePage(project,screenplay,e);
   const {url,current:c,source,next,choice,first}=screenplay;
@@ -102,6 +104,7 @@ export function screenplayPage({base,project,screenplay},e){
         ${older?'':`<button class="action" type="button" data-sc-save>${c?'Save v'+(c.version+1):'Save script'}</button>`}
         ${c?tag('Save alternative','fork'):''}
         ${c?`<a class="quiet" data-sc-sequence href="${url}?script=${c.id}&amp;sequence=1" target="_blank" rel="noopener">Review sequence · v${c.version} ↗</a>`:''}
+        ${c?`<a class="quiet" data-sc-breakdown href="${url}?script=${c.id}&amp;breakdown=1" target="_blank" rel="noopener">Script breakdown · v${c.version} ↗</a>`:''}
         ${c?`<details class="sc-share">
           <summary>Export v${c.version}</summary>
           <div><p>Only the saved screenplay. Source links and private notes stay out. Turn off browser headers and footers for a clean print.</p>

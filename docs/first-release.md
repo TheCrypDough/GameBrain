@@ -7369,6 +7369,12 @@ Choose **Use for production** on a saved version, check the source and confirm. 
 
 Use **Export** on a saved version to download [Fountain text](https://fountain.io/syntax/) or basic FDX XML with [screenplay elements](https://kb.finaldraft.com/hc/en-us/articles/27646947570196-What-are-script-elements). Studio writes scene headings, action, characters, parentheticals, dialogue and transitions. XML structure was checked against a [sample FDX document](https://github.com/rsdoiel/fdx/blob/main/testdata/sample-01.fdx) and in a browser parser. Opening the file in Final Draft is still unverified. **Print / PDF** prints the formatted pages. Turn off browser headers and footers. Only the script text travels. Direction notes, passage links, chapter text you did not insert and decision history stay private.
 
+#### Script breakdown
+
+Choose **Script breakdown** on a saved screenplay. It checks register codes in the headings and text for this version. **Include codes from private notes** adds matches from notes without putting the notes in the script or sending them to the team. Follow a scene number back to the original scene. Changes in an unsaved draft stay in the editor.
+
+Try **Needs attention** to find a missing pin, version, code or planned file. Check **In several scenes** and **Different variants or revisions** to see what you can reuse. **Follows latest** identifies codes that could change after a correction. A bare code like WD01-2 follows the latest revision of its variant. WD01-2 v1 keeps the earlier revision. The count of pinned references covers marked codes only. Review the contents, permissions and actual footage separately.
+
 ### From script to shot board
 
 On your production version, pick a scene in **Write**. Choose **Direct this scene** or highlight up to 900 characters and choose **Direct selected lines**. A longer scene needs a selection. The shot desk opens in a separate tab. It shows the heading and the exact excerpt. Each copy appends to the shot you choose. Try an action for the picture, then copy a line of dialogue to sound. Give the cut a title and decide what the audience should feel.

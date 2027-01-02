@@ -137,6 +137,84 @@ test('a screenplay shot board retains the exact script and book selections indep
   assert.throws(()=>create(second));
 });
 
+test('a screenplay breakdown finds missing pieces and exact wardrobe changes without returning the scene text',
+  {timeout:30000},async t=>{
+  const ctx=await studio(t),{accessKey,origin,store,other,send}=ctx;
+  const {p,scripts,draft,address}=seed(ctx);
+  const save=(role,number,file,options={})=>store.assetRegister.save(p,{request:uuid(),mode:'add',role,
+    name:'Harbour '+number,state:'Original',prior:'',cue:'Never in the breakdown',file,...options});
+  const image=uuid();
+  const file=store.library.save(null,{title:'Private art',label:'First',credit:'Author',rights:'Original',tool:'Offline'},
+    {id:image,filename:'Private.png',kind:'image',preview:'image/png',sha256:'a'.repeat(64),size:4});
+  store.library.pin(p,file.assetId,image);
+  const dry=save('outfit',1,image);
+  const wet=save('outfit',1,'',{mode:'variant',prior:dry.id,state:'Wet'});
+  const pinned=save('outfit',1,image,{mode:'update',prior:wet.id,state:'Wet'});
+  save('voice',1,'',{name:'Secret speaker'});
+  const {scenes}=draft;
+  scenes[0].body+=' WD01 WD01. WD01-2 v1.';
+  scenes[0].notes+=' VO01';
+  scenes[1].body+=' WD01-2. WD01-2 v2. WD01 v5. PR07.';
+  scenes[1].notes+=' WD01 v1';
+  scenes.push(blank({body:'No mark.'}));
+  const id=scripts.save(p,draft);
+  const url=address+'?script='+id,view=url+'&breakdown=1',notes=url+'&breakdown=notes';
+  const plain=await send(view);
+  assert.equal(plain.status,200);
+  assert.match(plain.headers.get('cache-control'),/no-store/);
+  const html=await plain.text();
+  assert.doesNotMatch(html,/Secret speaker|VO01|Private art|Keep the light|in rehearsal/);
+  assert.ok(html.includes(dry.id)&&html.includes(wet.id)&&html.includes(pinned.id));
+  const expanded=await (await send(notes)).text();
+  assert.match(expanded,/Secret speaker/);
+  for(const item of [secret,'Never in the breakdown','Private.png',image,'The second lamp goes dark.','No mark.'])
+    assert.ok(!expanded.includes(item));
+  assert.equal((await send(view.replace(p,other))).status,404);
+  for(const path of [view+'&export=fdx',view+'&breakdown=notes',url+'&breakdown=private'])
+    assert.equal((await send(path)).status,400);
+  assert.doesNotMatch(await (await send(url+'&export=fountain')).text(),/Secret speaker|VO01/);
+  if(!process.env.GAMEBRAIN_TEST_CHROMIUM)return;
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+  page.setDefaultTimeout(6200);
+  const errors=[],posts=[],el=q=>page.locator(q);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin))posts.push(r.url())});
+  await page.goto(origin+url);
+  assert.equal(await el('[data-sc-breakdown]').getAttribute('href'),view);
+  await page.goto(origin+view);
+  await el('[data-entries] li').first().waitFor();
+  const visible=el('[data-entries] li');
+  assert.equal(await visible.count(),5);
+  assert.equal(await el('[data-state=ready]').count(),2);
+  assert.equal(await el('[data-state=version]').count(),1);
+  assert.equal(await el('[data-state=plan]').count(),1);
+  assert.equal(await el('[data-state=unknown]').count(),1);
+  await el('[data-toggle-notes]').tap();
+  await page.waitForURL(origin+notes);
+  await el('[data-show]').selectOption('attention');
+  assert.equal(await visible.count(),4);
+  await el('[data-role]').selectOption('Voice');
+  assert.equal(await visible.count(),1);
+  await el('[data-breakdown] [data-clear]').tap();
+  await el('[data-show]').selectOption('reuse');
+  assert.equal(await visible.count(),1);
+  await visible.locator('summary').tap();
+  await visible.locator('details a').last().waitFor();
+  assert.match(await visible.innerText(),/Private notes/);
+  assert.equal(await visible.locator('details a').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await visible.locator('details a').last().tap();
+  await page.waitForURL(origin+url+'#scene-'+scenes[1].key);
+  assert.equal(await el('[data-sc-body]').inputValue(),scenes[1].body);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(posts,[]);
+  store.library.unpin(p,image);
+  assert.match(await (await send(view)).text(),/&quot;status&quot;:&quot;pin&quot;/u);
+});
+
 test('direct just the highlighted screenplay lines on a phone and return to the exact words',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
   const ctx=await studio(t),{accessKey,origin}=ctx;

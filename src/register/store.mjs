@@ -93,6 +93,26 @@ export function assetRegister(db,write,project,refs){
       return get(p,request);
     });
   }
+  // One project scan, including older revisions only where a code is named.
+  // No file IDs, directions, previous briefs or content leave this lookup.
+  function byCode(p,codes){
+    project(p);
+    const entries=new Map();
+    if(!codes.size)return entries;
+    const rows=db.prepare(`SELECT a.id,role,number,variant,revision,name,state,
+        CASE WHEN a.file IS NULL THEN 'plan' WHEN pin.version_id IS NULL THEN 'pin' ELSE 'ready' END AS status
+      FROM asset_register a LEFT JOIN project_library_version pin ON pin.project_id=a.project_id AND pin.version_id=a.file
+      WHERE a.project_id=?`);
+    for(const row of rows.iterate(p)){
+      const code=codeFor(row);
+      if(!codes.has(code))continue;
+      if(!entries.has(code))entries.set(code,{latest:0,versions:new Map()});
+      const entry=entries.get(code);
+      entry.latest=Math.max(entry.latest,row.revision);
+      entry.versions.set(row.revision,{id:row.id,name:row.name,state:row.state,status:row.status});
+    }
+    return entries;
+  }
   function exact(p,id,revision){
     const current=get(p,id);
     const row=db.prepare(`SELECT * FROM asset_register WHERE project_id=? AND role=? AND number=? AND variant=? AND revision=?`)
@@ -113,7 +133,7 @@ export function assetRegister(db,write,project,refs){
       WHERE r.project_id=? AND json_extract(s.use_case,'$.entry') IS NOT NULL
       ORDER BY r.rowid DESC`).all(p);
   }
-  return {get,list,save,history,uses,exact};
+  return {get,list,save,history,uses,exact,byCode};
 }
 
 // Only this pair of public labels enters the prompt. IDs stay in private

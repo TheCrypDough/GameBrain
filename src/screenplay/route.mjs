@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {scriptTrial} from '../manuscript/scene-trial.mjs';
 import {editionSelection,saveSelection} from './selection.mjs';
 import {scriptDownload} from './export.mjs';
+import {scriptBreakdown} from './breakdown.mjs';
 
 function invalid(){
   throw new StudioError('Open one script or choose a passage in this project.');
@@ -57,6 +58,12 @@ export async function serveScreenplays(p,project,root,base,tools){
     return page(response,render({screenplay:{selection,url,next:randomUUID()},base,root,project}));
   }
   const id=query.get('script'),format=query.get('export');
+  if(query.has('breakdown')){
+    if(!id||query.size!==2||!['1','notes'].includes(query.get('breakdown')))invalid();
+    const breakdown=scriptBreakdown(store.assetRegister,p,scripts.open(p,id),query.get('breakdown')==='notes');
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+    return page(response,render({screenplay:{breakdown,url},base,root,project}));
+  }
   if(query.has('sequence')){
     if(!id||query.size!==2||query.get('sequence')!=='1')invalid();
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'; media-src 'self'");
