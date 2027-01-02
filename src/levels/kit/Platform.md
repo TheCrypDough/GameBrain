@@ -2,6 +2,10 @@
 
 Extract the whole folder. Open index.html to play in a browser. To change the level, import level.json in the platformer section of Level Studio, paint a new version and save it.
 
+## Touch controls
+
+On a phone, slide the left pad and hold Jump with another finger. Release early for a short hop. Pause shows Restart. Use the play symbol to resume. Turn the screen to put the controls beside the level. T lets you try the pad with a mouse in a wide desktop window.
+
 ## Play as your drawings
 
 If you chose a player in Level Studio, the browser and Godot share the same visible Ink and Color. Edit the player PNG sheets in Godot's project folder. Each cell is 96 pixels square. Read across, then down. The actor section of course.json maps idle, run, jump and fall to zero-based action numbers. A value of -1 uses the fallback. Set each hold in drawing frames and keep frames equal to their sum. The layout file level.json keeps map and movement only.

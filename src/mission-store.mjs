@@ -590,6 +590,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       brief: source.brief_id ? projectBrief(projectId, source.brief_id) : null, gameplay: gameplay.answer, playability: playability.answer };
   }
 
+  function playerWebCheck(marker, profile) {
+    const steps = [`expect log | ${marker}`];
+    const action = { 'GameBrain stealth ready.': 'Decoy launched.', 'GameBrain scroll ready.': 'Jump started.' }[marker];
+    if (action) {
+      if (profile === 'phone') steps.push('tap #canvas | 294,641');
+      else steps.push('click #canvas | 8,8', 'press #canvas | Space');
+      steps.push('expect log | ' + action);
+    }
+    return browserQaPlan({ profile, plan: steps.join('\n') });
+  }
+
   function browserQaSnapshot(projectId, revisionId, findingId, profile, film = false, reproduce = false) {
     const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
       WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
@@ -5911,7 +5922,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             !plan.sourceSha256 || !plan.expectedVersion || plan.expectedLog !== plan.startupMarker)) {
           throw new StudioError('Review the Android build and emulator again.', 409);
         }
-        const playtest = web && browserQaPlan({ profile, plan: `expect log | ${plan.startupMarker}` });
+        const playtest = web && playerWebCheck(plan.startupMarker, profile);
         const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId,
           ...(web && { profile: playtest.profile }) };
         const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1

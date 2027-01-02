@@ -67,7 +67,7 @@ test(kind+' kits keep the level and controls private until the owner downloads t
     'godot/gamebrain-godot.json','godot/Ready.gd','godot/smoke.gd','godot/export_presets.cfg',
     ...(island?['godot/Scenery.glb','godot/Island.tscn','godot/Island.gd','godot/Hud.gd','island.vox']:
       shooter?['godot/Scenery.glb','godot/Course.tscn','godot/Course.gd','godot/Hud.gd']:
-      ['godot/Level.tscn','godot/Level.gd','godot/Board.gd'])];
+      ['godot/Level.tscn','godot/Level.gd','godot/Board.gd','godot/Deck.gd'])];
   const files=new Map();
   try{
     for await(const entry of zip.eachEntry()){
@@ -154,7 +154,35 @@ func play() -> void:
     var room = load("res://${island?'Island':shooter?'Course':'Level'}.tscn").instantiate()
     root.add_child(room)
     room.set_physics_process(false)
+${shooter||island?'':`    var deck = room.deck
+    deck.manual = true
+    deck.arrange()
+    deck.start(4, deck.stick + Vector2.RIGHT * deck.radius * 0.78)
+    deck.start(8, deck.button)
+    assert(deck.axis().x == 1 and room.pressed and deck.action_id == 8)
     room._physics_process(1.0 / 60.0)
+    assert(room.action_seen)
+    deck.finish(8)
+    assert(deck.axis().x == 1 and deck.action_id == -1)
+    deck.slide(4, deck.stick - Vector2.RIGHT * deck.radius)
+    assert(deck.axis().x == -1)
+    deck.start(2, deck.pause_box.get_center())
+    assert(room.held and deck.axis() == Vector2i.ZERO)
+    deck.start(2, deck.pause_box.get_center())
+    assert(not room.held)
+    if deck.sneaking:
+        deck.start(3, deck.toggle.get_center())
+        assert(deck.quiet)
+        deck.start(3, deck.pause_box.get_center())
+        deck.start(3, deck.pause_box.get_center())
+        deck.arrange()
+        deck._notification(Node.NOTIFICATION_PAUSED)
+        assert(deck.quiet and not room.held)
+        deck.start(4, deck.field.get_center())
+        assert(room.target == 180 and room.pressed)
+    room.restart()
+    assert(not deck.quiet and not room.pressed and room.target == -1)
+`}    room._physics_process(1.0 / 60.0)
     room.restart()
     var run = JSON.parse_string(FileAccess.get_file_as_string("res://run.json"))
     var r = room.rules
