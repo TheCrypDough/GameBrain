@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {coverage,shot,readStage,shotList,frameAt,readTarget} from '../src/figure/stage.mjs';
+import {searchInterval,visibility} from '../src/figure/stage-angle.mjs';
 import {prop,stageLayout} from '../src/figure/stage-dressing.mjs';
 import {dressingRig} from '../src/figure/stage-furniture.mjs';
 import {frameCamera,stageCamera} from '../src/figure/stage-blocking.mjs';
@@ -12,6 +13,56 @@ import {choiceTiming} from '../src/figure/stage-choice.mjs';
 import {proposal} from '../src/figure/stage-options.mjs';
 import {opticsAt} from '../src/figure/stage-optics.mjs';
 import {stageHost,chrome,sameStagePicture} from './fixtures/stage-host.mjs';
+
+test('an angle proposal must keep or improve every sampled moment of an insert',()=>{
+  const before=[1,.3,.8,.2].map(score=>({score}));
+  const seen=[],calls=[];
+  const scan=searchInterval({height:'high',yaw:26},before,i=>{
+    seen.push(i);
+    return (yaw,height)=>{
+      if(height!=='high')return {score:0};
+      calls.push([yaw,i]);
+      // 16 degrees has a better average but loses the clean opening.
+      const values={16:[.99,1,1,1],32:[1,.4,.8,.5],0:[1,.4,.8,.4]};
+      return {score:values[yaw]?.[i]??0};
+    };
+  });
+  let next;
+  do{next=scan.next()}while(!next.done);
+  assert.deepEqual(seen,[3,1,2,0]);
+  assert.equal(next.value.yaw,32);
+  assert.equal(next.value.height,'high');
+  assert.deepEqual(next.value.rows.map(r=>r.score),[1,.4,.8,.5]);
+  assert.equal(calls.filter(([yaw])=>yaw===-16).length,1);
+  assert.equal(searchInterval({height:'eye',yaw:0},before,()=>()=>({score:0})).next().value,undefined);
+});
+
+test('static geometry reuses rays, but the actor and animated objects can cross the same angle',()=>{
+  const shape=new T.BoxGeometry(1,1,1),material=new T.MeshBasicMaterial();
+  const subject=new T.Mesh(shape,material),wall=subject.clone(),actor=subject.clone();
+  const still={...coverage(),dressing:[{},{}]},moving={...coverage(),dressing:[{},{cue:{at:0,span:12}}]};
+  const cast=[actor],items=[subject,wall],camera=stageCamera(T),fixed=new Map(),rig=new T.Group();
+  const aim=insertView(shot(),[0,1000,0,1000,1000,1000]);
+  rig.add(subject,wall,actor);
+  const inspect=plan=>{
+    rig.updateMatrixWorld(true);
+    return visibility(T,items,0,cast,camera,frameCamera,plan,aim,720,405,fixed)(0,'eye');
+  };
+  try{
+    subject.position.y=1;
+    actor.position.set(-3,1,1);
+    wall.position.set(3,1,1);
+    assert.equal(inspect(still).score,1);
+    assert.equal(fixed.size,1);
+    actor.position.x=0;
+    assert.equal(inspect(still).cause,'Performer A');
+    actor.position.x=-3;
+    wall.position.x=0;
+    assert.equal(inspect(moving).cause,'Object 2');
+    wall.position.x=3;
+    assert.equal(inspect(moving).score,1);
+  }finally{shape.dispose();material.dispose()}
+});
 
 test('a cutaway keeps the previous and following camera samples at their original time',()=>{
   const source={...shot('stage',50),move:'in',endLens:190,look:null,pull:Array.from({length:50},(_,i)=>i)};
@@ -208,7 +259,23 @@ test('at phone width preview and cancel, then cut away for twelve frames and reo
   await field('worst').tap();
   assert.match(await field('step').innerText(),/Performer A/u);
   assert.ok(Number(await field('frame').inputValue())>1);
-  assert.notEqual(await field('view').evaluate(c=>c.toDataURL()),opening);
+  const blocked=await field('view').evaluate(c=>c.toDataURL());
+  assert.notEqual(blocked,opening);
+  const obstruction=await field('frame').inputValue();
+  await field('compare').tap();
+  await field('summary').filter({hasText:'Suggested angle'}).waitFor();
+  assert.match(await field('summary').innerText(),/No obstruction detected in 36/u);
+  assert.equal(await field('yaw').inputValue(),'32');
+  assert.equal(await field('frame').inputValue(),obstruction);
+  const suggested=await field('view').evaluate(c=>c.toDataURL());
+  assert.notEqual(suggested,blocked);
+  await field('compare').tap();
+  assert.equal(await field('yaw').inputValue(),'26');
+  assert.ok(await sameStagePicture(field('view'),blocked));
+  await page.setViewportSize({width:1270,height:808});
+  await field('compare').tap();
+  assert.ok(await sameStagePicture(field('view'),suggested));
+  await page.setViewportSize({width:320,height:760});
   assert.equal(await at('time').inputValue(),'13');
   assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await field('time').selectOption('12');

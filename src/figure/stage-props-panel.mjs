@@ -86,6 +86,7 @@ export function cutawayPanel(options){
           <p data-in-step></p>
           <div><button type="button" data-in-scan>Check movement</button>
             <button type="button" data-in-worst hidden>Most blocked</button></div>
+          <button type="button" data-in-compare hidden>Compare angles for this cut</button>
           <p role="status" data-in-summary></p>
         </div>
       </div>
