@@ -30,6 +30,8 @@ export async function matchRoute([,p,id,v],tools){
   const data=screening?store.matches.screen(p,id,version):
     id?store.matches.open(p,id,version,picks.length?picks:undefined,use):store.matches.index(p);
   if(screening){
+    data.edit=store.content.storyboardEdit(p,id,version);
+    data.waiting=data.shots.some(s=>s.keeper);
     for(const row of data.shots){
       if(row.keeper)row.candidate=store.takes.get(p,row.keeper.id);
       if(row.take)row.record=store.takes.decision(p,row.take.decision);

@@ -281,6 +281,28 @@ export function createContentStore(db, write, project, storyboards, library, can
   const footage = `SELECT v.id, v.sha256, v.size FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     WHERE p.project_id = ? AND v.id = ? AND v.preview IN ('video/mp4', 'video/webm')`;
 
+  // The screening and the actual save check the same exact board version.
+  function storyboardDraft(projectId, boardId, version) {
+    const storyboard = storyboards.get(projectId, boardId, version);
+    const existing = db.prepare('SELECT cut_id FROM storyboard_cut WHERE storyboard_id = ? AND version = ?').get(boardId, version);
+    if (existing) return {cutId:existing.cut_id};
+    const shots = storyboard.shots.map(shot => shot.video);
+    if (!shots.length || shots.some(shot => !shot)) throw new StudioError('Choose pinned footage for every shot before creating a rough cut.', 409);
+    if (shots.reduce((sum, shot) => sum + shot.end - shot.start, 0) > maxDuration) {
+      throw new StudioError('Keep a local cut to 20 minutes or less.');
+    }
+    const bytes = new Map();
+    for (const shot of shots) {
+      const pinned = db.prepare(footage).get(projectId, shot.id);
+      if (pinned?.sha256 !== shot.sha256) throw new StudioError('Pin each exact footage version to this project before creating the rough cut.', 409);
+      bytes.set(shot.id, pinned.size);
+    }
+    if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) {
+      throw new StudioError('The selected source versions exceed 512 MiB.');
+    }
+    return { storyboard, shots };
+  }
+
   function releasedTimeline(projectId, original) {
     const job = original.render && db.prepare("SELECT input FROM local_job WHERE id = ? AND provider = 'ffmpeg'")
       .get(original.render.id);
@@ -872,25 +894,19 @@ export function createContentStore(db, write, project, storyboards, library, can
           choice(format, cutFormats, 'cut format'));
       });
     },
+    storyboardEdit(projectId, boardId, version) {
+      try {
+        const {cutId} = storyboardDraft(projectId, boardId, version);
+        return {cutId};
+      } catch(error) {
+        if (!(error instanceof StudioError) || error.status===404) throw error;
+        return {reason:error.message};
+      }
+    },
     fromStoryboard(projectId, boardId, version) {
       return write(() => {
-        const storyboard = storyboards.get(projectId, boardId, version);
-        const existing = db.prepare('SELECT cut_id FROM storyboard_cut WHERE storyboard_id = ? AND version = ?').get(boardId, version);
-        if (existing) return existing.cut_id;
-        const shots = storyboard.shots.map(shot => shot.video);
-        if (!shots.length || shots.some(shot => !shot)) throw new StudioError('Choose pinned footage for every shot before creating a rough cut.', 409);
-        if (shots.reduce((sum, shot) => sum + shot.end - shot.start, 0) > maxDuration) {
-          throw new StudioError('Keep a local cut to 20 minutes or less.');
-        }
-        const bytes = new Map();
-        for (const shot of shots) {
-          const pinned = db.prepare(footage).get(projectId, shot.id);
-          if (pinned?.sha256 !== shot.sha256) throw new StudioError('Pin each exact footage version to this project before creating the rough cut.', 409);
-          bytes.set(shot.id, pinned.size);
-        }
-        if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) {
-          throw new StudioError('The selected source versions exceed 512 MiB.');
-        }
+        const { storyboard, shots, cutId } = storyboardDraft(projectId, boardId, version);
+        if (cutId) return cutId;
         const id = create(projectId, storyboard);
         for (const [index, shot] of shots.entries()) insertClip(id, shot.id, index + 1, shot.start, shot.end);
         db.prepare('INSERT INTO storyboard_cut VALUES (?, ?, ?)').run(id, boardId, version);
