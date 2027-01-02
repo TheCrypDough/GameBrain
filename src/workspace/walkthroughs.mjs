@@ -61,15 +61,15 @@ export const walkthroughs={
       'film-director','Show me how to compare two framings at the same gesture without having to film again.',
       {link:'[data-saved-actions] a[href*="/content/takes/"][href*="?reference="]'}),
     step('content/matches','Fill the gaps',
-      'Open Shoot progress. Find a shot that still needs footage. Draft a shot plan with the crew. Check a costume or prop across a cut. If it changed, decide whether the audience should notice.',
-      '.mc-invite select, .mc-search, #shoot, .mc-boards, [data-mc-production] a',
+      'Try Screen keepers to watch your choices in order. Check a costume or prop between shots. Place your picks together, or draft a shot plan with the crew for a gap. Screen board replays the saved trims.',
+      '[data-keepers] [data-play], .mc-invite select, .mc-search, #shoot, .mc-boards, [data-mc-production] a',
       'continuity-editor','Give me a continuity check for a prop that disappears during a cutaway and returns from a new angle.',
       {link:'a[href*="/content/matches/"][href$="#shoot"], .tk-line a[href*="/content/matches/"]'}),
     step('content/storyboards','Watch the full sequence',
       'Rehearse with stand-ins if footage is missing. Once every shot has footage, use Sequence actions to create or open the rough cut. Watch the joins once before changing them.',
       '#sequence-actions, #new-sequence, a[href$="/rehearse"]',
       'editor','How do I check the timing of a reaction in a rough cut? Give me a silent viewing test and a listening test.',
-      {link:'[data-shot-matches] h1 + .mc-links a[href*="/content/storyboards/"]'})
+      {link:'[data-shot-matches] h1 + .mc-links a[href*="/content/storyboards/"], [data-keepers] a[data-saved-board]'})
   ]},
   opening:{name:'Walk into an opening shot',steps:[
     step('landscape','See where the camera lands',

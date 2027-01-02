@@ -25,7 +25,7 @@ function slot(view,{shot,number,take,record,candidate:c,missingPin,groups},e){
   const kind=missingPin?'Pin missing':video?'On board':c?stages[c.stage]:'No keeper';
   const url=play?'/studio/library/assets/'+clip.asset_id+'/versions/'+clip.id+'/preview':'';
   const test=origin?.stage==='test';
-  return `<li data-slot="${number}" data-set="${e(ref||'')}" data-looks="${e(JSON.stringify(appearances(groups)))}" data-kind="${video?'board':c?c.stage:'gap'}"
+  return `<li data-slot="${number}" ${test?'data-test':''} data-set="${e(ref||'')}" data-looks="${e(JSON.stringify(appearances(groups)))}" data-kind="${video?'board':c?c.stage:'gap'}"
     ${play?`data-src="${e(url)}" data-in="${clip.start}" data-out="${clip.end}"`:''}>
     <div class="kr-line">
       <span class="kr-index">${String(number).padStart(2,'0')}</span>
@@ -47,6 +47,18 @@ function slot(view,{shot,number,take,record,candidate:c,missingPin,groups},e){
   </li>`;
 }
 
+function editAction({board,root,edit},e){
+  const link=root+'/content/storyboards/'+board.id+'/'+board.version;
+  if(edit.cutId)return `<div class="kr-edit"><a class="action" href="${root}/content/cuts/${edit.cutId}">Open rough cut →</a>
+    <small>You’re watching board v${board.version}. Edits made in the rough cut are separate.</small></div>`;
+  if(edit.reason)return `<div class="kr-edit"><small>${e(edit.reason)}</small>
+    <a class="kr-return" href="${link}/rehearse">Rehearse this version →</a></div>`;
+  return `<form class="kr-edit" method="post" action="${link}/rough-cut">
+    <button class="action">Create rough cut</button>
+    <small>Start with these exact trims. Edit the timing and sound separately from the board.</small>
+  </form>`;
+}
+
 export function keeperPage(view,e){
   const {board,root,path,shots,latest}=view;
   const ready=shots.filter(s=>s.candidate);
@@ -54,9 +66,9 @@ export function keeperPage(view,e){
   return `<link rel="stylesheet" href="/register/matches.css">
     <link rel="stylesheet" href="/register/keepers.css">
     <section class="mc kr" data-keepers>
-      <nav class="mc-links"><a href="${path}#shoot">← Shoot progress</a><a href="${root}/content/storyboards/${board.id}/${board.version}">Storyboard v${board.version}</a></nav>
-      <h1>Screen keepers</h1>
-      <p><bdi>${e(board.title)}</bdi> · v${board.version}. ${ready.length?'Try the latest keeper in each open shot. Existing trims stay in place.':'No new keepers here.'}
+      <nav class="mc-links"><a href="${path}#shoot">← Shoot progress</a><a data-saved-board href="${root}/content/storyboards/${board.id}/${board.version}">Storyboard v${board.version}</a></nav>
+      <h1>${view.waiting?'Screen keepers':'Screen board'}</h1>
+      <p><bdi>${e(board.title)}</bdi> · v${board.version}. ${ready.length?'Try the latest keeper in each open shot. Existing trims stay in place.':'Play the pinned clips in shot order.'}
         ${latest!==board.version?`<a href="${view.base}/${board.id}/${latest}?keepers=1">Open v${latest} →</a>`:''}</p>
       <div class="kr-grid">
         <section class="kr-deck" id="screening" aria-label="Screening monitor">
@@ -69,7 +81,7 @@ export function keeperPage(view,e){
           <div class="kr-now"><span role="status">No clips loaded</span><output aria-live="off" aria-label="Time in shot"></output></div>
           <div class="kr-tape" aria-label="Screening order"></div>
           <div class="kr-line">
-            <button type="button" data-play disabled>Screen selection</button>
+            <button type="button" data-play disabled>${view.waiting?'Screen selection':'Play sequence'}</button>
             <button type="button" class="quiet" data-next disabled>Next</button>
           </div>
           <p data-count></p>
@@ -78,7 +90,7 @@ export function keeperPage(view,e){
             <input type="hidden" name="selected" value="" autocomplete="off">
             <button disabled>Place selected keepers</button>
             <small>Fills open shots in a new version. You can return to v${board.version}.</small>
-          </form>`:''}
+          </form>`:editAction(view,e)}
         </section>
         <section aria-label="Shot choices">
           <div class="kr-picks">

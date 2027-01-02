@@ -36,7 +36,7 @@ export function screenCheck(root,slots,selection,watch){
   const count=shots.length-unknown.length;
   brief.textContent=(changes.length?'Reference changes · '+changes.length:
     count>=2?'No changes found in repeated references':'Check the footage')+
-    (unknown.length?' · No registered look for shot '+unknown.join(', '):'');
+    (unknown.length?' · No registered look for shot'+(unknown.length===1?' ':'s ')+unknown.join(', '):'');
   if(!changes.length)return;
   const compare=new URL(location.pathname,location.href);
   for(const row of slots)compare.searchParams.append('set',selection.includes(row)?row.dataset.set:'');

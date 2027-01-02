@@ -10,7 +10,7 @@ const chosen=row=>row.querySelector('input')?.checked;
 const selection=()=>slots.filter(r=>r.dataset.src&&(r.dataset.kind==='board'||chosen(r)));
 const seconds=ms=>+(ms/1000).toFixed(3)+' s';
 function update(){
-  const chosenRows=selection(),tests=chosenRows.filter(r=>r.dataset.kind==='test').length;
+  const chosenRows=selection(),tests=chosenRows.filter(r=>r.hasAttribute('data-test')).length;
   const run=chosenRows.reduce((n,r)=>n+Number(r.dataset.out)-Number(r.dataset.in),0);
   play.disabled=!chosenRows.length;
   get('[data-count]').textContent=chosenRows.length+' of '+slots.length+' shots · '+seconds(run)+
@@ -52,12 +52,12 @@ function close(){
 }
 function reset(){
   close();
+  update();
   const label=document.createElement('span');
-  label.textContent='Press Play on a shot or screen your selection';
+  label.textContent=play.disabled?'Pin footage to play the sequence':'Choose a shot or press “'+play.textContent+'”';
   screen.replaceChildren(label);
   now.textContent='No clips loaded';
   queue=[];
-  update();
 }
 function run(rows,i=0,mark=0){
   close();

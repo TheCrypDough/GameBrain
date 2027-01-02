@@ -167,6 +167,8 @@ Look for **Reference changes** when choosing keepers. The studio compares each r
 
 **Place selected keepers** fills only the chosen openings in a single new version. The button shows the number of new placements. The studio checks the current board, the exact keeper decisions and the pinned files again. If a decision or source has changed, reopen Shoot progress before choosing again. Existing clips stay put, even if one needs to be pinned again. The earlier version is still available. After placement check the original reference sets in **Match shots** and use **Rough cut options** when all shots have footage.
 
+After placement choose **Screen board** from Shoot progress. Play the sequence and check the motion test count before you cut. If you still need footage, return to rehearsal. Choose **Create rough cut** to take the board into the editor. If you already created a cut for that version, **Open rough cut** takes you to the working edit. Timing changes there leave the storyboard intact.
+
 ### Plan a shot with the crew
 
 In **Shoot progress**, pick any shot and select **Draft a shot plan**. The studio suggests the first gap without a keeper. The Film Director proposes a rehearsal. The Continuity Editor checks a detail. The Asset Librarian looks for a way to reuse work. A Supervising Sound Editor proposes a listening test, or a Gameplay Designer checks how control returns after watching or skipping.

@@ -1456,7 +1456,7 @@ export function editRecordingsPage(view) {
 }
 
 export function matchShotsPage(view){
-  return layout(view.screening?'Screen keepers':'Match shots',matchPage(view,e),'studio');
+  return layout(view.screening?(view.waiting?'Screen keepers':'Screen board'):'Match shots',matchPage(view,e),'studio');
 }
 export function takeLogPage(view){
   return layout('Take log','<link rel="stylesheet" href="/register/takes.css">'+takePage(view,e),'studio');
