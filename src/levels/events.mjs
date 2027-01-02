@@ -25,6 +25,10 @@ export const levelEvents={
     ['first-gate','Count the first gate'],['missed-gate','Cross a wrong gate or reverse'],
     ['rejoin','Return to the track'],['lap','Complete the lap']
   ],
+  rally:[
+    ['first-gate','Pass gate one'],['halfway','Pass gate four'],
+    ['rejoin','Use Return to gate'],['lap','Cross the finish line']
+  ],
   landscape,
   walkvisit:[...landscape,...meeting],
   walkpromise:[...landscape,...promise],

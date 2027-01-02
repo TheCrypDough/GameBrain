@@ -321,7 +321,13 @@ export function fieldTrip(root,recording){
     pause();
     const paint=(view,subject,second)=>scene.render({data,plan,grid,style:manifest.style,
       state:sampleEnvironment(plan.profile,second),view,subject});
-    race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast});
+    race=driveDesk(root,{scene,site,plants,surface:manifest.surface,paint,clock:time,pause,schedule,focus,restore:loadCast,
+      crossing(name,result){
+        if(!portable)return;
+        reportMove(name==='rejoin'?'Return to gate':'Drive',result);
+        if(name)cue(name);
+      }
+    });
     if(portable){
       ride.removeAttribute('aria-pressed');
       ride.hidden=!withOpening;
@@ -442,7 +448,11 @@ export function fieldTrip(root,recording){
   };
   el('time').onclick=toggle;
   el('reset').onclick=()=>{if(opened&&!screening&&!opening?.active()){
-    if(race)return race.reset();
+    if(race){
+      shown.clear();
+      events.length=0;
+      return race.reset();
+    }
     reset();
     if(withOpening||movie)begin();else cue();
   }};

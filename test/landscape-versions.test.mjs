@@ -146,7 +146,7 @@ test('landscape versions migrate, preserve the camera, prevent stale edits and s
   store.close();
   store=null;
   const old=new DatabaseSync(path);
-  try{old.exec('DROP TABLE landscape_opening; PRAGMA user_version=275;')}finally{old.close()}
+  try{old.exec('DROP TABLE landscape_race; DROP TABLE landscape_opening; PRAGMA user_version=275;')}finally{old.close()}
   store=openStudio(path);
   assert.deepEqual(store.landscapes.review(p,cut.id),{id:first,opening:false});
   assert.deepEqual(store.revisionWebBuild(p,first),before);

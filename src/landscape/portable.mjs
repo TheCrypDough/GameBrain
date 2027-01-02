@@ -27,7 +27,7 @@ export function raceHTML(data,opening=false){
   const {clock,position}=readView(data);
   const recipe={kind:landKind,land:readLand(data),frame:{...position,clock},race:true,
     ...(opening&&shotData(data)),...surfaceData(data),...portableDirection(data.style)};
-  return standalone('landscape',escape=>tripPanel(escape,recipe));
+  return standalone('landscape',escape=>tripPanel(escape,recipe),'rally');
 }
 
 // Never truncate or refit a move. Easing, terrain clearance and a lens

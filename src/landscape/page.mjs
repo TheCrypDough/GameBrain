@@ -74,19 +74,21 @@ function release(saved,built,suggestion,canBuild,base,e){
   const shots=saved.data.shots;
   return `<details class="ls-exports ls-film"${built?' open':''}>
     <summary>Make v${saved.version} a playable film</summary>
-    <p>Use the saved version. Cut to a Library scene on takeoff, landing, a lens change or a route stop. Ask the team to compare two moments.</p>
-    ${built?`<p data-ls-started>${built.opening?'Starts with your saved camera opening.':'Starts in play.'}${shots?.length?' To change the start, save a copy.':''}</p>`:
+    <p>Cut to a Library scene during a walk or race. Try a takeoff, a route stop or the moment you cross the finish line.</p>
+    ${built?`<p data-ls-started>${built.race?'Time trial':'Walk'} · ${built.opening?'Starts with your saved camera opening.':'Starts in play.'} Save a copy to change the game or its start.</p>`:
       `<form data-ls-release method="post" class="ls-title">
       <label>Private revision name<input required maxlength="80" name="label" value="${e(suggestion)}"></label>
-      ${shots?.length?`<label>How play begins
+      <label>How play begins
         <select name="start">
-          <option value="play">Control immediately</option>
-          <option value="opening">Watch, then play · ${totalFrames(shots)} frames</option>
+          <option value="play">Walk now</option>
+          ${shots?.length?`<option value="opening">Opening → walk · ${totalFrames(shots)} frames</option>`:''}
+          <option value="race">Race now</option>
+          ${shots?.length?`<option value="race-opening">Opening → race · ${totalFrames(shots)} frames</option>`:''}
         </select>
-      </label>`:''}
+      </label>
       <button type="submit" class="action">Build for review</button>
     </form>
-    <p class="muted">This saves a private browser game. Each saved version has one build. ${saved.data.player?'It includes the player’s appearance and motion. ':''}${saved.data.visit?'The selected character’s appearance, name, playable lines and behavior will travel with it. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
+    <p class="muted">This saves a private browser game. Each saved version has one build. The race uses a hovercraft and leaves out the cast. ${saved.data.player?'Walking includes the player’s appearance and motion. ':''}${saved.data.visit?'Walking includes the selected character’s appearance, name, playable lines and behavior. ':''}The playable file leaves out take names, your title, discussion and team credits. Scene choices come next.</p>`}
     <div class="ls-actions" data-ls-review${built?'':' hidden'}>
       <a data-ls-film href="${base}/revisions/${id}/cinematics">Add a film scene →</a>
       <a data-ls-canvas href="${base}/canvas?revision=${id}">Review on Canvas →</a>

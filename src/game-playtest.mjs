@@ -50,6 +50,9 @@ const built = {
   systems: exercise('Try a different crafting order', ['crafting-designer', 'progression-designer'],
     'Start twice with the same supplies. Change which item you make first.',
     'Which resource or limit changed what you could do next?'),
+  rally: exercise('Return to the next gate', ['racing-game-specialist', 'controls-designer'],
+    'Hold Go with steering assist on. Pass gate one. Try Return to gate before the next crossing. Repeat without returning.',
+    'Which gate was next in each attempt? How did returning change your time?'),
   landscape: exercise('Find a landmark', ['terrain-generation-specialist', 'map-designer'],
     'Pick a stop from the air, then approach it on foot.',
     'Where did you lose or regain sight of the landmark?'),
@@ -202,7 +205,8 @@ export function gamePlaytest(db, projectId, revisionId, web) {
       WHERE b.revision_id=$revision AND t.project_id=$project
     UNION ALL SELECT 'systems', NULL FROM system_build b JOIN system_version t ON t.id=b.version_id
       WHERE b.revision_id=$revision AND t.project_id=$project
-    UNION ALL SELECT 'landscape', NULL FROM landscape_build b JOIN landscape_take t ON t.id=b.take
+    UNION ALL SELECT CASE WHEN g.revision_id IS NULL THEN 'landscape' ELSE 'rally' END, NULL
+      FROM landscape_build b JOIN landscape_take t ON t.id=b.take LEFT JOIN landscape_race g ON g.revision_id=b.revision_id
       WHERE b.revision_id=$revision AND t.project_id=$project
     UNION ALL SELECT 'visit', NULL FROM character_visit WHERE revision_id=$revision AND project_id=$project
     UNION ALL SELECT 'planes', NULL FROM plane_game WHERE revision=$revision AND project_id=$project`)
