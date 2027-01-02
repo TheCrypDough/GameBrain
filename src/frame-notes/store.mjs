@@ -28,7 +28,7 @@ function normalize(data){
   }catch(e){throw new StudioError(e.message);}
 }
 
-export function frameNotebook(db,write,library,roomMovies,locationFilms){
+export function frameNotebook(db,write,library,roomMovies,locationFilms,worldFilms){
   const videos=p=>library.edits.pins(p).filter(f=>f.kind==='video');
   function file(p,id){
     const item=videos(p).find(v=>v.id===id);
@@ -56,6 +56,16 @@ export function frameNotebook(db,write,library,roomMovies,locationFilms){
       const {frames}=route;
       return {clock:reviewClock({fps:24,frames,width:1280,height:720,duration:frames/24}),route};
     }
+    const world=worldFilms.byPin(p,id);
+    if(world){
+      const {fps,frames,width,height,take}=world;
+      const clock=reviewClock({fps,frames,width,height,duration:frames/fps});
+      // Before camera returns, a movie could already have a manually
+      // chosen still or review grid. Never reinterpret an existing mark.
+      const prior=db.prepare(`SELECT 1 FROM frame_still
+        WHERE project_id=? AND movie=? AND clock<>? LIMIT 1`).get(p,id,JSON.stringify(clock));
+      if(!prior)return {clock,landscape:{take,id}};
+    }
     return {};
   }
   function history(p,id){
@@ -63,7 +73,8 @@ export function frameNotebook(db,write,library,roomMovies,locationFilms){
       ORDER BY version DESC`).all(p,id);
   }
   function open(p,id,review){
-    const item=file(p,id),source=origin(p,id),versions=history(p,id);
+    const item=file(p,id),versions=history(p,id);
+    let source=origin(p,id);
     const selected=review??versions[0]?.id;
     let pass=null;
     if(selected){
@@ -71,6 +82,7 @@ export function frameNotebook(db,write,library,roomMovies,locationFilms){
       if(!row)throw missing();
       if(row.digest!==seal(row,item))throw changed();
       const data=normalize(JSON.parse(row.record));
+      if(source.landscape&&!same(data.clock,source.clock))source={};
       if(source.clock&&!same(data.clock,source.clock))throw changed();
       pass={...data,id:row.id,parent:row.parent,version:row.version,created:row.created};
     }

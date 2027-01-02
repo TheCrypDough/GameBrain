@@ -12,7 +12,9 @@ function start(root){
   const info=JSON.parse(root.dataset.frameNotes),{path,pass,archived}=info;
   const q=k=>root.querySelector('[data-'+k+']');
   const form=q('correction'),field=form?.elements.correction,topic=form?.elements.category;
-  const link=/^#frame-(\d{1,8})$/.exec(location.hash);
+  const picture=/^#landscape-(0|[1-9]\d{0,2})$/.exec(location.hash);
+  const exact=picture&&info.source.landscape&&Number(picture[1])<info.clock.frames;
+  const link=exact?picture:/^#frame-(\d{1,8})$/.exec(location.hash);
   const notes=pass?.notes??[];
   const initial=info.coverFrame!==undefined?null:link?notes.find(n=>n.frame===Number(link[1])):notes.find(n=>n.id===pass?.focus);
   info.firstFrame=info.coverFrame??initial?.frame??(link?Number(link[1]):0);
@@ -21,6 +23,12 @@ function start(root){
     root.querySelector('#fn-error').textContent=message;
     if(form){q('rescue').hidden=true;q('rescue').onclick=null;}
   };
+  if(picture&&!exact){
+    const note=document.createElement('p');
+    note.className='fn-old';
+    note.textContent='This review uses its own timing or a different movie. The requested landscape frame was not selected.';
+    root.prepend(note);
+  }
   let selected=initial,editing=null,preview=null,busy=false;
   const dirty=()=>!!(editing||!selected&&!preview&&(field?.value.trim()||pad.active||pad.value.length));
   const player=transport(root,info,{hold:()=>dirty()||!!preview,change:update,alert,

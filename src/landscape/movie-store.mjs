@@ -38,5 +38,16 @@ export function landscapeMovies(db,write,landscapes,library){
       return pin;
     });
   }
-  return {record,find,keep};
+  // A pinned copy in another project is still reviewable as a video.
+  // Only the original project can follow it back into its editable world.
+  function byPin(p,version){
+    const match=db.prepare(`SELECT m.take FROM landscape_movie m
+      JOIN landscape_take t ON t.id=m.take
+      JOIN project_library_version v ON v.project_id=t.project_id AND v.version_id=m.version_id
+      WHERE t.project_id=? AND m.version_id=?`).get(p,version);
+    if(!match)return;
+    const {fps,frames,width,height}=record(p,match.take);
+    return {take:match.take,id:version,fps,frames,width,height};
+  }
+  return {record,find,keep,byPin};
 }
