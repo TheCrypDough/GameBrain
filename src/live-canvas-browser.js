@@ -1,3 +1,4 @@
+import { lockedQuestion } from './bloodshot/word-lock.mjs';
 import { firstRehearsal, openingDraft } from './canvas-rehearsal-browser.mjs';
 import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
@@ -909,7 +910,21 @@ if(reviewDraft){
     const {question,moveCrew,referenceCrew}=reviewDraft.dataset;
     const custom=find('[data-use-piece]')?.checked;
     const box=find(writing()?'[data-rewrite-prompt]':'[data-piece-text]');
-    const draft=custom?box.value.trim():question;
+    let draft=custom?box.value.trim():question;
+    const keep=find('[data-opening-terms]');
+    if(keep?.value.trim()){
+      const source=keep.dataset.source;
+      const locked=custom&&draft===box.defaultValue&&lockedQuestion({source},draft,keep.value);
+      if(!locked){
+        find('[data-share-piece]').open=true;
+        find('[data-piece-info]').textContent=!custom?'Check “Use this text” to include the first words or clear the protected phrases.':
+          draft!==box.defaultValue?'Use the original request to protect words or clear the phrases to write your own.':
+          'Choose up to three different words or phrases from the opening. Separate them with commas.';
+        keep.focus();
+        return;
+      }
+      draft=locked;
+    }
     if(custom&&(!draft||draft.length>text.maxLength)){
       find('[data-share-piece]').open=true;
       find('[data-piece-info]').textContent='Keep this draft between 1 and '+text.maxLength+' characters. It has '+draft.length+'.';

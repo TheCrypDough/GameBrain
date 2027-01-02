@@ -22,9 +22,11 @@ export function lockedQuestion(original,base,selection){
   return base+marker+terms.join(', ');
 }
 export function selectedPhrases(draft,message){
-  if(!draft?.subject?.startsWith('detail.')||!draft.selectedParts?.playable?.original||
-    !message.startsWith(draft.direction+marker))return;
+  if(!draft?.selectedParts||!message.startsWith(draft.direction+marker))return;
+  const opening=draft.subject?.startsWith('sampler.')&&draft.selectedParts.preview?.words&&draft.firstWords;
+  const key=opening?'preview':'playable';
+  const original=opening?{opening}:draft.subject?.startsWith('detail.')&&draft.selectedParts.playable?.original;
   const selection=message.slice(draft.direction.length+marker.length);
-  if(lockedQuestion(draft.selectedParts.playable.original,draft.direction,selection)!==message)return;
-  return {...draft.selectedParts,playable:{...draft.selectedParts.playable,terms:selection.split(', ')}};
+  if(!original||lockedQuestion(original,draft.direction,selection)!==message)return;
+  return {...draft.selectedParts,[key]:{...draft.selectedParts[key],terms:selection.split(', ')}};
 }

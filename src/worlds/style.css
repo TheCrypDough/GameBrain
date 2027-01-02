@@ -59,6 +59,11 @@
 .story-replies {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
 .story-replies article {padding:12px 0;min-width:0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
 .story-replies p {white-space:pre-wrap;margin:8px 0}
+.opening-edits {margin-bottom:8px}
+.opening-edits summary {cursor:pointer;color:var(--accent);padding:8px 0}
+.opening-edits bdi {white-space:pre-wrap}
+.opening-edits del {background:#b968622b;text-decoration-thickness:1px}
+.opening-edits ins {background:#65aa782b;text-underline-offset:3px}
 .world-sampler [data-reading] {margin-top:10px}
 .world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
 .world-sampler fieldset legend {padding:0 8px;color:var(--accent)}
