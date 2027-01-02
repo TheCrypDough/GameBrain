@@ -1,8 +1,31 @@
+import {genreTeams} from '../workspace/genre-teams.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
+
+// These checks use only controls present in the playable Rule Lab games.
+// The broader design checks in genreTeams also cover potential future rules.
+export const playChecks={
+  puzzle:'Press a switch, choose Undo and press it again. Did the same lights change?',
+  tactics:'Preview a move, choose Change plan, then try Wait. Is the cost clear before you commit?',
+  squad:'Watch the crossing count. Recall a unit and check who leaves the queue.',
+  survival:'Watch the supply count on each leg. If the item is offered, compare Buy item with Keep supplies using Undo.',
+  runmap:'Find the key, try Reload and check your bag. What survives when you start the next run?',
+  racing:'Miss a gate, then choose Return to track. Check the next gate and the clock.'
+};
 
 // These are starting questions, not observations about a private draft.
 // Opening the project never sends the title, saved work or specialist brief.
 const practice={
+  ...Object.fromEntries(genreTeams.map(team=>['play_'+team.key,[team.role,'playability-specialist',
+    playChecks[team.key],'Coach me through this check. Ask what I saw before suggesting a change. '+playChecks[team.key]]])),
+  move_replay:['playability-specialist','debugging-specialist',
+    'Replay up to the move, then step through what it changed.',
+    'Help me distinguish a confusing cue from a game rule that behaved incorrectly. Ask me what I expected before the move.'],
+  story_preview:['film-director','prose-writer',
+    'Identify the first idea the words and the picture have in common.',
+    'Help me translate an opening line into one camera move and a gesture. Ask me which words I want to reveal.'],
+  staged_choice:['playable-film-assembly-specialist','narrative-systems-designer',
+    'Skip to the first action, then watch the whole scene. Check both paths.',
+    'Show me how to keep a clue readable on both sides of a skippable scene without giving away the outcome.'],
   screen_keepers:['film-director','editor',
     'Watch the whole gesture across two shots before changing either trim.',
     'Help me compare a full take and a motion test. Ask what the audience should notice and give me one thing to check at the cut.'],

@@ -1614,7 +1614,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     close: () => db.close(),
     floor: (level, room) => studioFloor(db, level, room),
-    projectActivity(id) { project(id); return projectActivity(db,id,storyboards); },
+    projectActivity(id) { project(id); return projectActivity(db,id,{storyboards,storyLab}); },
     studioOverview: filters => readStudioOverview(db, filters, { mediaTypes, activeHold }),
     createProject(input) {
       return write(() => insertProject(input));
