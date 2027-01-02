@@ -21,7 +21,7 @@ export async function gameKit(source){
       files[entry.fileName]=await buffer(await zip.openReadStreamPromise(entry));
     }
   }finally{zip.close();}
-  for(const name of ['godot/project.godot','index.html','README.md'])assert.ok(files[name]?.length,name);
+  for(const name of ['godot/project.godot','godot/gamebrain-godot.json','godot/export_presets.cfg','godot/Ready.gd','godot/smoke.gd','index.html','README.md'])assert.ok(files[name]?.length,name);
   return files;
 }
 
@@ -38,8 +38,11 @@ export async function launchGame(files){
     const run=async args=>{
       const {stdout,stderr}=await promisify(execFile)(godot,['--headless','--path',dir,...args],{windowsHide:true,timeout:25000});
       assert.doesNotMatch(stdout+stderr,/SCRIPT ERROR|ERROR:|Parse Error/);
+      return stdout;
     };
     if(Object.keys(files).some(name=>/\.(?:glb|png)$/iu.test(name)))await run(['--import']);
-    await run(['--quit-after','4']);
+    const {smokeScript,startupMarker}=JSON.parse(files['godot/gamebrain-godot.json']);
+    assert.match(await run(['--script',smokeScript,'--quit-after','30']),/Starter game source opened/);
+    assert.ok((await run(['--quit-after','5'])).split(/\r?\n/u).includes(startupMarker));
   }finally{await rm(dir,{recursive:true,force:true,maxRetries:3});}
 }

@@ -82,11 +82,13 @@ func _route(s, v):
             var here = id == v.at
             var label = "×" if walls.has(id) else id
             if pitch > 42:
-                label = ("● " if here else "") + label + (" !" if id == s.warning else "")
+                label += " !" if id == s.warning else ""
             var r = Rect2(p - Vector2.ONE * pitch / 2, Vector2.ONE * pitch).grow(-2)
             _box(r, color, 4)
             if v.route.has(id) or here:
                 draw_rect(r.grow(-1), amber if here else pale, false, 2)
+            if here and pitch > 42:
+                draw_circle(r.position + Vector2(9, 9), 4, INK if color == mint or color == coral else amber)
             _words(p, label, 20, INK if color == mint or color == coral else pale, pitch - 9)
     _words(Vector2(size.x / 2, size.y - 17), "You  " + v.at + "     /     Exits  " + s.route + "  " + s.other + "     /     Danger  " + s.warning, 16, muted)
 
