@@ -10,6 +10,7 @@
 .fs-in-check input{display:block;min-height:35px;margin:0;width:100%;accent-color:var(--mint)}
 .fs-in-check>div{display:flex;flex-wrap:wrap;gap:5px}
 .fs-in-check button{min-height:44px;flex:1 1 auto}
+.fs-in-check [data-in-compare]{background:#22443c;border-color:#578976;color:#ebfff8;width:100%;font-weight:650}
 .film-stage .fs-cutaway canvas[data-in-meter]{width:100%;height:20px;border-radius:3px}
 .film-stage .fs-cutaway .fs-in-check [hidden]{display:none}
 .film-stage .fs-cutaway [data-in-step]{color:var(--mint)}

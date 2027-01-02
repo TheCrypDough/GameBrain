@@ -1,5 +1,5 @@
 import {props} from './stage-dressing.mjs';
-import {findAngle,visibility} from './stage-angle.mjs';
+import {findAngle,visibility,searchInterval} from './stage-angle.mjs';
 import {insertView,cutToObject} from './stage-insert.mjs';
 
 // Preview with the existing WebGL renderer. Returning to the edit,
@@ -16,15 +16,19 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
   const slider=find('frame'),meter=find('meter'),summary=find('summary'),scan=find('scan'),worst=find('worst');
   // Hold the original world mark while scrubbing, even when a moving
   // object changes size or position. The actual camera does the same.
+  const compare=find('compare');
+  let other;
   const marks=plan.dressing.map((_,i)=>{try{return measure(i)}catch{return null}});
   let result,chosen,trial,samples,bad,job=0,checking=false;
   function reset(){
     job++;
+    cache=null;
     checking=false;
     scan.textContent='Check movement';
     summary.textContent=find('step').textContent='';
     samples=null;
-    worst.hidden=meter.hidden=true;
+    other=null;
+    compare.hidden=worst.hidden=meter.hidden=true;
   }
   function showEstimate(n){
     if(!samples)return;
@@ -64,29 +68,62 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
     report.hidden=true;
     try{showFrame()}catch{failed()}
   }
-  function progress(){
+  let cache;
+  function at(i){
+    pose(trial,+slider.min-1+i);
+    return angles(object.selectedIndex,(...args)=>visibility(...args,plan,chosen,view.width,view.height,cache));
+  }
+  function* sampleInterval(count){
+    const rows=[];
+    for(let i=0;i<count;i++){
+      rows.push(at(i)(chosen.yaw,chosen.height));
+      yield i+1;
+    }
+    return rows;
+  }
+  function showReport(rows,lead=''){
+    samples=rows;
+    const count=rows.filter(s=>s.score<1).length;
+    bad=+slider.min-1+rows.reduce((j,s,i)=>s.score<rows[j].score?i:j,0);
+    worst.hidden=!count;
+    worst.textContent='Check frame '+(bad+1);
+    compare.hidden=!count&&!other;
+    compare.textContent=other?'Show '+other.name+' angle':'Compare angles for this cut';
+    summary.textContent=lead+(count?count+' of '+rows.length+' frames to check. A shorter amber bar means less was clear.':
+      'No obstruction detected in '+rows.length+' frames.')+
+      ' Estimate for stage props and built-in performers. Check scenery and imports yourself.';
+    showEstimate(slider.valueAsNumber-1);
+  }
+  function switchAngle(to){
+    const previous={name:to.name==='original'?'suggested':'original',rows:samples,height:chosen.height,yaw:chosen.yaw};
+    angle.value=to.height;
+    orbit.value=to.yaw;
+    preview();
+    if(submit.disabled)return;
+    other=previous;
+    showReport(to.rows,(to.name==='original'?'Original':'Suggested')+' angle · ');
+  }
+  function progress(compareAngles){
     if(checking){
+      const before=samples;
       reset();
-      seek();
+      if(before)showReport(before);
       return;
     }
-    reset();
-    const ticket=job,rows=[],begin=+slider.min-1,end=+slider.max;
-    const active=()=>job===ticket&&dialog.open;
-    let n=begin;
+    if(!compareAngles)reset();
+    const ticket=job,count=+slider.max-Number(slider.min)+1;
+    cache=new Map();
+    const steps=compareAngles?searchInterval(chosen,samples,at):sampleInterval(count);
     checking=true;
     scan.textContent='Stop check';
+    report.hidden=compare.hidden=worst.hidden=true;
     function step(){
-      if(!active())return;
+      if(job!==ticket||!dialog.open)return;
       const until=performance.now()+10;
+      let tick;
       try{
-        do{
-          pose(trial,n);
-          const sample=angles(object.selectedIndex,(...args)=>visibility(...args,plan,chosen,view.width,view.height));
-          rows.push(sample(chosen.yaw,chosen.height));
-          n++;
-        }while(n<end&&performance.now()<until);
-        // Do not leave the live rig on the last frame in a batch.
+        do{tick=steps.next()}while(!tick.done&&performance.now()<until);
+        // Never leave the shared rig on the last frame of a batch.
         pose(trial,slider.valueAsNumber-1);
       }catch{
         reset();
@@ -94,26 +131,22 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
         seek();
         return;
       }
-      if(n<end){
-        summary.textContent='Checked '+rows.length+' of '+(end-begin)+' frames…';
+      if(!tick.done){
+        summary.textContent=(compareAngles?'Compared angles on ':'Checked ')+tick.value+' of '+count+' frames…';
         requestAnimationFrame(step);
         return;
       }
       checking=false;
-      samples=rows;
+      cache=null;
       scan.textContent='Check movement';
-      const count=rows.filter(s=>s.score<1).length;
-      bad=begin+rows.reduce((j,s,i)=>s.score<rows[j].score?i:j,0);
-      worst.hidden=!count;
-      worst.textContent='Check frame '+(bad+1);
-      summary.textContent=(count?count+' of '+rows.length+' frames to check. A shorter amber bar means less was clear.':
-        'No obstruction detected in '+rows.length+' frames.')+
-        ' Estimate for stage props and built-in performers. Check scenery and imports yourself.';
-      showEstimate(slider.valueAsNumber-1);
+      if(!compareAngles)showReport(tick.value);
+      else if(tick.value)switchAngle({...tick.value,name:'suggested'});
+      else showReport(samples,'No better angle found across the whole cut. ');
     }
     requestAnimationFrame(step);
   }
-  scan.onclick=progress;
+  scan.onclick=()=>progress(false);
+  compare.onclick=()=>{if(other)switchAngle(other);else if(samples)progress(true)};
   worst.onclick=()=>{slider.value=bad+1;seek()};
   slider.oninput=seek;
   function lengths(){
@@ -181,7 +214,7 @@ export function cutawayDesk(dialog,{plan,frame,index,start,select,measure,angles
     for(const field of [object,size,angle,orbit,time])field.oninput=null;
     dialog.onclose=search.onclick=find('cancel').onclick=submit.onclick=null;
     reset();
-    slider.oninput=scan.onclick=worst.onclick=null;
+    slider.oninput=scan.onclick=compare.onclick=worst.onclick=null;
     view.width=view.height=1;
     restore();
     if(kept)apply(result);
