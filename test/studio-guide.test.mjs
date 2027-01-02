@@ -82,6 +82,9 @@ test('the first pass guide points into an unsaved film, a trim, a drawing and an
   await page.locator('[data-ip-kind="level"]').waitFor();
   await ask('Play your first move');
   await next();
+  await point('[data-ip-variation]');
+  await ask('Try a variation');
+  await next();
   await point('[data-ip-download]');
   assert.deepEqual(sent,[]);
   assert.deepEqual(errors,[]);

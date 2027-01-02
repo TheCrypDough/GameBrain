@@ -57,7 +57,7 @@ function settings(store,choices,home){
     }
     const changes=variations(preview).map(option=>{
       const revised={...preview,[option.part]:{...preview[option.part],...option.patch}};
-      return {...option,summary:variationSummary(revised),...(home&&{href:home+variationPath(path,option.key)})};
+      return {...option,summary:option.summary??variationSummary(revised),...(home&&{href:home+variationPath(path,option.key)})};
     });
     return {label,summary,picture,...(changes.length&&{changes}),tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
   });
