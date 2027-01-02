@@ -424,8 +424,9 @@ import {takeSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
 import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
+import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 271;
+export const studioSchemaVersion = 272;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -744,6 +745,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 268) db.exec(shotDecisionSchema);
       if (version <= 269) db.exec(checkSchema);
       if (version <= 270) db.exec(connectedPlaceSchema);
+      if (version <= 271) db.exec(locationRouteSchema);
     });
   } catch (error) {
     db.close();
@@ -1032,6 +1034,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const connectedPlaces=locationBook(db,write,project,library.places.rooms);
   const references=createReferences(db,write,project,storyboards,library.moves);
   const register=assetRegister(db,write,project,references);
   const projectDecisions = createProjectDecisions(db, write, project,
@@ -1763,7 +1766,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     canvasNote: canvas.note,
     canvasNotes: canvas.notes,
     noteChecks:createNoteChecks(db,write,canvas,revision,workbench),
-    connectedPlaces:locationBook(db,write,project,library.places.rooms),
+    connectedPlaces,locationWalks:routeBook(db,write,connectedPlaces,library.places.rooms,insertRevision),
     filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,
@@ -2014,6 +2017,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT w.source||'/direct/'||w.id FROM revision_web_build b JOIN location_walk w
+              ON w.id=b.build->>'$.locationGame.walk' AND w.digest=b.build->>'$.locationGame.digest'
+              JOIN connected_place c ON c.id=w.source AND c.project_id=v.project_id
+              WHERE b.revision_id=v.id AND b.build->>'$.provenance.source'='location-game') AS walk_route,
             (SELECT w.id FROM revision_web_build b JOIN splat_walk w
               ON w.id = json_extract(b.build, '$.scanGame.walk') AND w.project_id = v.project_id
               WHERE b.revision_id = v.id) AS scan_walk,

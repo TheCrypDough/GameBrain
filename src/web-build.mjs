@@ -60,13 +60,15 @@ async function* cameraCopy(chunks, sequence) {
 export function portableWorld(build,sequence=null){
   const [asset] = build.files;
   const episode = !sequence && ['radio-film', 'character-scene', 'harbor', 'street', 'story-paths', 'interactive-scene', 'branching-film'].includes(build.provenance?.source);
+  const location=!sequence&&build.provenance?.source==='location-game'&&build.provenance.engine==='three'&&
+    build.provenance.version===1&&!!build.locationGame;
   const scan = !sequence && build.provenance?.source === 'scan-game' && build.provenance.engine === 'webgl' &&
     build.provenance.version === 1 && !!build.scanGame;
   const opening = !sequence && build.provenance?.source === 'title-game' && build.provenance.engine === 'browser' &&
     build.provenance.version === 1 && !!build.openingGame;
   const three = (episode || build.provenance?.source === 'environment') && build.provenance?.engine === 'three';
-  if(build.provenance?.offlineHtml!==true||(!scan&&!three&&!opening)||build.files.length!==1||asset.path!==topPage)return;
-  return {asset,episode,scan,opening};
+  if(build.provenance?.offlineHtml!==true||(!scan&&!three&&!opening&&!location)||build.files.length!==1||asset.path!==topPage)return;
+  return {asset,episode,scan,opening,...(location&&{location})};
 }
 
 export async function downloadWebBuild(response, build, webBuilds, format = null, sequence = null) {
@@ -76,7 +78,7 @@ export async function downloadWebBuild(response, build, webBuilds, format = null
     const {asset,episode,scan,opening}=portable;
     await webBuilds.verify(build);
     response.setHeader('Content-Type', 'application/octet-stream');
-    const type = opening ? 'game' : scan ? 'walk' : sequence ? 'sequence' : ['harbor','street'].includes(build.provenance.source) ? build.provenance.source : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : build.provenance.source === 'branching-film' ? 'film' : 'scene';
+    const type = opening||portable.location ? 'game' : scan ? 'walk' : sequence ? 'sequence' : ['harbor','street'].includes(build.provenance.source) ? build.provenance.source : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : build.provenance.source === 'branching-film' ? 'film' : 'scene';
     response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${type}-${build.id}.html"`);
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');

@@ -3709,6 +3709,15 @@ From **Build a place**, choose **Connect floors**. In Rooms you can start from t
 
 The stairwell cuts through the upper slab and any lower ceiling in the connected view. Source drawings, scans and photo references stay separate. Stairs and guardrails are for a virtual set. Keep track of which dimensions were measured and which were inferred.
 
+### Direct a route and make it playable
+
+On **Connect floors**, save the location and choose **Direct a route**. Pick the staircase, the starting landing and the light. Watch the automatic move or choose **Record my walk**. Recording starts at the selected landing and keeps movement and look controls for up to 20 seconds. It does not use the microphone, webcam or screen capture.
+
+- Walk with W A S D, the arrows or thumb pad. Drag to look. Q and E turn. I and K tilt. On the end view, press **Stop**. Check the move with the slider and try a narrower or wider field of view. A route uses 24 frames per second. The first frame starts at zero seconds.
+- **Save route** keeps the take on this exact version of the location. Try another light and save again for a separate take. Use **My routes** to compare. A short stationary view can be saved even if there is too little movement for a game.
+- **Play the route** turns the move into a first-person challenge. Edit the title and direction players will see. Review the full geometry, including unseen floors. **Build game on Canvas** keeps the game private. Choose Play or Watch route. When watching, take over partway through or let playback finish to try the route from the start. Follow the turn and distance hints to each mark. **Face next** aims toward the next mark. At the finish, match the camera angle and choose **Capture view**.
+- Try a second screen using **Download game**. This single HTML file needs WebGL 2 and works offline. For feedback, use **Offline playtest** on the revision. The file contains the complete drawn set, route and game text. Studio keeps the source link, layout names, original cameras and reference material out of it. Review what can be shared before distributing a copy.
+
 ### Play the layout offline
 
 Open **Layout & walk → Play offline or take to an engine** in a game or a film. Choose **Playable page**. Set a title for this copy or leave it blank. Choose **Walk** to change lighting, detail and surroundings before export. The page uses the saved geometry and camera marks. In a registered layout, turn on the model only if you can distribute that view and provide the credit for this copy. Switching the download format clears the model choice.

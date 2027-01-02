@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="./player.css">
+<title>Find the last view</title></head>
+<body>
+<main>
+  <canvas id="stage" aria-label="First person walk. Drag to look around. Move with the thumb pad, W A S D or arrow keys. Q and E turn. I and K tilt." tabindex="0"></canvas>
+  <header><span id="mode">Location study</span><button id="menu" hidden>Menu</button></header>
+  <section id="start" aria-labelledby="title">
+    <div class="kicker" id="intro">Find the last view</div>
+    <h1 id="title">Opening the set…</h1>
+    <p id="goal" dir="auto"></p>
+    <p id="rules">Follow the route and frame the final view. Drag to look. Move with the thumb pad or W A S D. Q and E turn. I and K tilt.</p>
+    <div class="buttons"><button class="primary" id="startRun" disabled>Play</button>
+      <button id="demo" disabled>Watch route</button><button id="resume" hidden>Resume</button></div>
+  </section>
+  <div id="sight" hidden aria-hidden="true"></div>
+  <div id="pad" hidden aria-hidden="true"><div id="knob"></div></div>
+  <div id="pilot" hidden>
+    <output aria-live="off" id="tip"></output>
+    <div class="buttons"><button id="face">Face next</button><button class="primary" id="capture" hidden>Capture view</button></div>
+  </div>
+  <button id="take" class="primary" hidden>Take control</button>
+  <div id="status" role="status"></div>
+</main>
+<script type="module" src="./scene.mjs"></script>
+</body></html>
