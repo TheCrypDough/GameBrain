@@ -1,3 +1,5 @@
+import {validLens} from './look.mjs';
+
 // Each decoder remains on its own source. All comparison adjustments live
 // in this view and leave the underlying trims and decisions untouched.
 export function inspect(page){
@@ -164,14 +166,12 @@ export function pairLinks(page,cards,sides,{stop,position,refresh,align,look}){
     if(!location.hash.startsWith('#pair/'))return;
     const pieces=location.hash.slice(6).split('/');
     const [a,b,t,u,mode,mix,x,y]=pieces;
-    const percent=value=>/^(?:100|[1-9]?\d)$/u.test(value);
     const available=(id,ms)=>{
       const card=cards.get(id)?.dataset;
       return card?.file&&/^\d{1,9}$/u.test(ms)&&+ms<card.out-card.in;
     };
-    if(pieces.length!==8||!box||!['pair','wipe','blend','difference'].includes(mode)||a===b||
-      !available(a,t)||!available(b,u)||!percent(mix)||
-      !((x==='-'&&y==='-')||(mode!=='pair'&&percent(x)&&percent(y)))){
+    if(pieces.length!==8||!box||!validLens([mode,mix,x,y])||a===b||
+      !available(a,t)||!available(b,u)){
       message.textContent='Could not restore the comparison. Check this link and both project pins.';
       message.scrollIntoView({block:'center'});
       return;

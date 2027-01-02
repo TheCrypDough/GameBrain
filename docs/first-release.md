@@ -171,7 +171,9 @@ In a storyboard, open **Match shots**. Try a dry coat in the first shot, a cutaw
 
 With two pinned clips, open **Compare footage** or **Check footage** on a change. Compare the end of one shot with the start of another, even across a cutaway. Move either slider to check a prop, gesture or eyeline. Pick the opposite shot to swap sides. Try **Wipe** for a seam or **Difference** for motion. Lighting and framing can also change the result.
 
-On the original pair, **Add times** puts both positions into your draft reason. Times are offsets from each trim on this board version. They describe where you asked the player to look, without claiming a precise decoded frame. Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone.
+On the original pair, **Attach view** adds both positions, the comparison mode, slider and zoom to your draft. **Review** reopens it. To include the times in your written reason too, choose **Add times to reason**. Times are offsets from each trim on this board version. They describe where you asked the player to look, without claiming a precise decoded frame.
+
+Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone. **Reopen view** works on earlier decisions too, while both original clips are pinned. Removing a view from an update leaves its previous revision intact.
 
 For a single pinned reference, **Try the earlier reference** starts a separate draft with the earlier file, credit, usage and cue. It keeps the later camera, timing and other rows. Check the old cue and adjust the draft. After saving, use **Match shots** in that set to compare the result. Check the new set separately before export.
 

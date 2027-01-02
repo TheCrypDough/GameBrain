@@ -603,6 +603,23 @@ test('a Studio from schema 265 can register an existing pin and recover a versio
   app.projectDecisions.record(p,rule);
   const linked=app.references.save(p,draft({keep:rule.direction,rules:[{field:'keep',id:rule.id}],rows:[fromRegister(record)]}));
   app.close();
+  // The note and linked directing rule predate saved comparisons.
+  const oldDb=new DatabaseSync(dbFile);
+  try{oldDb.exec('DROP TABLE shot_match_view; PRAGMA user_version=277;')}finally{oldDb.close()}
+  app=openStudio(dbFile);
+  const file=randomUUID(),watch='1/2/410/220/blend/70/-/-';
+  try{
+    assert.equal(app.projectDecisions.fromShot(p,source.token).digest,source.digest);
+    const clip=Buffer.from('test clip'),{assetId}=app.library.save(null,{title:'Door',label:'Turn',credit:'Owner',rights:'Original'},
+      {id:file,filename:'turn.mp4',kind:'video',preview:'video/mp4',size:clip.length,sha256:sha(clip)});
+    await writeFile(join(root,'library',file),clip);
+    app.library.pin(p,assetId,file);
+    for(const [i,shot] of [one,two].entries())
+      app.storyboards.update(p,board,'save',shot,{expected:String(i+3),videoId:file,title:'Turn',picture:'Turn.',
+        start:String(i),end:String(i+1)});
+    app.matches.save(p,board,5,{request:randomUUID(),prior:'',picks:[earlier,later].join(','),earlier,later,
+      asset:record.code,intent:'check',reason:'Inspect key.',watch});
+  }finally{app.close()}
   await backupStudio(root,backup);await restoreStudioBackup(backup,moved);
   app=openStudio(join(moved,'studio.sqlite'));
   try{
@@ -611,6 +628,8 @@ test('a Studio from schema 265 can register an existing pin and recover a versio
     assert.equal(restored.check,take.check);
     const comparison=app.matches.open(p,board,3).changes[0];
     assert.equal(comparison.history[0].id,note);
+    assert.equal(comparison.history[0].watch,null);
+    assert.equal(app.matches.open(p,board,5).history[0].watch,watch);
     assert.equal(comparison.history[0].reason,'Returned to pocket.');
     assert.equal(app.projectDecisions.fromShot(p,source.token).current.id,rule.id);
     assert.equal(app.references.linked(p,app.references.open(p,linked.id))[0].direction,rule.direction);
@@ -747,6 +766,34 @@ test('the match desk defaults only to a recorded selection while its trim stays 
   assert.ok(read(6).checks.some(text=>text.includes('footage is no longer pinned')));
 });
 
+test('a view belongs to one pair and trim, rejects changed retries and survives an unpin',t=>{
+  const ctx=setup(t),{film,game,anchor,store,pin}=ctx;
+  const {last,fields}=coatPair(ctx),{board}=anchor,file=pin('Timing','video');
+  const watch='1/3/749/200/wipe/31/50/50';
+  for(const [i,id] of [anchor.shot,last].entries())
+    store.storyboards.update(film,board,'save',id,{expected:String(i+4),videoId:file,title:'Watch',picture:'Check.',
+      start:String(.125+i),end:String(.875+i)});
+  const save=(token,patch={})=>store.matches.save(film,board,6,{...fields,watch:token,...patch});
+  assert.throws(()=>store.matches.save(game,board,6,{...fields,watch}),e=>e.status===404);
+  assert.throws(()=>store.matches.save(film,board,4,{...fields,watch}),/two trims/u);
+  for(const part of ['0/3/0/0','1/3/750/1','1/3/1/750','3/1/0/0','1/2/0/0','1/3/00/03','1/3/1/-1'])
+    assert.throws(()=>save(part+'/pair/50/-/-'),/two trims/u);
+  for(const lens of ['pair/50/0/0','wipe/101/-/-','wipe/0/100/-','difference/0/1/101','foo/50/-/-','blend/50/-/-/x'])
+    assert.throws(()=>save('1/3/0/0/'+lens),/two trims/u);
+  assert.equal(save(watch),fields.request);
+  assert.throws(()=>save('1/3/748/200/wipe/31/50/50'),e=>e.status===409);
+  assert.throws(()=>save(''),e=>e.status===409);
+  const digest=()=>store.projectDecisions.fromShot(film,'match.'+fields.request).digest;
+  const first=digest();
+  store.library.unpin(film,file);
+  assert.equal(save(watch),fields.request);
+  const later={prior:fields.request,request:randomUUID(),reason:'Check another angle.'};
+  assert.throws(()=>save(watch,later),/pin both/u);
+  assert.equal(save('',later),later.request);
+  assert.equal(digest(),first);
+  assert.deepEqual(store.matches.open(film,board,6).history.map(n=>n.watch),[null,watch]);
+});
+
 test('compare actual trims across an insert, return private timings and keep a separate decision',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:45000},async t=>{
   const ctx=await studio(t),{origin,cookie,base,store,root,pin,film,anchor,send}=ctx;
@@ -795,7 +842,15 @@ test('compare actual trims across an insert, return private timings and keep a s
   await loaded();
   assert.deepEqual(await times(),[874,2325]);
   await fits();
+  await viewer.locator('[data-mix]').fill('31');
   await el('[data-stamp]').tap();
+  assert.equal(await reason.inputValue(),'Check the sleeve.');
+  assert.equal(await el('[name=watch]').inputValue(),'1/3/749/200/wipe/31/50/50');
+  await el('[data-review-draft]').tap();
+  await loaded();
+  assert.deepEqual(await times(),[874,2325]);
+  await el('[data-close]').tap();
+  await el('[data-copy-times]').tap();
   assert.equal(await reason.inputValue(),'Check the sleeve.\nShot 1 +0.749 s → Shot 3 +0.200 s.');
   assert.equal(await reason.evaluate(n=>n===document.activeElement),true);
   assert.equal(store.matches.open(film,board,7).history.length,0);
@@ -805,12 +860,31 @@ test('compare actual trims across an insert, return private timings and keep a s
     await route.continue();
   },{times:1});
   try{
-    await el('[data-mc-form] button').tap();
+    await el('[data-mc-form] button[type=submit]').tap();
     assert.ok(await el('.mc-change [data-check-footage]').isDisabled());
   }finally{saving.resolve()}
   await el('.mc-note').first().waitFor();
   assert.match(await el('.mc-note').first().textContent(),/Shot 3 \+0\.200 s/u);
   assert.equal(store.storyboards.get(film,board).version,7);
+  await el('[data-recall]').tap();
+  await loaded();
+  assert.deepEqual(await times(),[874,2325]);
+  assert.equal(await el('[data-look=wipe]').getAttribute('aria-pressed'),'true');
+  assert.equal(await el('[data-magnify]').getAttribute('aria-pressed'),'true');
+  assert.equal(await el('[data-mix]').inputValue(),'31');
+  await el('[data-close]').tap();
+  await el('[data-mc-form] summary').tap();
+  await el('[data-detach]').tap();
+  assert.equal(await el('[name=watch]').inputValue(),'');
+  await reason.fill('The change is planned.');
+  await el('[data-mc-form] button[type=submit]').tap();
+  await el('.mc-note').first().filter({hasText:'planned'}).waitFor();
+  assert.deepEqual(store.matches.open(film,board,7).history.map(s=>s.watch),[null,'1/3/749/200/wipe/31/50/50']);
+  await el('.mc-change details:not([data-mc-form]) summary').tap();
+  await el('[data-recall]').tap();
+  await loaded();
+  assert.deepEqual(await times(),[874,2325]);
+  await el('[data-close]').tap();
   await el('.mc-change [data-check-footage]').tap();
   await loaded();
   await viewer.locator('select').last().selectOption('2');
@@ -832,7 +906,7 @@ test('compare actual trims across an insert, return private timings and keep a s
   assert.deepEqual(errors,[]);
   store.library.unpin(film,file);
   const stale=await (await send(url)).text();
-  assert.doesNotMatch(stale,/data-check-footage|data-footage|Secret costume/u);
+  assert.doesNotMatch(stale,/data-check-footage|data-footage|data-recall|Secret costume/u);
 });
 
 test('on a phone, flag a changed jacket and open an editable replacement with its own timing',
@@ -883,6 +957,7 @@ test('on a phone, flag a changed jacket and open an editable replacement with it
     assert.equal(await el('[name=reason]').inputValue(),'Only wet in the harbor.');
     await el('[data-repair]').tap();
     await el('[data-match-copy]').waitFor();
+    await el('[data-ref-editor]').waitFor();
     assert.equal(await el('[name=cue]').inputValue(),dry.cue);
     assert.equal(await el('[name=action]').inputValue(),'Hold the reaction.');
     assert.equal(refs.list(film,target).length,1);

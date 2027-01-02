@@ -427,8 +427,8 @@ import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
 import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
-import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 277;
+import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
+export const studioSchemaVersion = 278;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -753,6 +753,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 274) db.exec(takeFinishSchema);
       if (version <= 275) db.exec(landscapeOpeningSchema);
       if (version <= 276) addLandscapeWork(db);
+      if (version <= 277) db.exec(viewSchema);
     });
   } catch (error) {
     db.close();
