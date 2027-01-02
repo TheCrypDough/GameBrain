@@ -113,6 +113,15 @@ export function assetRegister(db,write,project,refs){
     }
     return entries;
   }
+  function choices(p){
+    project(p);
+    return db.prepare(`SELECT role,number,variant,revision,name,state,
+        CASE WHEN r.file IS NULL THEN 'Planned' WHEN pin.version_id IS NULL THEN 'Pin missing' ELSE 'Pinned' END AS status
+      FROM asset_register r LEFT JOIN project_library_version pin ON pin.project_id=r.project_id AND pin.version_id=r.file
+      WHERE r.project_id=? AND ${current} ORDER BY r.name COLLATE NOCASE,r.role,r.number,r.variant`)
+      .all(p).map(row=>({code:codeFor(row),revision:row.revision,role:kinds[row.role][1],
+        name:row.name,state:row.state,status:row.status}));
+  }
   function exact(p,id,revision){
     const current=get(p,id);
     const row=db.prepare(`SELECT * FROM asset_register WHERE project_id=? AND role=? AND number=? AND variant=? AND revision=?`)
@@ -133,7 +142,7 @@ export function assetRegister(db,write,project,refs){
       WHERE r.project_id=? AND json_extract(s.use_case,'$.entry') IS NOT NULL
       ORDER BY r.rowid DESC`).all(p);
   }
-  return {get,list,save,history,uses,exact,byCode};
+  return {get,list,save,history,uses,exact,byCode,choices};
 }
 
 // Only this pair of public labels enters the prompt. IDs stay in private

@@ -826,6 +826,7 @@
   else if (find('[data-screenplay]')) add('Write for the screen', [
     ['Name the moment', 'Write where we are and the time of day. Try an interior at dusk or an exterior at dawn.', '[data-sc-heading]'],
     ['Start from action', 'Describe something we can see. For dialogue, type @ and the speaker’s name, then put their words on a new line.', '[data-sc-body]'],
+    ['Mark a costume or voice', 'Search Mark assets by name or state. Pick each scene that needs it. Codes stay in private notes. Choose Follow the latest only if a future correction should change this plan.', '[data-sc-mark-assets]'],
     ['Read it back', 'Preview this scene, then read the entire script. Private notes and source links stay off the page.', '[data-screenplay] [data-mode=scene]'],
     ['Keep your version', 'Save a draft or an alternative before choosing a version for production. Your chapter remains intact.', '[data-sc-save], [data-sc-fork]']]);
   if (find('[data-passage-progress]')) add('Follow a passage into production', [
