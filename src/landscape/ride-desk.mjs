@@ -43,7 +43,7 @@ function mapPath(canvas,course){
 
 // Borrow the same renderer for one drive. The walk, cast, map, cues,
 // camera track and environment clock are kept out of the simulation.
-export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,schedule,focus,restore,crossing}){
+export function driveDesk(root,{mountTrim,scene,site,plants,surface,paint,clock,pause,schedule,focus,restore,crossing}){
   const get=key=>root.querySelector('[data-ride-'+key+']');
   const course=trackFor(site,plants);
   let ride=startRide(course),help=true,boost=false;
@@ -56,7 +56,7 @@ export function driveDesk(root,{scene,site,plants,surface,paint,clock,pause,sche
   const top=root.querySelector('[data-tr-time]');
   const title=root.querySelector('.tr-body h2'),oldTitle=title.textContent;
   const arrow=get('compass'),review=get('try');
-  const replay=replayDesk(root,{get,screen,course,paint,clock,pause,schedule,focus});
+  const replay=replayDesk(root,{mountTrim,get,screen,course,paint,clock,pause,schedule,focus});
   review.onclick=()=>{if(ride.moving)replay.open(reel.pictures());};
   function buttons(){
     assist.setAttribute('aria-pressed',String(help));

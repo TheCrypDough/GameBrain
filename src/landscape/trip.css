@@ -30,11 +30,19 @@
 .ls-trip [data-ride-reel] label {display:grid;text-align:left;gap:2px;font-size:.88rem}
 .ls-trip [data-ride-reel] select {font:inherit;font-size:1rem;background:#192422;color:var(--tr-ink);min-height:44px;border:1px solid #61726f;border-radius:6px;padding:4px}
 .ls-trip [data-ride-reel] .tr-line {align-items:end;margin:.4rem 0}
-.ls-trip [data-ride-reel] label.tr-gates {display:flex;align-items:center;min-height:44px;font-size:1rem;gap:.45rem;cursor:pointer}
+.ls-trip [data-ride-reel] label.tr-gates {margin:0;display:flex;align-items:center;min-height:44px;font-size:1rem;gap:.45rem;cursor:pointer}
 .ls-trip .tr-gates input {width:1.25rem;height:1.25rem;accent-color:var(--tr-gold)}
 .ls-trip .tr-ride-panel :is([data-ride-try],[data-ride-play]) {background:var(--tr-gold);color:#131b19;min-height:44px}
 .ls-trip [data-ride-reel] :is([data-ride-still],[data-ride-back]) {min-height:44px}
+.ls-trip [data-ride-status] {overflow-wrap:anywhere;color:#9be6d4}
 .ls-trip [data-ride-status]:empty {display:none}
+.ls-trip [data-ride-reel]:has(.tr-film-range[open]) #ride-replay-help {display:none}
+.ls-trip .tr-film-range {margin:.7rem auto;max-width:560px;border-block:1px solid #405551}
+.ls-trip .tr-film-range summary {font-weight:700;color:#98ead9}
+.ls-trip [data-ride-range] {font-variant-numeric:tabular-nums}
+.ls-trip [data-ride-print] {background:#79e7cb;color:#131b19}
+.ls-trip :is(.tr-film-range,[data-ride-progress]) button {min-height:44px}
+.ls-trip [data-ride-reel] [inert] {opacity:.6}
 @media(orientation:landscape) and (max-height:550px) and (min-width:651px){
   .ls-trip .tr-ride-pad {grid-template-columns:1fr 1fr}
 }
