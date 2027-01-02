@@ -213,16 +213,53 @@ for(const key of ['scene','stealth'])test('an approved '+key+' team returns sett
     assert.ok(suggestions.every(item=>item.exercise));
     for(const item of suggestions.filter(item=>item.side.startsWith('Footsteps')))assert.match(item.why,/running step carries/);
   }
+  const film=key==='scene',desk=film?'scene':'level';
+  const {replies}=JSON.parse(store.crewInbox.combination(p,mission));
+  const selection=i=>JSON.stringify(replies.map(r=>[r.id,i,r.stamp]));
+  const quoted=missions.canvasLines(p,selection(0),desk);
+  const menuSettings=replies.map(r=>{
+    const suggestion=suggestions.find(s=>s.sourceTask===r.id);
+    const {field,patch}=row.changes.find(c=>c.key===suggestion.key);
+    return {field,value:field==='style'?patch.style.source:patch[field]};
+  });
+  assert.deepEqual(quoted.settings,menuSettings);
+  assert.deepEqual(film?quoted.take.plan:quoted.take.data,film?row.picture.plan:row.picture.data);
+  assert.equal(missions.canvasLines(p,selection(0),film?'level':'scene').settings,undefined);
+  assert.equal(missions.canvasLines(p,selection(1),desk).settings,undefined);
+  assert.equal(missions.canvasLines(p,selection(0)).settings,undefined);
+  assert.throws(()=>missions.canvasLines(other,selection(0),desk));
   const path=base+starterPath(subject,'mission.'+mission);
   const feed=await (await send(base+'/canvas')).text();
   assert.ok(feed.includes(path.replaceAll('&','&amp;')));
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const ctx=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+  const page=await ctx.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(10000);
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const workshop=await ctx.newPage();
+  workshop.setDefaultTimeout(8000);
+  workshop.on('pageerror',e=>errors.push(e.message));
+  await workshop.goto(origin+base+(film?'/film-stage':'/levels')+'?lines='+encodeURIComponent(selection(0)));
+  const viewDraft=workshop.locator(film?'[data-film-stage]:not([inert])':'[data-lv-game]:not([inert])');
+  const panel=viewDraft.locator(film?'[data-fs-advice]':'[data-lv-advice]');
+  await panel.waitFor();
+  assert.match(await panel.locator('summary').innerText(),/First pass/);
+  for(const [i,{field,value}] of menuSettings.entries()){
+    if(film)await panel.locator('[data-fs-line-index]').nth(i).tap();
+    const btn=panel.locator('article').nth(i).locator(film?'[data-fs-try]':'[data-lv-try]');
+    const control=viewDraft.locator(film?(field==='style'?'[data-fs-style]':'[data-fs-plan="'+field+'"]'):'[data-lv-setting="'+field+'"]');
+    const before=await control.inputValue();
+    assert.notEqual(before,String(value));
+    await btn.tap();
+    assert.equal(await control.inputValue(),String(value));
+    if(film)await panel.locator('[data-fs-undo-setting]').tap();
+    else await btn.tap();
+    assert.equal(await control.inputValue(),before);
+  }
+  await workshop.close();
   await page.goto(origin+base+'/inbox/'+mission);
   const returned=page.locator('[data-crew-inbox]');
   assert.equal(await returned.locator('.ci-stream li').count(),3);

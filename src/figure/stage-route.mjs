@@ -198,7 +198,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       story=stageStory(store.storyLab,p,query.get('decision'));
       plan=blockingFor(story);
     }else if(!id&&!take&&query.has('lines')&&query.size===1+Number(query.has('opening'))){
-      advice=store.missions.canvasLines(p,query.get('lines'));
+      advice=store.missions.canvasLines(p,query.get('lines'),'scene');
       if(advice.option||query.has('opening')){
         advice.take={type:'film',frame:0,...openingSetup(advice,query.get('opening')??'cues')};
       }
