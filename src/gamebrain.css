@@ -604,6 +604,7 @@ body:has(.ip-game[open]) {overflow:hidden}
 .ip-game iframe {display:block;width:100%;height:100%;border:0}
 .ip-start .ip-controls button:hover {border-color:var(--accent)}
 .ip-start .ip-controls span {font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ip-decide {display:flex;align-items:flex-start;flex-direction:column;gap:.5rem}
 .ip-start .ip-next {min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.85rem}
 .ip-start label,.ip-start select {display:block;width:100%;margin:0}
 .ip-start label span {font-size:.93rem;font-weight:550;color:#a8e5d6}

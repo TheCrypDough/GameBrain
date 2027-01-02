@@ -1,5 +1,6 @@
 import {viewFrame} from './view-frame.js';
 
+let pick=document.querySelector('[data-ip-pick]');
 const saved=document.querySelector('[data-saved-picture]');
 const form=saved??document.querySelector('[data-first-picture]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
@@ -44,9 +45,11 @@ async function select(position=0){
   view=null;
   const {picture,label,summary,tip,href}=JSON.parse(choice.selectedOptions[0].dataset.setup);
   if(saved){
-    const link=active.querySelector('[data-piece-go]');
-    link.href=href;
-    link.textContent='Open '+label+' →';
+    if(!pick){
+      const link=active.querySelector('[data-piece-go]');
+      link.href=href;
+      link.textContent='Open '+label+' →';
+    }
     remembered().label=label;
   }
   get('summary').textContent=summary;
@@ -171,14 +174,30 @@ function remembered(){
 // with an existing save retain their own first action. Keep the ordinary
 // editor link usable before loading and if a preview request fails.
 async function showPiece(){
-  const next=document.querySelector('[data-piece-view]:not([hidden])');
+  const panels=[...document.querySelectorAll('[data-piece-view]')];
+  const next=panels.find(el=>!el.hidden)??pick?.selectedOptions[0];
   if(next===active)return;
   pause();
   controller?.abort();
   if(active&&view)remembered().frame=frame;
+  if(pick&&panels.length){
+    // The private save assigns IDs in the reviewed order. Carry only
+    // editor labels and positions, and ask for fresh settings with the rule.
+    for(const option of pick.options){
+      const url=panels[Number(option.value)]?.dataset.ipUrl;
+      if(url&&recalled.has(option.dataset.ipUrl))recalled.set(url,recalled.get(option.dataset.ipUrl));
+    }
+    for(const element of form.querySelectorAll('[data-ip-trial]'))element.remove();
+    pick=null;
+  }
   view=null;
-  form.hidden=true;
+  form.hidden=!pick;
   host.replaceChildren();
+  host.hidden=controls.hidden=choice.disabled=true;
+  get('title').textContent='Preview in';
+  choice.replaceChildren();
+  get('summary').textContent=get('tip').textContent='';
+  status.textContent='Preparing preview…';
   active=next;
   if(!next?.dataset.ipUrl)return;
   controller=new AbortController();
@@ -190,18 +209,23 @@ async function showPiece(){
     const {rows,title}=await result.json();
     if(signal.aborted)return;
     next.querySelector('[data-ip-error]')?.remove();
-    get('title').textContent=title+' · Start in';
+    get('title').textContent=pick&&pick.options.length>1?'Preview in':title+' · Start in';
+    choice.disabled=false;
     choice.replaceChildren(...rows.map((row,i)=>{
       const option=new Option(row.label,String(i));
       option.dataset.setup=JSON.stringify(row);
       return option;
     }));
     choice.selectedIndex=Math.max(0,rows.findIndex(row=>row.label===previous.label));
-    next.querySelector('.is-actions').before(form);
+    if(!pick)next.querySelector('.is-actions').before(form);
     form.hidden=false;
     await select(previous.frame??0);
   }catch{
     if(signal.aborted)return;
+    if(pick){
+      status.textContent='Preview unavailable. Reopen the idea or review the plan below.';
+      return;
+    }
     if(!next.querySelector('[data-ip-error]')){
       const note=document.createElement('p');
       note.dataset.ipError='';
@@ -211,7 +235,15 @@ async function showPiece(){
     }
   }
 }
-window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden)select(frame)});
+if(pick){
+  // An untouched preview must not change the default (e.g. book first).
+  const engaged=()=>{if(pick)pick.dataset.engaged=''};
+  pick.onchange=()=>{engaged();showPiece()};
+  choice.addEventListener('change',engaged);
+  controls.addEventListener('click',engaged);
+  controls.addEventListener('input',engaged);
+}
+window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden&&choice.selectedOptions.length)select(frame)});
 if(saved){
   document.addEventListener('idea-piece',showPiece);
   showPiece();

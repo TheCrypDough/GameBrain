@@ -376,6 +376,83 @@ test('a shared rule preserves the distinct settings of the film and game and rou
   assert.equal((await send(path(game).replace(base(p),base(other)).replace(plan.id,id))).status,404);
 });
 
+test('a temporary shared preview is private, scoped to one visible piece and expires at save',async t=>{
+  const {store,send}=await studio(t);
+  const p=make(store,'A book. A film with two guards on a rooftop. A stealth game in the forest. Private phrase 441.');
+  const url=base(p)+'/production/first?proposal=';
+  const html=await (await send(base(p)+'/idea')).text();
+  const seed=html.match(/name="seed" value="([a-f0-9]{64})"/u)[1];
+  const before=url+seed;
+  const frame=await send(before+'&piece=1');
+  assert.equal(frame.status,200);
+  assert.match(frame.headers.get('cache-control'),/no-store/u);
+  const menu=await frame.json();
+  assert.equal(menu.title,'Film');
+  assert.equal(menu.rows[0].picture.plan.set,'terrace');
+  assert.ok(menu.rows.every(x=>!x.href));
+  assert.ok(!JSON.stringify(menu).includes('Private phrase'));
+  assert.equal((await send(before+'&piece=1&option=0')).status,400);
+  assert.equal((await send(before+'&piece=0')).status,404);
+  assert.equal((await send(before+'&piece=99')).status,404);
+  for(const extra of ['','&piece=01','&piece=1&piece=2','&piece=1&option=0&option=1','&piece=1&draft=1'])
+    assert.equal((await send(before+extra)).status,400);
+  const game=before+'&piece=2';
+  assert.equal((await send(game+'&option=0')).status,200);
+  const other=make(store,'A film. A game.');
+  assert.equal((await send(game.replace(p,other))).status,409);
+  assert.ok(!store.production.latest(p));
+  assert.equal((await send(base(p)+'/production/start',{id:uuid(),seed,rule:''})).status,303);
+  assert.equal((await send(game)).status,409);
+  assert.equal((await send(game+'&option=0')).status,409);
+});
+
+test('previewing different parts of a pitch keeps the chosen editor and frame through a shared save',
+  {skip:!chrome,timeout:48000},async t=>{
+  const {store,origin,accessKey}=await studio(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(10000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const el=s=>page.locator(s),errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()==='POST'||!r.url().startsWith(origin+'/'))posts.push(r.url())});
+  const p=make(store,'A book. An anime film on the moonlit rooftop. A stealth game in a forest.');
+  const ready=async()=>{
+    await el('[data-ip-controls]:not([hidden])').waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  };
+  await page.goto(origin+base(p)+'/idea');
+  await ready();
+  const pick=el('[data-ip-pick]'),choose=el('[data-ip-choice]'),clock=el('[data-ip-clock]');
+  assert.equal(await pick.locator('option').count(),2);
+  await el('[name=rule]').fill('Keep the moon visible.');
+  await choose.selectOption({label:'Film stage'});
+  await ready();
+  await el('[data-ip-scrub]').press('End');
+  const last=await clock.innerText();
+  await pick.selectOption({label:'Game'});
+  await ready();
+  await el('[data-ip-try]').tap();
+  await page.frameLocator('[data-ip-game] iframe').locator('[data-lv-stats]').waitFor();
+  await el('[data-ip-back]').tap();
+  await pick.selectOption({index:0});
+  await ready();
+  assert.equal(await clock.innerText(),last);
+  assert.equal(await el('[name=rule]').inputValue(),'Keep the moon visible.');
+  assert.deepEqual(posts,[]);
+  assert.ok(!store.production.latest(p));
+  await el('[data-start-together] button').tap();
+  await el('[data-piece-view]:not([hidden]) [data-ip-controls]:not([hidden])').waitFor();
+  assert.equal(await pick.count(),0);
+  assert.equal(await choose.locator('option:checked').innerText(),'Film stage');
+  assert.equal(await clock.innerText(),last);
+  assert.match(await el('[data-piece-view]:not([hidden]) [data-piece-go]').getAttribute('href'),/film-stage\?startPiece=/u);
+  assert.equal(store.production.latest(p).outputs.length,3);
+  assert.deepEqual(posts,[origin+base(p)+'/production/start']);
+  assert.deepEqual(errors,[]);
+});
+
 test('changing pieces keeps the private rule and the last editor and frame for each piece',
   {skip:!chrome,timeout:60000},async t=>{
   const {store,origin,accessKey}=await studio(t);
