@@ -1,3 +1,4 @@
+import {readView,viewLabel} from './look.mjs';
 import {inspect} from './inspect.js';
 
 // Preview the two placements, not the reference plan or the newest take.
@@ -114,15 +115,15 @@ export function footage(dialog){
       status.textContent='The decision changed. Reopen it before adding these times.';
       return;
     }
-    const timing=tracks.map(t=>'Shot '+t.pick.value+' +'+seconds(t.time.valueAsNumber)).join(' → ')+'.';
-    const text=[note.value.trimEnd(),timing].filter(Boolean).join('\n');
-    if(text.length>note.maxLength){
-      status.textContent='Shorten the reason to leave room for the two times.';
-      return;
-    }
+    const field=target.querySelector('[name=watch]');
+    const token=[a.pick.value,b.pick.value,a.time.value,b.time.value,...lens.capture()].join('/');
+    const v=readView(token);
+    if(!v||!field)return;
+    field.value=token;
+    target.querySelector('[data-attachment]').textContent=viewLabel(v);
+    target.querySelector('[data-draft-view]').hidden=false;
     target.open=true;
-    note.value=text;
-    note.dispatchEvent(new Event('input',{bubbles:true}));
+    field.dispatchEvent(new Event('input',{bubbles:true}));
     dialog.close();
     note.focus();
   };
@@ -134,12 +135,24 @@ export function footage(dialog){
   };
   return button=>{
     target=button.closest('.mc-change')?.querySelector('[data-mc-form]');
-    original=button.dataset.checkFootage;
-    if(original)[a.pick.value,b.pick.value]=original.split(',');
+    const token=button.dataset.recall??(button.hasAttribute('data-review-draft')?target.querySelector('[name=watch]').value:null);
+    const v=readView(token);
+    const choices=v?[v.a,v.b]:button.dataset.checkFootage?button.dataset.checkFootage.split(','):null;
+    const positions=v?[v.t,v.u]:[];
+    if(token!=null&&!v||choices&&!tracks.every((t,i)=>{
+      const option=Array.from(t.pick.options).find(o=>o.value===choices[i]);
+      return option&&(!v||positions[i]<option.dataset.end-option.dataset.start);
+    })){
+      button.textContent='Reload the page and check both pins';
+      return;
+    }
+    if(choices)[a.pick.value,b.pick.value]=choices;
     else{a.pick.selectedIndex=0;b.pick.selectedIndex=1}
+    original=pair();
     lens.reset(true);
+    if(v)lens.restore(...v.lens);
     dialog.showModal();
     dialog.scrollTop=0;
-    for(const t of tracks)load(t);
+    for(const [i,t] of tracks.entries())load(t,positions[i]);
   };
 }

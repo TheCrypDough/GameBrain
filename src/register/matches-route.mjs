@@ -5,7 +5,7 @@ export async function matchRoute([,p,id,v],tools){
   const root='/studio/projects/'+p,base=root+'/content/matches',project=store.project(p);
   const version=Number(v),path=id?base+'/'+id+'/'+v:base;
   if(request.method==='POST'&&id&&!query.size){
-    const fields=await formData(request,12288,['request','intent','reason','picks','prior','earlier','later','asset']);
+    const fields=await formData(request,12288,['request','intent','reason','picks','prior','earlier','later','asset'],['watch']);
     check();
     const note=store.matches.save(p,id,version,fields);
     const choices=fields.picks.split(',').map(value=>'set='+value);

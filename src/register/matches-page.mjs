@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {kinds} from './store.mjs';
 import {comparisonTools} from './takes-page.mjs';
+import {readView,viewLabel} from './look.mjs';
 import {intents} from './matches.mjs';
 import {invite,overview,progress} from './progress.mjs';
 
@@ -75,7 +76,7 @@ function footage(view,e){
         </div>
         <div class="mc-bar mc-boundary">
           <button type="button" class="quiet" data-boundary aria-label="End of A and start of B">End A · Start B</button>
-          <button type="button" class="action" data-stamp hidden aria-label="Add times to reason">Add times</button>
+          <button type="button" class="action" data-stamp hidden>Attach view</button>
         </div>
         <small role="status" data-ready></small>
         <small>Times start at each trim. Light and framing also affect Difference.</small>
@@ -86,6 +87,15 @@ function footage(view,e){
 function comparison(view,c,e){
   const {code,reason,from,to,previous,group,history}=c;
   const last=history[0],root=view.root;
+  const playable=view.available&&ready(from)&&ready(to);
+  const watch=playable&&readView(last?.watch)?last.watch:'';
+  const replay=row=>{
+    const moment=readView(row.watch);
+    if(!moment)return '';
+    return `<div class="mc-links mc-watch"><span>${e(viewLabel(moment))}</span>
+      ${playable?`<button class="quiet" type="button" data-recall="${e(row.watch)}">Reopen view</button>`:
+        '<small>Check both project pins to reopen this view.</small>'}</div>`;
+  };
   const repair=target(root,slot(view,to))+'&amp;copy='+to.set.id+'&amp;restore='+from.set.id+'&amp;family='+code+'#ref-work';
   const pair=(s,rows)=>`<section><a href="${setLink(root,s.set.id)}">${sequence(s,e)}</a>
     <small>${s.take?.reference_id===s.set.id?s.take.slate:'Plan'} · Set v${s.set.version}</small>
@@ -94,21 +104,30 @@ function comparison(view,c,e){
     <div class="mc-bar"><h3>${code} · ${reason}</h3><strong data-result="${last?.intent||'open'}">${last?intents[last.intent]:'To review'}</strong></div>
     <div class="mc-pair">${pair(from,previous)}${pair(to,group)}</div>
     <div class="mc-links">
-      ${view.available&&ready(from)&&ready(to)?`<button class="quiet" type="button" data-check-footage="${from.number},${to.number}">Check footage · ${from.number} → ${to.number}</button>`:''}
+      ${playable?`<button class="quiet" type="button" data-check-footage="${from.number},${to.number}">Check footage · ${from.number} → ${to.number}</button>`:''}
       ${c.repair?`<a href="${repair}" data-repair>Try the earlier reference in shot ${to.number} →</a>`:
         '<span>Review the set to check missing or multiple files before replacing a reference.</span>'}
       <a href="${root}/content/takes/${view.board.id}/${view.board.version}/${to.shot.id}">Compare takes</a>
     </div>
-    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p><a href="${root}/decisions?shot=match.${last.id}">Directing rule →</a>`:''}
+    ${last?`<p id="decision-${last.id}" class="mc-note" dir="auto">${e(last.reason)}</p>${replay(last)}<a href="${root}/decisions?shot=match.${last.id}">Directing rule →</a>`:''}
     <details data-mc-form ${last?'':'open'}><summary>${last?'Update decision':'Was this intentional?'}</summary>
       <form method="post" action="${view.path}">
         ${inputs({request:randomUUID(),prior:last?.id||'',earlier:from.set.id,later:to.set.id,asset:code,picks:view.picks.join(',')})}
         <label>Decision<select name="intent">${Object.entries(intents).map(([k,v])=>option(k,v,last?.intent??'check',e)).join('')}</select></label>
         <label>Reason<textarea name="reason" rows="2" maxlength="400" required placeholder="The storm starts here. The hem should be wet.">${e(last?.reason||'')}</textarea></label>
-        <button class="quiet">Save decision</button><output role="status"></output>
+        ${playable?`<div class="mc-watch" data-draft-view${watch?'':' hidden'}>
+          <input type="hidden" name="watch" value="${e(watch)}">
+          <span data-attachment role="status">${watch?e(viewLabel(readView(watch))):''}</span>
+          <div class="mc-links">
+            <button class="quiet" type="button" data-review-draft>Review</button>
+            <button class="quiet" type="button" data-copy-times>Add times to reason</button>
+            <button class="quiet" type="button" data-detach>Remove view</button>
+          </div>
+        </div>`:''}
+        <button class="quiet" type="submit">Save decision</button><output role="status"></output>
       </form></details>
     ${history.length>1?`<details><summary>Earlier decisions · ${history.length-1}</summary><ol>
-      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p><a href="${root}/decisions?shot=match.${row.id}">Directing rule →</a></li>`).join('')}</ol></details>`:''}
+      ${history.slice(1).map(row=>`<li class="mc-note" id="decision-${row.id}">${row.saved.slice(0,10)} · ${intents[row.intent]}<p dir="auto">${e(row.reason)}</p>${replay(row)}<a href="${root}/decisions?shot=match.${row.id}">Directing rule →</a></li>`).join('')}</ol></details>`:''}
   </article>`;
 }
 function appearances(view,e){

@@ -29,6 +29,10 @@ export function shotSource(db,p,token,related=false){
     FROM shot_take_review r JOIN shot_take t ON t.id=r.take_id WHERE t.project_id=? AND r.id=?`).get(p,id):
     db.prepare('SELECT * FROM shot_match_note WHERE project_id=? AND id=?').get(p,id);
   if(!row)throw missing();
+  if(!take){
+    const view=db.prepare('SELECT watch FROM shot_match_view WHERE note=?').get(id);
+    if(view)row.watch=view.watch;
+  }
   // Digest only immutable source data. Later notes and superseding private
   // decisions must never rewrite a prior observation or its link.
   const digest=createHash('sha256').update(JSON.stringify([p,token,row])).digest('hex');

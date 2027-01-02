@@ -1,4 +1,5 @@
 import {StudioError,choice,required} from '../studio-fields.mjs';
+import {readView} from './look.mjs';
 import {kinds} from './store.mjs';
 import {shootIndex,shootProgress} from './shoot-index.mjs';
 
@@ -24,6 +25,22 @@ export const matchSchema=`
   CREATE INDEX IF NOT EXISTS use_on_board ON shot_take_use(board,placed);
   PRAGMA user_version=268;
 `;
+// Keep the shape of old notes stable for directing rules that already
+// identify them by digest. No bookmark is inferred from free text.
+export const viewSchema=`
+  CREATE TABLE IF NOT EXISTS shot_match_view(
+    note TEXT PRIMARY KEY REFERENCES shot_match_note(id),
+    watch TEXT NOT NULL CHECK(length(watch) BETWEEN 1 AND 64)
+  ) STRICT;
+  PRAGMA user_version=278;
+`;
+function validateView(watch,{from,to}){
+  const v=readView(watch);
+  const inside=(s,n)=>s.shot.video&&n<s.shot.video.end-s.shot.video.start;
+  check(v&&v.a===String(from.number)&&v.b===String(to.number)&&inside(from,v.t)&&inside(to,v.u),
+    'Attach a view inside the two trims for this change.');
+  check(!from.missingPin&&!to.missingPin,'Re-pin both clips before attaching the view.',409);
+}
 export const intents={check:'Still checking',change:'Intentional change',fix:'Needs repair'};
 const valid=id=>typeof id==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u.test(id);
 const conflict=()=>new StudioError('This comparison changed. Reopen the matching shots before saving.',409);
@@ -119,8 +136,8 @@ export function matchStore(db,write,{storyboards,register,refs}){
       return {shot,number:i+1,available,set,groups,checks,take,missingPin,...progress.get(shot.id)};
     });
     const notes=new Map();
-    const history=db.prepare(`SELECT * FROM shot_match_note
-      WHERE project_id=? AND board=? AND version=? ORDER BY rowid DESC`).all(p,id,version);
+    const history=db.prepare(`SELECT n.*,v.watch FROM shot_match_note n LEFT JOIN shot_match_view v ON v.note=n.id
+      WHERE n.project_id=? AND n.board=? AND n.version=? ORDER BY n.rowid DESC`).all(p,id,version);
     for(const note of history){
       const k=key(note.earlier,note.later,note.asset);
       if(!notes.has(k))notes.set(k,[]);
@@ -141,18 +158,21 @@ export function matchStore(db,write,{storyboards,register,refs}){
       const current=open(p,id,version,picks);
       const change=current.changes.find(c=>c.from.set.id===earlier&&c.to.set.id===later&&c.code===asset);
       check(change,'Choose two consecutive appearances of this asset.',409);
-      const existing=db.prepare('SELECT * FROM shot_match_note WHERE id=?').get(request);
+      const watch=fields.watch===undefined||fields.watch===''?null:fields.watch;
+      const existing=db.prepare('SELECT n.*,v.watch FROM shot_match_note n LEFT JOIN shot_match_view v ON v.note=n.id WHERE n.id=?').get(request);
       if(existing){
         if(existing.project_id!==p||existing.board!==id||existing.version!==version||existing.earlier!==earlier||
           existing.later!==later||existing.asset!==asset||existing.intent!==intent||existing.reason!==reason||
-          existing.prior!==(prior||null)||existing.picks!==JSON.stringify(picks))throw conflict();
+          existing.prior!==(prior||null)||existing.watch!==watch||existing.picks!==JSON.stringify(picks))throw conflict();
         return existing.id;
       }
+      if(watch!==null)validateView(watch,change);
       const recent=change.history[0];
       if((recent?.id||'')!==prior)throw conflict();
       db.prepare('INSERT INTO shot_match_note VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(request,p,id,version,earlier,later,asset,JSON.stringify(picks),prior||null,(recent?.revision??0)+1,
           intent,reason,new Date().toISOString());
+      if(watch!==null)db.prepare('INSERT INTO shot_match_view VALUES (?,?)').run(request,watch);
       return request;
     });
   }

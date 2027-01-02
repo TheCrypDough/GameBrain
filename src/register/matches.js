@@ -1,9 +1,40 @@
+import {readView} from './look.mjs';
+
 const room=document.querySelector('[data-shot-matches]');
 const screen=room.querySelector('[data-footage]');
 if(screen){
   let ready;
   room.addEventListener('click',async event=>{
-    const button=event.target.closest('[data-check-footage]');
+    const action=event.target.closest('[data-copy-times],[data-detach]');
+    if(action){
+      if(action.disabled)return;
+      const draft=action.closest('[data-draft-view]'),form=action.form;
+      const field=form.elements.watch,note=form.elements.reason,status=form.querySelector('output');
+      if(action.hasAttribute('data-detach')){
+        field.value='';
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        draft.hidden=true;
+        status.textContent='View removed from draft.';
+      }else{
+        const v=readView(field.value);
+        if(!v)return;
+        const at=(n,ms)=>'Shot '+n+' +'+(ms/1000).toFixed(3)+' s';
+        const line=at(v.a,v.t)+' → '+at(v.b,v.u)+'.';
+        const before=note.value.trimEnd();
+        if(before.split('\n').at(-1)===line){note.focus();return}
+        const text=[before,line].filter(Boolean).join('\n');
+        if(text.length>note.maxLength){
+          status.textContent='Shorten the reason to leave room for the two times.';
+          return;
+        }
+        note.value=text;
+        note.dispatchEvent(new Event('input',{bubbles:true}));
+        status.textContent='';
+      }
+      note.focus();
+      return;
+    }
+    const button=event.target.closest('[data-check-footage],[data-recall],[data-review-draft]');
     if(!button||button.disabled||screen.open)return;
     ready??=import('./footage.js').then(({footage})=>footage(screen));
     try{
@@ -92,7 +123,7 @@ if(choose){
     const card=form.closest('.mc-change');
     const fields=new URLSearchParams(new FormData(form));
     busy=true;
-    const controls=[...form.elements,...card.querySelectorAll('[data-check-footage]')];
+    const controls=[...form.elements,...card.querySelectorAll('[data-check-footage],[data-recall]')];
     for(const el of controls)el.disabled=true;
     try{
       const response=await fetch(form.action,{method:'POST',body:fields,mode:'same-origin'});
