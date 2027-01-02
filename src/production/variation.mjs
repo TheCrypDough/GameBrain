@@ -1,3 +1,4 @@
+import {levelVariations,ruleVariations} from './play-variations.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {StudioError} from '../studio-fields.mjs';
 import {lights,sets} from '../figure/stage.mjs';
@@ -9,6 +10,8 @@ import {landFields} from '../landscape/plan.mjs';
 // Every variation starts with the same immutable starter. The browser
 // gets a small patch to try. A file or editor uses the Studio's own menu.
 export function variations(picture){
+  if(picture.kind==='level')return levelVariations(picture);
+  if(picture.kind==='rules')return ruleVariations(picture);
   const rows=[];
   function group(part,field,name,options,check,make=value=>value,current=picture[part][field]){
     for(const [id,label] of Object.entries(options)){

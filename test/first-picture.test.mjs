@@ -5,6 +5,7 @@ import {chromium} from 'playwright-core';
 import {studio} from './fixtures/scene-studio.mjs';
 import {firstPictures} from '../src/production/first-pass.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
 import {landKind} from '../src/landscape/plan.mjs';
 import {pieceChoices,fromPiece} from '../src/production/starters.mjs';
 
@@ -206,7 +207,51 @@ test('the rules and specialist match a named genre without disclosing the brief'
   ])assert.equal(firstPictures(store,store.studioIdea(make(store,brief))).rows[0].label,label);
 });
 
-test('play a late entry on a phone, then open its exact settings and reset to the pitch',
+test('each game variation has one rule and reaches the same local player, file and private editor',async t=>{
+  const {store,send}=await studio(t);
+  const p=make(store,'A playable film with a squad of two units. A signal room with two switches. Private plot 9416.');
+  const {rows,id,revision}=firstPictures(store,store.studioIdea(p));
+  const games=rows.filter(row=>['level','rules'].includes(row.picture.kind));
+  assert.equal(games.length,12);
+  const start=base(p)+'/production/first';
+  const result=await send(start,{id,revision,option:'0'});
+  assert.equal(result.status,303);
+  const plan=store.production.latest(p),piece=plan.outputs[0].id;
+  const home=base(p)+'/production/'+plan.id+'/'+piece+'/setup';
+  const saved=await (await send(home)).json();
+  for(const row of games){
+    const index=rows.indexOf(row),{genre,kind}=row.picture;
+    const level=kind==='level',editor=level?'levels':'rules';
+    assert.ok(row.changes.length>=2,genre);
+    assert.equal(new Set(row.changes.map(c=>c.key)).size,row.changes.length);
+    const original=level?row.picture.data:row.picture.game.settings;
+    for(const {key,part,patch,check} of row.changes){
+      const updated={...row.picture[part],...patch};
+      const settings=level?updated:updated.settings;
+      assert.equal(Object.keys(original).filter(k=>JSON.stringify(original[k])!==JSON.stringify(settings[k])).length,1,key);
+      if(genre==='squad')assert.ok(settings.lanes<=2);
+      assert.ok(check.length>20);
+      const draft=fromPiece(store,p,piece+'~'+key,editor,genre);
+      assert.deepEqual(draft[part],updated,key);
+      assert.equal(draft.back.piece,piece);
+    }
+    const {key,part,patch}=row.changes.at(-1);
+    const expected={...row.picture[part],...patch};
+    const entry=saved.rows[index].changes.find(c=>c.key===key);
+    assert.equal((await send(entry.href)).status,200,entry.href);
+    for(const mode of ['option','offline']){
+      const reply=await send(home+'?'+mode+'='+index+'~'+key);
+      assert.equal(reply.status,200,key);
+      const html=await reply.text();
+      assert.doesNotMatch(html,/Private plot|"solution":/u);
+      const match=html.match(level?/data-lv-game="([^"]+)"/u:/data-gb-play="([^"]+)"/u);
+      const actual=JSON.parse(match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'));
+      assert.deepEqual(actual,level?levelKind(genre).pack(expected):expected,key);
+    }
+  }
+});
+
+test('play a late entry on a phone, reset to the chosen variation and change game',
   {skip:!chrome,timeout:35000},async t=>{
   const {store,origin,accessKey}=await studio(t),p=make(store,'A game with eight gates. A puzzle with five lights.');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
@@ -220,18 +265,28 @@ test('play a late entry on a phone, then open its exact settings and reset to th
   await el('[data-ip-frame] svg').waitFor();
   assert.match(await el('[data-ip-summary]').innerText(),/5 lights/);
   await el('[data-ip-choice]').selectOption('14');
+  await el('[data-ip-variation]').selectOption('racinggates-2');
+  assert.match(await el('[data-ip-summary]').innerText(),/8 → 7/u);
+  await el('[data-ip-compare]').tap();
+  assert.equal(await el('[data-ip-variation]').inputValue(),'');
+  await el('[data-ip-compare]').tap();
   await el('[data-ip-try]').tap();
   const frame=page.frameLocator('[data-ip-game] iframe');
   await frame.locator('[data-move=A]').tap();
-  assert.equal(await frame.locator('[data-rp=measure]').innerText(),'1 / 8 gates');
+  assert.equal(await frame.locator('[data-rp=measure]').innerText(),'1 / 7 gates');
   assert.ok(!store.production.latest(p));
   await el('[data-ip-back]').tap();
   await el('[data-first-picture] [type=submit]').tap();
   await el('[name=gates]:enabled').waitFor();
-  assert.equal(await el('[name=gates]').inputValue(),'8');
+  assert.equal(await el('[name=gates]').inputValue(),'7');
   await el('[name=gates]').fill('4');
   await el('[data-rp-adjust] [type=reset]').tap();
-  assert.equal(await el('[name=gates]').inputValue(),'8');
+  assert.equal(await el('[name=gates]').inputValue(),'7');
+  await page.getByText('Change game',{exact:true}).tap();
+  await el('a[href*="challenge?genre=puzzle"]').first().tap();
+  await el('[name=target]:enabled').waitFor();
+  assert.equal((await el('[name=target]:enabled').inputValue()).length,5);
+  assert.ok(!page.url().includes('racinggates'));
   assert.equal(store.workflows.history(p).items.length,0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);

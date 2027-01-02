@@ -7472,6 +7472,8 @@ For an animation or a shared plan, save the optional rule first. For example, tr
 
 Pick a frame you care about, then choose **Try a variation**. On **Film stage**, try a different finish such as Anime, Comic print or Neon future. Compare the expression in the same pose. Or check the lighting or a vertical crop. **Cel Studio** lets you change the action, palette or number of frames per drawing. On a landscape, try sunset, wind or a snowstorm on the same route.
 
+In any of the twelve games, change one rule or setting. Give a platformer a higher jump, put another patrol on the route or change the number of gates in the race. The hint gives you something specific to try. Start the player again to compare from the beginning.
+
 Choose **Show original** to switch back. The button lets you return to your other option. Each variation starts from your pitch and changes one setting. The visual styles are previews with stand-ins. Use the full editor for final assets, lighting and motion.
 
 The active version is the one you play, download or open in the editor. Save the version in that editor to keep it with your project. Your original plan stays as written. Switching variations resets the video trim, so download or pin a rendered clip you want to keep first.

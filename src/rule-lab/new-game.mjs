@@ -39,7 +39,7 @@ export async function newGame(project,{request,response,query,store,check,formDa
   if(request.method!=='GET')throw new StudioError('Open the game editor.',405);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
   const {game,back}=setup();
-  return page(response,render({project,tune:{key,game,back,piece:query.get('piece'),request:randomUUID()}}));
+  return page(response,render({project,tune:{key,game,back,piece:query.get('piece')?.split('~')[0],request:randomUUID()}}));
 }
 
 function field({name,label,min,max,length,hint},value,e){

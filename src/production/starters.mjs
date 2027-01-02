@@ -3,6 +3,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
+import {challenge} from '../rule-lab/starter.mjs';
+import {levelKind} from '../levels/kinds.mjs';
 import {challengeSetup} from '../rule-lab/pitch.mjs';
 import {challenges} from '../rule-lab/starter.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
@@ -61,6 +63,14 @@ export function fromPiece(store,target,key,editor,genre){
     const original=preparedChoices(saved,selected,part).find(c=>c.preview.kind===kind&&c.preview.genre===genre);
     if(!original)throw new StudioError('Choose a variation for this piece.');
     const view=changePicture(original.preview,variant);
+    if(kind==='rules')return {...challenge(genre,view.game.settings),back};
+    if(kind==='level'){
+      const level=levelKind(genre);
+      const data=level.readLevel(view.data);
+      const labels=Object.entries(level.options).filter(([k])=>original.preview.data[k]!==data[k]||data[k]!==level.initial[k])
+        .map(([k,[label]])=>label+' · '+data[k]);
+      return {data,genre,labels,back};
+    }
     const summary=variationSummary(view);
     if(kind==='scene')return {a:view.a,b:view.b,plan:view.plan,labels:[summary],back};
     if(kind==='drawing')return {...view.study,back};
