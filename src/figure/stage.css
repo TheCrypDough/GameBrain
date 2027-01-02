@@ -4,6 +4,17 @@
 .film-stage .fs-cutaway h2 {font-size:clamp(1.12rem,3vw,1.56rem);line-height:1.15;margin:0}
 .fs-in-grid {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(278px,1fr);align-items:start;gap:22px}
 .film-stage .fs-cutaway canvas {display:block;max-height:61dvh;max-width:100%;width:auto;height:auto;border-radius:7px;margin:auto;object-fit:contain;background:#0e1313}
+.fs-in-check{margin-top:8px;display:grid;gap:4px;min-width:0}
+.fs-in-check label{display:block}
+.fs-in-check output{color:var(--mint);font-variant-numeric:tabular-nums}
+.fs-in-check input{display:block;min-height:35px;margin:0;width:100%;accent-color:var(--mint)}
+.fs-in-check>div{display:flex;flex-wrap:wrap;gap:5px}
+.fs-in-check button{min-height:44px;flex:1 1 auto}
+.film-stage .fs-cutaway canvas[data-in-meter]{width:100%;height:20px;border-radius:3px}
+.film-stage .fs-cutaway .fs-in-check [hidden]{display:none}
+.film-stage .fs-cutaway [data-in-step]{color:var(--mint)}
+.film-stage .fs-cutaway .fs-in-check p:empty{display:none}
+.fs-in-grid>div:first-child{min-width:0}
 .fs-in-tools {display:grid;gap:11px;min-width:0}
 .fs-in-tools label {min-width:0;display:block}
 .fs-in-tools :is(select,button,input) {display:block;width:100%;max-width:100%;min-height:44px}

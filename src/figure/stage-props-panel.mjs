@@ -78,6 +78,16 @@ export function cutawayPanel(options){
       <div>
         <canvas data-in-view aria-label="Preview of the cutaway"></canvas>
         <p data-in-read role="status"></p>
+        <div class="fs-in-check">
+          <label>Preview <output data-in-at></output>
+            <input type="range" min="1" max="1" value="1" data-in-frame>
+          </label>
+          <canvas data-in-meter aria-hidden="true" hidden width="960" height="40"></canvas>
+          <p data-in-step></p>
+          <div><button type="button" data-in-scan>Check movement</button>
+            <button type="button" data-in-worst hidden>Most blocked</button></div>
+          <p role="status" data-in-summary></p>
+        </div>
       </div>
       <div class="fs-in-tools">
         <label>Subject<select data-in-object></select></label>
@@ -87,7 +97,7 @@ export function cutawayPanel(options){
         </div>
         <label>Move around <output data-in-value></output>
           <input type="range" data-in-yaw min="-32" max="32" step="1"></label>
-        <button type="button" data-in-find>Find a clearer angle</button>
+        <button type="button" data-in-find>Find a clearer angle here</button>
         <p data-in-result role="status" hidden></p>
         <label>Duration<select data-in-time></select></label>
         <p>The camera holds this spot even if you move the object later. The scene keeps its timing and sound.</p>

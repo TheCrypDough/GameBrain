@@ -301,7 +301,8 @@ function frameObject(select){
   cutawayDesk(el('insert'),{plan,frame,index:selected,start:clock.shots[selected].start,select,
     measure:i=>draw.objectMark(i),
     angles:(i,fn)=>draw.angles(i,fn),
-    render:trial=>draw(frame,trial,.7,false,mouths),
+    pose:(trial,n)=>draw.poseForSightline(trial,n,mouths),
+    render:(trial,n)=>draw(n,trial,.7,false,mouths),
     restore(){canvas.style.visibility='';paint(true);},
     apply(shots){
       monitor='cut';compare=false;
