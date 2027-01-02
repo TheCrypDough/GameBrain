@@ -40,6 +40,54 @@ async function instance(t) {
   return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects, store};
 }
 
+test('the first pass guide points into an unsaved film, a trim, a drawing and an offline game',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
+  const {origin,accessKey,store}=await instance(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(13000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],sent=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))sent.push(r.url())});
+  const p=store.exploreIdea({requestId:randomUUID(),brief:'A playable film in a signal room at night. Private plot 8712.'});
+  await page.goto(origin+'/studio/projects/'+p+'/idea');
+  const guide=page.locator('.gb-tutor');
+  const ask=async title=>{
+    await page.locator('button.gb-coach').tap();
+    assert.equal(await guide.locator('h2').innerText(),title);
+    assert.doesNotMatch(await guide.innerText(),/8712/);
+    assert.ok(await guide.evaluate(e=>e.scrollWidth<=e.clientWidth));
+  };
+  const point=async selector=>{
+    await guide.getByRole('button',{name:'Show me where'}).tap();
+    assert.ok(await page.locator(selector).evaluate(e=>document.activeElement===e));
+  };
+  const next=()=>guide.locator('[data-next]').tap();
+  await page.locator('[data-ip-movie]').waitFor();
+  await ask('Step inside the shot');
+  await next();
+  await point('[data-ip-movie-first]');
+  await ask('Trim the video');
+  await next();
+  await point('[data-ip-movie-make]');
+  const choose=label=>page.locator('[data-ip-choice]').selectOption({label});
+  await choose('Cel Studio');
+  await page.locator('[data-ip-kind="drawing"]').waitFor();
+  await ask('Find the strongest pose');
+  await point('[data-ip-scrub]');
+  await choose('RPG quest');
+  await page.locator('[data-ip-kind="level"]').waitFor();
+  await ask('Play your first move');
+  await next();
+  await point('[data-ip-download]');
+  assert.deepEqual(sent,[]);
+  assert.deepEqual(errors,[]);
+  assert.ok(!store.production.latest(p));
+});
+
 test('walking into a pitch keeps both shots through save, the offline opening and an unsent question',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
   const {origin,accessKey:key,store}=await instance(t);

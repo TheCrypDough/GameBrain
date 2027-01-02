@@ -7435,6 +7435,17 @@ For an animation or a shared plan, save the optional rule first. For example, tr
 
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
+#### Play or watch the first pass
+
+Try “A playable film in a signal room. Choose between a barred door and a tall window.” In **Film stage**, try **Step inside**. Watch the opening once. The second time, take control early. Try both paths and choose **Back to idea → Compare paths**. The actors, actions and endings are stand-ins. The list of completed paths lasts only on this page. If a direction or team draft is available, you can copy the note into it and edit it before sending.
+
+Open the floating **Guide** over a first pass and choose **Show me where**. It follows the tools on screen. For a drawing, find the pose that gives away the next move. For a game, try one move. The guide and the preview run without a model.
+
+* **To watch** · In a browser with video encoding, open **Make a video** under the stage, drawing or landscape. Move the slider to the first frame you want. Choose **Start here**. Move to the last frame and choose **End here**. Frames 3 through 25 give 23 frames. Choose **Render video** and download the silent MP4 or WebM before you change the trim or starter.
+* **To play** · Use the download below the editor choice. This one HTML file keeps the full starter, including its controls. It works offline. For a game, the player gets that level or challenge. For a moving picture, the player gets the animation, the playable shot, a walk or a race. Trimming a video leaves the interactive file alone.
+
+The downloads leave out project names, the written pitch, team notes and saved work. The visuals can reflect your idea. Review the copy yourself before you share it.
+
 ### Compare two saves
 
 Open one piece and choose a starter. An editor can open with a camera setup, landscape, drawing exercise or level layout based on that piece. Review the controls and make your own changes. Leave **Keep this save with the piece** checked to add a shortcut to this exact version. Clear it for a separate save. Editing a production plan keeps earlier work in reach.
