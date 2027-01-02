@@ -1026,6 +1026,37 @@ export function createContentStore(db, write, project, storyboards, library, can
         return id;
       });
     },
+    // The editor and shelf must offer the same movie. Compare its saved
+    // recipe, not just the cut ID or the last time somebody opened the page.
+    screening(projectId,id,stamp,latest=undefined){
+      if(latest===undefined){
+        const row=db.prepare(`${completedRender} AND ${renderedCut} = ?
+          ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1`).get(projectId,id);
+        latest=row&&renderRecord(row);
+      }
+      if(!latest)return {state:'first'};
+      if(!stamp||!this.matchesTimeline(latest.id,stamp))return {state:'changed'};
+      const {revision_id:revisionId,preview}=latest;
+      if(!revisionId)return {state:'ready',render:latest,stamp};
+      // A different attachment with the same bytes can have different
+      // captions, notes and decisions. Only link this preview's own edition.
+      const version=db.prepare(`SELECT v.label,c.track FROM revision_preview p
+        JOIN revision v ON v.id=p.revision_id LEFT JOIN revision_caption c ON c.revision_id=v.id
+        WHERE v.project_id=? AND v.id=? AND p.id=? AND p.type=? AND p.sha256=? AND p.size=?`)
+        .get(projectId,revisionId,preview.id,preview.type,preview.sha256,preview.size);
+      if(!version||version.track!==(latest.captions?JSON.stringify(latest.captions):null))
+        return {state:'changed'};
+      return {state:'saved',revisionId,label:version.label};
+    },
+    screeningSource(projectId,id,fields){
+      const selected=cut(projectId,id);
+      const stamp=timelineKey({format:selected.format,clips:clips(id),narration:narration(id),captions:captions(id),audioCues:audioCues(id)});
+      const {render}=this.screening(projectId,id,stamp);
+      if(!render||render.id!==fields.render||stamp!==fields.stamp||render.preview.id!==fields.preview||
+        render.preview.sha256!==fields.sha256)
+        throw new StudioError('This cut, render or review changed. Reopen the cut to check the latest version.',409);
+      return render;
+    },
     matchesTimeline(renderId, snapshot) {
       const row = db.prepare("SELECT input FROM local_job WHERE id = ? AND provider = 'ffmpeg'").get(renderId);
       if (!row) return false;

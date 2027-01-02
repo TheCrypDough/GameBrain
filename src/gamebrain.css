@@ -1638,6 +1638,12 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .sign-in { max-width: 480px; }
 .sign-in form, .feedback form, .review, .revision details, .revision form, .departments { margin-top: 14px; }
 .feedback { max-width: 760px; }
+[data-cut-save] { margin:14px 0; border-block:1px solid var(--rule); }
+[data-cut-save] summary { padding:11px 0; min-height:44px; font-weight:650; color:var(--accent); }
+.feedback [data-cut-save] form { margin:4px 0 16px; }
+[data-cut-save] :is(input, textarea, select, button) { font-size:1rem; min-height:44px; }
+[data-cut-save] button { margin-block:12px 6px; }
+[data-cut-save] #cut-use { margin-top:8px; }
 .launch-heading { margin-block: 24px; }
 .launch-heading > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .launch-heading h1 { font-size: clamp(2rem, 4vw, 3rem); }

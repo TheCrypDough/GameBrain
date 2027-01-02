@@ -2111,6 +2111,15 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         `).all(id)
       };
     },
+    saveCutScreening(projectId,id,fields,verified){
+      return write(()=>{
+        if(!['private','release'].includes(fields.use))throw new StudioError('Choose where this video can be used.');
+        const film=content.screeningSource(projectId,id,fields);
+        if(!isDeepStrictEqual(film,verified))throw new StudioError('The render changed. Check the latest version.',409);
+        return insertRevision(projectId,{label:fields.label,notes:fields.notes,missionId:film.mission_id,destination:'watch'},
+          null,film.preview,null,null,{hostVideo:fields.use==='release',captionTrack:film.captions});
+      });
+    },
     addRevision(...args) {
       return write(() => insertRevision(...args));
     },

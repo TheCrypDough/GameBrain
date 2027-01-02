@@ -1,3 +1,4 @@
+import {nextScreening} from './review-copy/cut.mjs';
 import {workflows} from './workspace/workflows.mjs';
 import {cutFormats} from './content-store.mjs';
 import {findSpecialist} from './specialist-roster.mjs';
@@ -112,7 +113,7 @@ export function quickPass(shots,total,e){
   </section>`;
 }
 
-function featured(path,{active:cut,shots},{library,preview,cameraFit},e){
+function featured(path,{active:cut,shots,screening},{library,preview,cameraFit},e){
   const editor=path+'/content/cuts/'+cut.id;
   const ready=library&&shots.length;
   const target=editor+'/bloodshot';
@@ -137,6 +138,7 @@ function featured(path,{active:cut,shots},{library,preview,cameraFit},e){
         <a href="${target}#titles" data-cs-job="titles">Title this moment</a>
         <a href="${target}#play" data-cs-job="play">Make a playable choice</a>
       </div>`:''}
+      ${nextScreening(path,editor,screening,e)}
       <a class="cs-link" href="${path}/workspace?job=cut">Plan with the editing team ↗</a>
     </section>
     ${ready?`<div>${quickPass(shots,cut.duration,e)}

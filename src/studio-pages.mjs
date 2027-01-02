@@ -4,6 +4,7 @@ import {pinRepair} from './library-restore.mjs';
 import {performanceTools} from './bloodshot/release.mjs';
 import {footagePage} from './assembly/footage-page.mjs';
 import {assemblyPage} from './assembly/page.mjs';
+import {cutScreening} from './review-copy/cut.mjs';
 import {studioShelf} from './content-shelf-page.mjs';
 import {poseDesk} from './bloodshot/pose-page.mjs';
 import { finishedCrew } from './crew-clarification.mjs';
@@ -7610,7 +7611,7 @@ export function joinPage(p,id,model){
 }
 
 export function cutPage(project, { cut, feedback, script, trims, scene, landscape, opening, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
-  cueTrials = [], canCompare, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
+  cueTrials = [], canCompare, screening, changedTiming, filmCueHash, filmedDialogue, bloodshot }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -7757,7 +7758,7 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
         <button class="quiet">Clear caption track</button></form>` : ''}
     </section>
     ${listenToCut(path, latest, cueTrials, scopeId, automatic, canCompare && !renderAccess)}
-    ${latest ? `<section class="panel feedback"><h2>Latest verified render</h2>
+    ${latest ? `<section id="screening" class="panel feedback"><h2>Latest verified render</h2>
       ${changedTiming ? `<p><strong>This movie predates your timing change.</strong>
         <a href="#render-copy">Render the current cut</a> before using your new timing in a game or screening.</p>` : ''}
       <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview">
@@ -7765,9 +7766,10 @@ export function cutPage(project, { cut, feedback, script, trims, scene, landscap
       ${captionDownload(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}
       <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clip${latest.clipCount === 1 ? '' : 's'}
         ${latest.frameCount ? ` · ${e(latest.frameCount)} frames at ${e(latest.frameRate)} fps` : ''}</p>
+      ${!changedTiming?cutScreening(base,path,cut.title,renders.length,screening,e):''}
       ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
       ${latest.generatedNarration ? `<p><a href="${base}/missions/${e(latest.mission_id)}#task-${e(latest.generatedNarration.taskId)}">Open narration task</a></p>` : ''}
-      ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
+      ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cue${latest.audioCues.length===1?'':'s'}</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       <a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>
       ${useInGame(latest)}
