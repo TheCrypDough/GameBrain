@@ -2106,6 +2106,18 @@ function discussionContext(base, post) {
     (view ? `<a class="lc-reference" href="${target}"${review ? ` data-discussion="${e(post.id)}" target="_blank" rel="noopener"` : ''}>${review ? 'Team review · ' : ''}${e(canvasReference.label)}${view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'}</a>` : '');
 }
 
+export function releaseQuestion(base,step,scope,live=false){
+  const open = live ? 'target="_blank" rel="noopener"' : '';
+  return step.missionId ? `<a ${open} href="${base}/missions/${e(step.missionId)}">Open release check-in</a>`
+    : scope ? `<form method="post" action="${base}/conversation/release-check" ${open}>
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="revisionId" value="${e(step.revisionId)}">
+      <input type="hidden" name="key" value="${e(step.key)}">
+      <p>Ask the ${e(step.lead)} and Main Studio Agent what to check first. Advice only.</p>
+      <button class="quiet">${scope.mode === 'yolo' ? 'Run release check-in' : 'Draft release check-in'}</button>
+    </form>` : '';
+}
+
 export function releaseStep(base, step, scope, live = false) {
   if (!step) return '';
   const open = live ? 'target="_blank" rel="noopener"' : '';
@@ -2117,14 +2129,7 @@ export function releaseStep(base, step, scope, live = false) {
         ${step.copyHref ? `<a ${open} href="${e(step.copyHref)}">${counts}</a>` : ''}
         ${step.source ? `<a ${open} href="${e(step.source)}">Writer handoff</a>` : ''}
       </div>
-      ${step.missionId ? `<a ${open} href="${base}/missions/${e(step.missionId)}">Open release check-in</a>`
-        : scope ? `<form method="post" action="${base}/conversation/release-check" ${open}>
-          <input type="hidden" name="scopeId" value="${e(scope.id)}">
-          <input type="hidden" name="revisionId" value="${e(step.revisionId)}">
-          <input type="hidden" name="key" value="${e(step.key)}">
-          <p>Ask the ${e(step.lead)} and Main Studio Agent what to check first. Advice only.</p>
-          <button class="quiet">${scope.mode === 'yolo' ? 'Run release check-in' : 'Draft release check-in'}</button>
-        </form>` : ''}
+      ${releaseQuestion(base,step,scope,live)}
     </div></details>`;
 }
 
@@ -2996,7 +3001,7 @@ function nativeDownloads(target, evidence) {
       `<a class="quiet" href="${target}/package">Download private package</a>` : ''}`.trim();
 }
 
-function preferredExport(base, variant) {
+export function preferredExport(base, variant) {
   const target = base + '/revisions/' + e(variant.id);
   const native = nativeDownloads(target, variant.nativeBuild);
   const build = variant.playable && variant.build;
@@ -3283,6 +3288,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.npcCount ? `<p class="muted">Live characters in private preview · ${e(revision.npcCount)}</p>` : ''}
     ${revision.mission_id ? `<p><a href="${path}/missions/${e(revision.mission_id)}">Mission evidence · ${e(revision.mission_title)}</a></p>` : ''}
     <div class="row"><a class="quiet" href="${path}/canvas?revision=${e(revision.id)}">Open on Canvas</a>
+      <a class="quiet" href="${path}/finish?revision=${e(revision.id)}">Finish &amp; share</a>
       ${revision.hasWebBuild ? `<a class="quiet" href="${target}/play">Play web build</a>
       <a class="quiet" href="${target}/play/export">Download browser ZIP</a>
       ${revision.browserBuild?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}

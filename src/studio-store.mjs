@@ -107,6 +107,7 @@ import { parseReleaseDetails, releaseDetailsSchema, releasePlatforms, withReleas
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
+import {reviewLookup} from './review-copy/lookup.mjs';
 import { completedCheckIn, createReleaseGuide } from './release-guide.mjs';
 import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
@@ -1467,6 +1468,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     reviewDirections(projectId, missionId, limit = -1, crewResult) {
       return reviewDirections(db, projectId, missionId, limit, crewResult);
     },
+    findReviewCopy:reviewLookup(db),
     comparisonRevisions(projectId) {
       return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },

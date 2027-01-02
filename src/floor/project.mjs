@@ -89,7 +89,7 @@ export function projectEntrance(data,e){
       ['/street','Street set'],...(project.media==='game'?[['/harbor','Shared world']]:[])],
     Production:[['/production','Production plan'],['/workspace/lineups','Team lineups'],['/workspace/lineups?crews=1','Saved crews'],['/responsibilities','Crew responsibilities'],
       ['/missions','Missions'],['/workbench','Workbench']],
-    Audience:[['/marketing','Marketing'],[creator,'Creator profile'],['#audience-feedback','Audience feedback']]
+    Audience:[['/finish','Finish & share'],['/marketing','Marketing'],[creator,'Creator profile'],['#audience-feedback','Audience feedback']]
   };
   return `<section class="pj-home" data-media="${e(project.media)}" aria-labelledby="pj-name">
     <div class="pj-bread"><a href="/studio">← Studio</a><a href="${home}">Studio floor</a>
@@ -120,7 +120,8 @@ export function projectEntrance(data,e){
       ${href==='/film-stage'?'':link('/film-stage','Film stage')}
       ${link('/workspace?meeting=1','Meet the leads')}${link('/art-direction','Art Direction')}${link('/workspace/lineups','Plan a team')}${link('/tools','Project tools')}
     </nav>
-    ${(history||listing||play&&activity.play||watch&&activity.watch)?`<div class="pj-release">
+    ${(data.workingRevision||history||listing||play&&activity.play||watch&&activity.watch)?`<div class="pj-release">
+      ${link('/finish','Finish & share')}
       ${play?opener(activity.play,'play','Play'):''}${watch?opener(activity.watch,'preview','Watch'):''}
       ${history?link('/release-history','Release history'):''}
       ${listing?`${listing.held?'<a href="/studio/moderation">Current release on moderation hold</a>'
