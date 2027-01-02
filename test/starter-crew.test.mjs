@@ -223,7 +223,15 @@ for(const key of ['scene','stealth'])test('an approved '+key+' team returns sett
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(10000);
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
-  await page.goto(origin+path);
+  await page.goto(origin+base+'/inbox/'+mission);
+  const returned=page.locator('[data-crew-inbox]');
+  assert.equal(await returned.locator('.ci-stream li').count(),3);
+  assert.equal(await returned.locator('.ci-brief[open]').count(),0);
+  const use=await returned.getByRole('link',{name:'Use in a decision'}).first().getAttribute('href');
+  assert.equal((await send(use)).status,200);
+  assert.ok(await returned.locator('h2').first().evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+  await returned.getByRole('link',{name:/First pass · v/}).tap();
+  await page.waitForURL(origin+path);
   const ui=k=>page.locator('[data-ip-'+k+']');
   const tryOne=page.locator('[data-starter-try]');
   await page.locator('[data-ip-kind]').waitFor();
@@ -324,7 +332,9 @@ for(const key of ['scene','stealth'])test('an approved '+key+' team returns sett
   const updates=await (await send(base+'/canvas')).text();
   assert.ok(updates.includes(pathToTest.replaceAll('&','&amp;')));
   assert.equal((await send(base+leadPath(leadSubject,'mission.'+mission))).status,404);
-  await page.goto(origin+pathToTest);
+  await page.goto(origin+base+'/inbox/'+leadMission);
+  await returned.getByRole('link',{name:/Lead comparison · v/}).tap();
+  await page.waitForURL(origin+pathToTest);
   await page.locator('[data-lead-try]:enabled').waitFor();
   if(key==='scene')await ui('scrub').press('End');
   await page.locator('[data-lead-try]').tap();

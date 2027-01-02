@@ -146,6 +146,11 @@
     ['Keep the finished replies','Check the list of stopped assignments and the model beside each. Finished work stays where it is.','#crew-retry'],
     ['Retry the missing fields','Approve to start the listed work. Reopen Studio conversation to see the new answers and who receives each field.','#crew-retry form']
   ]);
+  if (find('[data-crew-inbox]')) add('Crew inbox', [
+    ['Find a conversation', 'Each conversation groups the Canvas replies for one assignment. Private chats stay out until you share the answer on Canvas.'],
+    ['Take an idea back', 'Open the related work or the original task. Ask about a reply to prepare a follow-up. Check the recipients before sending.'],
+    ['File it for later', 'Filing keeps the original work and your decisions. Look under Filed to bring it back. A new answer returns the conversation to your inbox.']
+  ]);
   if (find('#catch-up')) add('Finish the discussion', [
     ['Keep the useful replies', 'Open each answer to see what the team already covered. Earlier replies stay linked to the original tasks.', '#catch-up'],
     ['Review the missing voices', 'Check the model for each missing specialist. In an ordered handoff, they also receive the saved assignment and the preceding reply. A comparison lead gets the full set when ready.', '#catch-up form'],

@@ -389,8 +389,16 @@ test('short specialist answers retry privately and preserve both timing decision
   assert.match(requestLog[0].messages[0].content,/at most 10 words/u);
   assert.match(requestLog[1].messages[0].content,/11 words/u);
   assert.deepEqual(requestLog[0].messages[1],requestLog[1].messages[1]);
+  const inbox=store.crewInbox;
+  assert.equal(inbox.list(project).rows.length,0);
+  assert.equal(store.projectActivity(project).inbox.total,0);
+  assert.equal((await fetch(origin+base+'/inbox/'+first.mission_id,{headers:{cookie}})).status,404);
   await post(route+'/'+first.id+'/share',{});
   assert.equal(store.conversation(project).recent.filter(m=>m.role_id).at(-1).body,answer);
+  assert.equal(inbox.list(project).rows.length,1);
+  const shared=inbox.open(project,first.mission_id);
+  assert.equal(shared.rows[0].body,answer);
+  assert.equal(shared.context.question,null);
   const failed=await ask('One verb. At most 1 word.');
   assert.equal(failed.run_state,'failed');
   assert.match(failed.last_error ?? failed.answer,/1-word limit/u);

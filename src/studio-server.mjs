@@ -113,6 +113,7 @@ import { supportsLimits } from './subscriptions/limits.mjs';
 import { checkLeadModels, leadModels, ReviewModelsChanged, leadAssignments, unavailableNominees } from './subscriptions/lead-models.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
+import { crewInboxPage } from './floor/inbox-page.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, joinPage, recutPage, bloodshotPage, projectFootagePage, roughCutPage, playableDetailPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
@@ -421,6 +422,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/stage.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./floor/inbox.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/project.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./review-copy/finish.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/artwork.css',import.meta.url),'utf8') + '\n' +
@@ -764,6 +766,7 @@ const worldStudioRoute = new RegExp(`^/studio/creators/(${uuid})/worlds(?:/(${uu
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
+const crewInboxRoute = new RegExp(`^/studio/projects/(${uuid})/inbox(?:/(${uuid}))?$`);
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
 const clarifyRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/clarify/(${uuid})$`);
 const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/story-change$`);
@@ -10025,6 +10028,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const id = store.missions.draftReleaseCheckIn(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
+        const mailbox=path.match(crewInboxRoute);
+        if(mailbox){
+          const [,p,id]=mailbox,query=url.searchParams;
+          back='/studio/projects/'+p+'/inbox';
+          if(id&&query.size)throw new StudioError('Choose one conversation.');
+          if(method==='GET'){
+            if(id)return page(response,crewInboxPage(store.crewInbox.open(p,id)));
+            const number=query.get('page')??'1',filed=query.get('filed');
+            if(!/^[1-9]\d*$/u.test(number)||(filed!==null&&filed!=='1')||
+                query.size!==Number(query.has('page'))+Number(query.has('filed')))
+              throw new StudioError('Choose an inbox folder and page.');
+            return page(response,crewInboxPage(store.crewInbox.list(p,{filed:!!filed,page:Number(number)})));
+          }
+          if(method==='POST'&&id){
+            const {action,stamp}=await formData(request,512,['action','stamp']);
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again to organize replies.',401);
+            store.crewInbox.change(p,id,action,stamp);
+            return redirect(response,back+'/'+id);
+          }
+          throw new StudioError('Open a conversation to file replies.',405);
         }
         const guestReview = path.match(guestReviewRoute);
         if (guestReview && method === 'POST') {

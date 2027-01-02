@@ -96,6 +96,7 @@ import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
 import { responsibilitySchema } from './responsibilities/store.mjs';
+import { crewInbox, crewInboxSchema, discussionColumns, visibleReply } from './floor/inbox-store.mjs';
 import { projectActivity, studioFloor } from './floor/store.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
@@ -432,7 +433,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
-export const studioSchemaVersion = 284;
+export const studioSchemaVersion = 285;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -763,6 +764,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 281) db.exec(readingSchema);
       if (version <= 282) db.exec(previewSchema);
       if (version <= 283) db.exec(clipSourceSchema);
+      if (version <= 284) db.exec(crewInboxSchema);
     });
   } catch (error) {
     db.close();
@@ -1614,6 +1616,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     close: () => db.close(),
     floor: (level, room) => studioFloor(db, level, room),
+    crewInbox:crewInbox(db,write,project),
     projectActivity(id) { project(id); return projectActivity(db,id,{storyboards,storyLab}); },
     studioOverview: filters => readStudioOverview(db, filters, { mediaTypes, activeHold }),
     createProject(input) {
@@ -1905,17 +1908,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           saved.id AS camera_move, saved.version AS camera_version, discussion.frame AS camera_frame,
           refs.id AS reference_set,refs.version AS reference_version,
           rec.id AS recording_edit, rec.version AS recording_version,
-          item.subject AS studio_work, item.label AS work_label, item.version AS work_version,
-          CASE WHEN item.subject GLOB 'improve.*' THEN (
-            SELECT '/production/'||pl.id||'/'||o.id FROM production_observation n
-            JOIN production_output o ON o.id=n.output_id JOIN production_plan pl ON pl.id=o.plan_id
-            WHERE pl.project_id=item.project_id AND pl.version=item.version AND n.id=substr(item.subject,9)
-          ) END AS improvement_path,
-          CASE WHEN item.subject GLOB 'pitch.*' THEN (
-            SELECT '/production/'||pl.id||'/'||o.id||'/audience?draft='||a.id FROM audience_study a
-            JOIN production_output o ON o.id=a.output_id JOIN production_plan pl ON pl.id=o.plan_id
-            WHERE pl.project_id=item.project_id AND a.version=item.version AND a.id=substr(item.subject,7)
-          ) END AS pitch_path,
+          ${discussionColumns},
           first.input ->> '$.canvasQuestion.catchUp.root' AS catch_root,
           CASE WHEN posts.kind='question' AND (json_type(first.input,'$.canvasQuestion.delegate') IS NULL OR
             posts.mission_title IN ('Crew handoff','Guided team discussion')) AND
@@ -1979,8 +1972,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id
-        WHERE m.project_id = ? AND r.state = 'completed' AND r.answer IS NOT NULL
-          AND (c.id IS NULL OR c.shared_at IS NOT NULL)
+        WHERE m.project_id = ? AND ${visibleReply}
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
         LEFT JOIN camera_discussion discussion ON (posts.kind='brief' AND discussion.brief_id=posts.id)
