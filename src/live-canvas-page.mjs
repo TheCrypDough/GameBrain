@@ -376,13 +376,17 @@ function teamPicker(chat, target, saved, clients, review) {
     <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
     <p class="muted" data-team-mode></p>
     <input type="search" aria-label="Find a role or department" placeholder="Find a role or department" autofocus>
-    <div class="row lc-presets">
-      <button type="button" data-suggest-crew>Suggest a crew</button>
-      <button type="button" data-preset="studio">Studio leaders</button>
-      <button type="button" data-preset="all">All leads</button>
+    <div class="lc-views" role="group" aria-label="Show roles">
+      <button type="button" data-view="team" aria-pressed="false">Your team</button>
+      <button type="button" data-view="all" aria-pressed="true">All roles</button>
       <button type="button" data-preset="none">Clear</button>
     </div>
     <div class="lc-roster">
+      <div class="row lc-presets">
+        <button type="button" data-suggest-crew>Suggest a crew</button>
+        <button type="button" data-preset="studio">Studio leaders</button>
+        <button type="button" data-preset="all">All leads</button>
+      </div>
       <section><h3>Project leadership</h3>${studioLeadership.map(role => member(role, 'studio')).join('')}</section>
       ${specialistTeams.map(team => `<section><h3>${e(team.name)}</h3>${member(team.lead, 'lead')}
         ${team.specialists.map(role => member(role)).join('')}</section>`).join('')}

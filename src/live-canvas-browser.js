@@ -403,6 +403,10 @@ function teamComposer(picker) {
   const search = picker.querySelector('input[type="search"]');
   const roster = picker.querySelector('.lc-roster');
   const members = [...roster.querySelectorAll('[data-member]')];
+  const yourTeam = picker.querySelector('[data-view="team"]');
+  const allRoles = picker.querySelector('[data-view="all"]');
+  const presets = picker.querySelector('.lc-presets');
+  let onlyTeam = false;
   const compare = picker.querySelector('[data-compare]');
   const apply = picker.querySelector('[data-apply]');
   const checked = () => members.filter(input => input.checked);
@@ -551,6 +555,11 @@ function teamComposer(picker) {
     const input = event.target;
     sequence = sequence.filter(role => role !== input);
     if (input.checked) sequence.push(input);
+    if (onlyTeam && !input.checked) {
+      const next = members.slice(members.indexOf(input)+1).find(role=>role.checked) || sequence.at(-1);
+      filter(Boolean(next));
+      (next || allRoles).focus();
+    }
   });
 
   function commit(roles, teamPlan = false, parent, coordinator, requestCrew = false) {
@@ -615,6 +624,8 @@ function teamComposer(picker) {
   }
   function count() {
     const n = checked().length;
+    yourTeam.textContent = 'Your team · ' + n;
+    yourTeam.disabled = !n;
     if (reply?.mix || n < 2) compare.checked = false;
     compare.disabled = Boolean(reply?.mix) || n < 2 || Boolean(chain && !order.hidden);
     const limit = Number(picker.dataset.limit) - Number(compare.checked);
@@ -627,18 +638,27 @@ function teamComposer(picker) {
     find('[data-count]').textContent = n > limit ? 'Choose up to ' + limit : n + (order.hidden ? ' selected' : ' + lead');
     apply.textContent = !order.hidden ? 'Use handoff' : n ? 'Use team' : 'Post only';
   }
-  function filter() {
+  function filter(team) {
+    onlyTeam = team;
+    allRoles.setAttribute('aria-pressed',String(!team));
+    yourTeam.setAttribute('aria-pressed',String(team));
+    presets.hidden = Boolean(search.value.trim());
+    if (team && presets !== roster.lastElementChild) roster.append(presets);
+    if (!team && presets !== roster.firstElementChild) roster.prepend(presets);
     const matches = roleSearch(search.value);
+    let count = 0;
     const council = roster.querySelector('[data-council]');
     council.hidden = !search.value.trim() || !matches(council.textContent);
     for (const group of roster.querySelectorAll('section:not([data-council])')) {
-      const team = group.querySelector('h3').textContent;
+      const department = group.querySelector('h3').textContent;
       for (const label of group.querySelectorAll('label')) {
-        label.hidden = !matches(team + ' ' + label.dataset.terms);
+        label.hidden = team ? !label.querySelector('input').checked : !matches(department + ' ' + label.dataset.terms);
+        if (!label.hidden) count++;
       }
       group.hidden = !group.querySelector('label:not([hidden])');
     }
     find('[data-no-match]').hidden = Boolean(roster.querySelector('section:not([hidden])'));
+    allRoles.textContent = (search.value.trim() ? 'Matches · ' + (count + Number(!council.hidden)) : 'All roles · ' + members.length);
     roster.scrollTop = 0;
   }
   root.classList.add('lc-chat-enabled');
@@ -674,8 +694,10 @@ function teamComposer(picker) {
     picker.querySelector('[data-suggest-crew]').hidden = Boolean(reply?.mix);
     compare.parentElement.hidden = Boolean(reply?.mix) || !offered.compare;
     compare.checked = !crew && offered.compare && plan;
-    search.value = crew && sequence.length === 1 ? name(sequence[0]) : '';
-    filter();
+    search.value = '';
+    search.autofocus = !sequence.length;
+    yourTeam.autofocus = Boolean(sequence.length);
+    filter(Boolean(sequence.length));
     showRoster();
     picker.showModal();
     if (!crew?.parallel && (crew || handoff)) organize(crew?.lead ?? handoff?.id);
@@ -689,7 +711,11 @@ function teamComposer(picker) {
     notice(result, 'Describe what you want to make. Only the Project Lead will reply. You can edit the crew before asking anyone else.');
     text.focus();
   });
-  search.addEventListener('input', filter);
+  for (const button of [yourTeam, allRoles]) button.addEventListener('click', () => {
+    search.value = '';
+    filter(button === yourTeam);
+  });
+  search.addEventListener('input', () => filter(false));
   picker.addEventListener('change', count);
   picker.addEventListener('click', event => {
     const preset = event.target.dataset.preset;
@@ -698,7 +724,7 @@ function teamComposer(picker) {
     sequence = checked();
     lead.selectedIndex = -1;
     search.value = '';
-    filter();
+    filter(false);
     count();
   });
   find('[data-cancel]').addEventListener('click', () => picker.close());
