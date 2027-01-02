@@ -422,6 +422,7 @@ import {inheritSceneLinks,sceneGameSchema} from './film-pack/transfers.mjs';
 import {sceneSetSchema,sceneSets} from './film-pack/store.mjs';
 import {workflowRetrySchema} from './workspace/retries.mjs';
 import {assetRegister,registerSchema} from './register/store.mjs';
+import {previewSchema,storyPreviews} from './worlds/previews.mjs';
 import {takeSchema,takeFinishSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
@@ -430,7 +431,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore,viewSchema} from './register/matches.mjs';
-export const studioSchemaVersion = 282;
+export const studioSchemaVersion = 283;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -759,6 +760,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 279) db.exec(landscapeRaceSchema);
       if (version <= 280) db.exec(worldSchema);
       if (version <= 281) db.exec(readingSchema);
+      if (version <= 282) db.exec(previewSchema);
     });
   } catch (error) {
     db.close();
@@ -1051,6 +1053,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const connectedPlaces=locationBook(db,write,project,library.places,walks);
   const locationWalks=routeBook(db,write,connectedPlaces,library.places.rooms,insertRevision);
   const references=createReferences(db,write,project,storyboards,library.moves);
+  const takes=takeStore(db,write,{storyboards,library,refs:references});
   const register=assetRegister(db,write,project,references);
   const projectDecisions = createProjectDecisions(db, write, project,
     (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review,
@@ -1471,7 +1474,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     references,
     assetRegister:register,
     matches:matchStore(db,write,{storyboards,register,refs:references}),
-    takes:takeStore(db,write,{storyboards,library,refs:references}),
+    takes,
+    storyPreviews:storyPreviews(db,write,takes,storyLab,library),
     marketing,
     project,
     revision,

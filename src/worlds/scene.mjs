@@ -7,10 +7,51 @@ if(select){
   const fields=route.querySelector('dl');
   const note=form.querySelector('[data-cue]');
   const train=form.querySelector('[data-train]');
-  let request;
+  const reading=form.querySelector('[data-reading]');
+  const bring=reading.querySelector('[data-insert]'),undo=reading.querySelector('[data-undo]');
+  const text=form.elements.passage;
+  let request,before,initial=select.dataset.initial;
+  function insert(value){
+    text.value=value;
+    text.dispatchEvent(new Event('input',{bubbles:true}));
+    text.focus();
+    text.scrollIntoView({block:'center'});
+  }
+  undo.onclick=()=>{
+    if(!undo.hidden&&before!==undefined)insert(before);
+  };
+  text.oninput=()=>{undo.hidden=true};
+  bring.onclick=async()=>{
+    const current=request;
+    const original=text.value;
+    bring.disabled=true;
+    try{
+      const url=new URL(form.action);
+      url.searchParams.set('choice',select.value);
+      url.searchParams.set('passage',form.elements.decision.value);
+      const response=await fetch(url,{signal:current.signal,mode:'same-origin',redirect:'error'});
+      if(!response.ok)throw Error();
+      const source=await response.json();
+      if(current!==request)return;
+      if(text.disabled||text.value!==original){
+        note.textContent='The opening changed. Your edits are still here.';
+        return;
+      }
+      before=original;
+      insert(source.text);
+      undo.hidden=false;
+      note.textContent='Copied the approved passage into the opening. Check it before sharing.';
+    }catch{
+      if(current===request)note.textContent='Open Story Lab and check the chapter and approval again.';
+    }finally{
+      if(current===request)bring.disabled=false;
+    }
+  };
   function reset(){
     request?.abort();
     request=null;
+    reading.hidden=undo.hidden=true;
+    bring.disabled=false;
     fields.replaceChildren();
     route.hidden=route.disabled=true;
     train.hidden=train.disabled=Boolean(select.value);
@@ -23,14 +64,21 @@ if(select){
   async function change(){
     reset();
     if(!select.value)return;
+    if(select.value==='expired'){
+      note.textContent='Choose a new scene or Signal Keeper.';
+      select.setCustomValidity(note.textContent);
+      return;
+    }
     const controller=request=new AbortController();
     try{
       const url=new URL(form.action);
       url.searchParams.set('choice',select.value);
       const response=await fetch(url,{signal:controller.signal,mode:'same-origin',redirect:'error'});
       if(!response.ok)throw Error();
-      const {decision,scene}=await response.json();
+      const {decision,scene,chapter}=await response.json();
       if(request!==controller)return;
+      if(initial===select.value&&select.dataset.review!==decision)throw Error();
+      reading.hidden=!chapter;
       for(const [key,title] of decisionKeys){
         const term=document.createElement('dt');
         term.textContent=title+(key===scene.film?' · Film route':'');
@@ -49,8 +97,8 @@ if(select){
       select.setCustomValidity('Choose an approved scene or Signal Keeper.');
     }
   }
-  select.onchange=change;
-  window.addEventListener('pageshow',()=>{if(select.value)change()});
+  select.onchange=()=>{initial='';change()};
+  window.addEventListener('pageshow',event=>{if(event.persisted)change()});
   window.addEventListener('pagehide',reset);
   select.disabled=false;
   if(select.value)change();

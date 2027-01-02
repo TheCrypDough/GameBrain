@@ -398,7 +398,7 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   await writeFile(join(host,'library',version),'One');
   app.close();
   const old=new DatabaseSync(db);
-  try{old.exec('DROP TABLE shot_take_finish; DROP TABLE shot_take_use; DROP TABLE shot_take_review; DROP TABLE shot_take; PRAGMA user_version=266;')}finally{old.close()}
+  try{old.exec('DROP TABLE story_preview; DROP TABLE shot_take_finish; DROP TABLE shot_take_use; DROP TABLE shot_take_review; DROP TABLE shot_take; PRAGMA user_version=266;')}finally{old.close()}
   app=openStudio(db);
   const row=await app.takes.log(p,anchor,input(version,{reference:set.id}),noop,noop);
   const keeper=app.takes.review(p,row.id,decision());
@@ -412,6 +412,7 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   app=openStudio(db);
   const full=await app.takes.log(p,anchor,input(master.versionId,{stage:'finish',finish:keeper.review_id,reference:set.id}),noop,noop);
   await app.takes.place(p,row.id,{request:id(),expected:'3',review:keeper.review_id},noop,noop);
+  const saved=app.storyPreviews.keep(p,full.id,{title:'Night shift',passage:'One train.',credit:'',ending:'Sunrise.',latest:'',previous:''});
   app.close();
   await backupStudio(host,backup);
   await restoreStudioBackup(backup,other);
@@ -419,6 +420,8 @@ test('a schema 266 storyboard can log, review, place and reopen the same decisio
   try{
     assert.equal(app.takes.get(p,row.id).review_id,keeper.review_id);
     assert.equal(app.takes.get(p,full.id).test_review,keeper.review_id);
+    assert.equal(app.storyPreviews.open(p,full.id,null).saved.id,saved);
+    assert.equal(app.storyPreviews.get(p,saved).ending,'Sunrise.');
     assert.equal(app.takes.open(p,anchor).rows[0].motion.id,row.id);
     assert.equal(await readFile(join(other,'library',master.versionId),'utf8'),'Full');
     assert.equal(app.takes.open(p,anchor).rows[0].reference_id,set.id);
@@ -592,7 +595,7 @@ test('make one offline story from a take, read it, watch the clip and earn the l
   await el('[name=consent]').check();
   await fits();
   const pending=page.waitForEvent('download');
-  await el('[data-make] button').tap();
+  await el('[data-download]').tap();
   const result=await pending,out=join(dir,'story.html');
   await result.saveAs(out);
   await result.delete();
@@ -666,7 +669,7 @@ test('my approved decision can change the film ending offline and keeps the clue
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await fits();
   const pending=page.waitForEvent('download');
-  await el('[data-make] button').tap();
+  await el('[data-download]').tap();
   const result=await pending,out=join(dir,'choice.html');
   await result.saveAs(out);
   await result.delete();
@@ -707,6 +710,92 @@ test('my approved decision can change the film ending offline and keeps the clue
   await el('[data-way=read]').tap();
   assert.equal(await el('#story .prose').innerText(),words.passage);
   assert.deepEqual(issues,[]);
+});
+
+test('save editable offline previews without changing the book, the other shot or an earlier draft',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:40000},async t=>{
+  const {store,origin,p,other,send,accessKey,url,lab,approve,a,anchor,log,file}=await storyFixture(t);
+  const {sceneExample}=await import('../src/story-lab/scene.mjs');
+  const passage='The town fell quiet. A signal came across the water.';
+  const book=store.manuscript,versions=store.storyPreviews;
+  const chapter=book.save(p,{id:id(),parent:null,title:'Private chapter',body:passage+'\n\nKeep this hidden.\n\n'+passage});
+  const decision=id();
+  book.decide(p,{id:decision,prior:null,revision:chapter.id,action:'approve'});
+  const start=chapter.body.lastIndexOf(passage);
+  const scene=lab.save(p,{id:id(),parent:null,fact:null,scene:{...sceneExample,prose:passage},
+    passage:{decision,start,end:start+passage.length}});
+  const approved=approve(scene);
+  const reading=url+'?choice='+scene.id+'&passage='+approved;
+  const offered=await send(reading);
+  assert.deepEqual(await offered.json(),{text:passage});
+  assert.equal((await send(reading,undefined,false)).status,303);
+  assert.equal((await send(reading.replace(p,other))).status,404);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(8000);
+  const el=s=>page.locator(s),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+url);
+  const text=el('[name=passage]');
+  await el('[name=title]').fill('A quiet hour');
+  await text.fill('My other opening');
+  await el('[data-choice]').selectOption(scene.id);
+  await el('[data-insert]').waitFor();
+  assert.equal(await el('[data-undo]').isVisible(),false);
+  await el('[data-insert]').tap();
+  await el('[data-undo]').waitFor();
+  assert.equal(await text.inputValue(),passage);
+  assert.equal(await el('[name=consent]').isChecked(),false);
+  await el('[data-undo]').tap();
+  assert.equal(await el('[data-undo]').isVisible(),false);
+  assert.equal(await text.inputValue(),'My other opening');
+  await el('[data-insert]').tap();
+  await el('[data-undo]').waitFor();
+  const save=async n=>{
+    await el('[data-keep-story]').tap();
+    await el('.story-history strong').filter({hasText:'Private version '+n}).waitFor();
+    await el('[data-route]').waitFor();
+    assert.ok(!await el('[name=includeChoices]').isChecked());
+    assert.ok(!await el('[name=consent]').isChecked());
+    return new URL(page.url()).searchParams.get('draft');
+  };
+  const first=await save(1);
+  assert.equal(versions.get(p,first).passage,passage);
+  assert.equal(versions.get(p,first).decision,approved);
+  assert.throws(()=>versions.get(other,first),e=>e.status===404);
+  const otherTrim=await log.log(p,anchor,input(file,{start:'0.5',end:'2.0'}),noop,noop);
+  assert.throws(()=>versions.open(p,otherTrim.id,first),e=>e.status===404);
+  const again={title:'A quiet hour',passage,credit:'',choice:scene.id,decision:approved,latest:first,previous:first};
+  assert.equal(versions.keep(p,a.id,again),first);
+  await text.fill('New opening');
+  const second=await save(2);
+  assert.equal((await send(url+'?keep=draft',again)).status,409);
+  await el('.story-history summary').tap();
+  await el('.story-history a').filter({hasText:'1 · A quiet hour'}).tap();
+  await el('.story-history strong').filter({hasText:'Private version 1'}).waitFor();
+  await el('[data-route]').waitFor();
+  assert.equal(await text.inputValue(),passage);
+  await text.fill('A third possibility');
+  const third=await save(3);
+  assert.equal(versions.get(p,second).passage,'New opening');
+  assert.equal(versions.get(p,third).previous,first);
+  assert.equal(book.open(p,chapter.id).body,chapter.body);
+  assert.ok(await page.evaluate(()=>innerWidth>=document.documentElement.scrollWidth));
+  book.decide(p,{id:id(),prior:decision,revision:chapter.id,action:'withdraw'});
+  assert.equal((await send(reading)).status,409);
+  await page.reload();
+  await el('option[value=expired]').waitFor({state:'attached'});
+  assert.ok(!await el('[data-choice]').evaluate(x=>x.checkValidity()));
+  assert.equal(await text.inputValue(),'A third possibility');
+  assert.equal((await send(url+'?keep=draft',{...again,latest:third})).status,409);
+  store.library.unpin(p,file);
+  await page.goto(origin+url+'?draft='+second);
+  assert.equal(await text.inputValue(),'New opening');
+  assert.ok(await el('[data-download]').isDisabled());
+  assert.deepEqual(errors,[]);
 });
 
 test('find a two-frame change in the right area, try the moment and draft a review without sending anything',

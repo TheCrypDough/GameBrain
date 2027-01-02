@@ -79,6 +79,7 @@ export function sameDirection(source,current){
 }
 
 const columns=`SELECT t.*,v.asset_id,a.title AS filename,v.label, p.version_id IS NOT NULL AS pinned,
+  EXISTS (SELECT 1 FROM story_preview d WHERE d.take=t.id) AS hasStory,
   link.review_id AS test_review,prior.take_id AS test_take,
   r.id AS review_id, COALESCE(r.revision,0) AS review, COALESCE(r.decision,'hold') AS decision,r.note,r.mark_ms,
   json_extract(f.direction,'$.title') AS set_title,f.version AS set_version,

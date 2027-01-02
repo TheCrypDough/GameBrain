@@ -5,7 +5,7 @@ export const style=(await readFile(new URL('./preview.css',import.meta.url),'utf
 const client=(await readFile(new URL('./preview.js',import.meta.url),'utf8')).replaceAll('\r\n','\n');
 export const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
-export function storyWords(input){
+export function storyWords(input,{privateDraft=false}={}){
   function words(key,label,max,optional=false){
     const raw=input[key];
     if(optional&&typeof raw==='string'&&!raw.trim())return '';
@@ -14,7 +14,7 @@ export function storyWords(input){
       throw new StudioError('Use plain text for '+label+'.');
     return value;
   }
-  if(input.consent!=='include')throw new StudioError('Check the text and clip before making a portable copy.');
+  if(!privateDraft&&input.consent!=='include')throw new StudioError('Check the text and clip before making a portable copy.');
   return {
     title:words('title','Story title',120),
     credit:words('credit','Credit',120,true),

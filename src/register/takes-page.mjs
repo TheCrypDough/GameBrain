@@ -272,10 +272,10 @@ function takeCard({root,base,available,current,suggestion,canTry},row,video,e){
     <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
     ${row.reference_id?` · <a data-clip-set href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
     <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
-    ${canTry&&available&&row.pinned&&row.end_ms-row.start_ms<=30000?`<div class="tk-practice" data-guide-clear>
-      <button class="quiet" type="button" data-try-take="${action}/rehearse">Try in a game</button>
-      <small>Open Signal Keeper with this trim. Check the first move after watching and skipping.</small>
-      <a class="quiet" href="${action}/story">Make an offline story</a>
+    ${row.hasStory||canTry&&available&&row.pinned&&row.end_ms-row.start_ms<=30000?`<div class="tk-practice" data-guide-clear>
+      ${canTry&&available&&row.pinned?`<button class="quiet" type="button" data-try-take="${action}/rehearse">Try in a game</button>
+      <small>Open Signal Keeper with this trim. Check the first move after watching and skipping.</small>`:''}
+      <a class="quiet" href="${action}/story">${row.hasStory?'Open offline story':'Make an offline story'}</a>
     </div>`:''}
     ${sourceLink(row,available)}
     ${row.stage==='test'&&row.decision==='keep'&&row.pinned&&available?
