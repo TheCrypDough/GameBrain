@@ -777,6 +777,14 @@ body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room, .
 .copy-review .back { margin-bottom: 0; }
 .copy-review [hidden] { display: none; }
 .copy-review h1 { font-size: clamp(1.65rem, 4vw, 2.6rem); margin: 14px 0 20px; line-height: 1.08; }
+[data-pin-review] :is(h1,p,label,details) { overflow-wrap: anywhere; }
+.copy-review[data-pin-review] .review-video:not(:fullscreen) { aspect-ratio: 16/9; }
+[data-pin-review] .panel > p { margin-block: 12px; }
+[data-pin-review] form { gap: 14px; }
+[data-pin-review] .check { display: flex; align-items: flex-start; gap: 12px; font-weight: 450; }
+[data-pin-review] .check input { flex: none; width: 22px; height: 22px; min-height: 22px; margin: 0; accent-color: var(--accent); }
+[data-pin-review] :is(summary,.panel a) { min-height: 44px; align-content: center; }
+[data-pin-review] summary { cursor: pointer; }
 .copy-review h1 span { color: var(--muted); font-weight: 450; }
 .copy-review nav { gap: 4px 20px; border-bottom: 1px solid var(--rule); }
 .copy-review nav a { padding: 10px 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }

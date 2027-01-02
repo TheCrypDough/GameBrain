@@ -424,10 +424,11 @@ import {takeSchema,takeStore} from './register/takes.mjs';
 import {shotDecisionSchema} from './register/directions.mjs';
 import {checkSchema,createNoteChecks} from './review-copy/checks.mjs';
 import {connectedPlaceSchema,locationBook} from './rooms/location-store.mjs';
+import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 273;
+export const studioSchemaVersion = 274;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -748,6 +749,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 270) db.exec(connectedPlaceSchema);
       if (version <= 271) db.exec(locationRouteSchema);
       if (version <= 272) db.exec(locationFilmSchema);
+      if (version <= 273) db.exec(pinReviewSchema);
     });
   } catch (error) {
     db.close();
@@ -1631,6 +1633,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     titleMovies:titleMovies(db,write,library),
     titles:openingTitles(db,write,project,library,levels,artDirection),
     coverTrials:coverTrials(db,write,artDirection),
+    pinReviews:pinReviewStore(db,write,library,insertRevision),
     frameNotes:frameNotebook(db,write,library,roomMovies,locationFilms),
     angles:angleBook(db,write,library.places.rooms),
     spans:spanBook(db,write,library.places),

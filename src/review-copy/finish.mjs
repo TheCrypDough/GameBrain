@@ -89,7 +89,9 @@ function options(base,variant,kind,step,listing,draft,scope,savedNotes){
       ${playable?link(path+'/play','Play'):''}${videoAvailable?link(path+'/preview','Watch'):''}
       ${variant.url&&!held?`<a target="_blank" rel="noopener noreferrer" href="${e(variant.url)}">Open link ↗</a>`:''}
       ${link(base+'/canvas?revision='+id,'Open on Canvas')}${link(review,'Version details')}
+      ${variant.pin?.pinned?link(base+'/content/frame-notes/'+variant.pin.pin,'Source and frame notes'):''}
     </div>
+    ${variant.pin&&!variant.pin.pinned?'<p>The original video was unpinned. This screening keeps its own copy.</p>':''}
     <div class="finish-next" data-next="${e(step.stage)}">
       <h3>Up next</h3>
       <p>${e(step.why)}</p><a class="action" href="${e(step.href)}">${e(step.label)} →</a>
@@ -125,7 +127,7 @@ function options(base,variant,kind,step,listing,draft,scope,savedNotes){
 function selected(p,id,{store,runner,reviewMedia,webBuilds,query}){
   const base='/studio/projects/'+p;
   const v=store.comparisonVariant(p,id);
-  const variant={...v,videoAvailable:!!(reviewMedia&&v.media),playable:!!(webBuilds&&v.build)};
+  const variant={...v,pin:store.pinReviews.original(p,id),videoAvailable:!!(reviewMedia&&v.media),playable:!!(webBuilds&&v.build)};
   const kind=variant.playable&&reviewKind(store,p,id,v.build);
   const permissions=store.missions.scope(p);
   const scope=runner.localTextConfigured&&typeof runner.validateTask==='function'&&canConsultSpecialists(permissions)?permissions:null;

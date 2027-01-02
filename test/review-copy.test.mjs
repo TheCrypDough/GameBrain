@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {extract,studio,unzip} from './fixtures/scene-studio.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
 import {createReviewMedia} from '../src/review-media.mjs';
 import {parseCaptions} from '../src/captions.mjs';
 import {reviewBuild} from '../src/review-copy/game.mjs';
@@ -42,7 +43,8 @@ async function filmStudio(t,webm=false){
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const reviewMedia=createReviewMedia({sourceDirectory:dir,storageDirectory:join(dir,'managed')});
   const webBuilds=createWebBuilds({storageDirectory:join(dir,'games')});
-  const ctx=await studio(t,{reviewMedia,webBuilds});
+  const libraryFiles=createLibraryFiles({sourceDirectory:dir,storageDirectory:join(dir,'library')});
+  const ctx=await studio(t,{reviewMedia,webBuilds,libraryFiles});
   const {store}=ctx;
   const p=store.createProject({title:'Private project name',media:'film',creator:'Secret name',description:'Private direction.'});
   const name='private-name.'+(webm?'webm':'mp4');
@@ -54,7 +56,7 @@ async function filmStudio(t,webm=false){
   const revision=await add('Secret original',webm?null:track),later=await add('Secret copy',webm?null:track);
   const base='/studio/projects/'+p,detail=base+'/revisions/'+revision;
   const path=detail+'/review-copy';
-  return {...ctx,webBuilds,reviewMedia,dir,p,base,detail,path,revision,later,original:await readFile(join(dir,name))};
+  return {...ctx,webBuilds,reviewMedia,libraryFiles,name,dir,p,base,detail,path,revision,later,original:await readFile(join(dir,name))};
 }
 
 async function copy(t,ctx){
@@ -73,6 +75,83 @@ async function copy(t,ctx){
   if(film.captions)assert.ok(!html.includes('out. </script>'));
   return (await extract(t,files)).root;
 }
+
+test('screen a WebM from a Library pin once, keep the private review after unpin and discard conflicting copies',
+  {skip:!ffmpeg},async t=>{
+    const {store,p,other,dir,original,base,send,reviewMedia,libraryFiles,name}=await filmStudio(t,true);
+    const {readdir}=await import('node:fs/promises');
+    const pin=await libraryFiles.attach(name,file=>store.library.save(null,{title:'Desk',label:'Take 2',rights:'Review',credit:'Team'},file));
+    const books=store.pinReviews;
+    const {versionId:id,assetId}=pin;
+    const path=base+'/content/frame-notes/'+id+'/screen';
+    assert.equal((await send(path)).status,404);
+    store.library.pin(p,assetId,id);
+    const source=books.source(p,id);
+    const fields={label:'Review this moment',digest:source.sha256,confirm:'yes',focus:'When did you notice?'};
+    assert.equal((await send(path.replace(p,other),fields)).status,404);
+    assert.equal((await send(path,fields,false)).status,401);
+    assert.equal((await send(path,fields,true,'https://example.org')).status,403);
+    assert.equal((await send(path+'?cover='+id)).status,400);
+    assert.equal((await send(path,{...fields,digest:'0'.repeat(64)})).status,409);
+    assert.equal((await send(path,{...fields,confirm:'no'})).status,400);
+    const reviewFiles=()=>readdir(join(dir,'managed'));
+    const count=(await reviewFiles()).length;
+    assert.equal((await send(path,{...fields,label:'Secret original'})).status,409);
+    assert.equal(books.find(p,id),null);
+    assert.equal((await reviewFiles()).length,count);
+    const both=await Promise.all([send(path,fields),send(path,fields)]);
+    const saved=books.find(p,id);
+    for(const reply of both)assert.equal(reply.headers.get('location'),base+'/canvas?revision='+saved.id);
+    assert.equal((await reviewFiles()).length,count+1);
+    assert.equal(store.hostedPreview(p,saved.id),undefined);
+    assert.equal(saved.media.type,'video/webm');
+    assert.equal(saved.media.sha256,source.sha256);
+    assert.notEqual(saved.media.id,source.id);
+    assert.equal(books.original(other,saved.id),undefined);
+    assert.equal(books.original(p,saved.id).pin,id);
+    assert.equal(books.find(other,id),null);
+    const url=base+'/finish?revision='+saved.id;
+    assert.match(await (await send(url)).text(),/Source and frame notes/);
+    store.library.unpin(p,id);
+    assert.equal(books.original(p,saved.id).pinned,0);
+    assert.equal((await send(path,fields)).status,404);
+    assert.match(await (await send(url)).text(),/video was unpinned/);
+    const preview=store.revisionPreview(p,saved.id);
+    await reviewMedia.verify(preview.media);
+    assert.deepEqual(await readFile(join(dir,'managed',preview.media.id)),original);
+    store.library.pin(p,assetId,id);
+    assert.equal((await send(path,fields)).headers.get('location'),base+'/canvas?revision='+saved.id);
+    await writeFile(join(dir,'managed',preview.media.id),Buffer.alloc(original.length));
+    assert.equal((await send(path,fields)).status,409);
+    assert.equal((await send(path)).status,409);
+  });
+
+test('a pin cannot change or be withdrawn while its private screening copy is being checked',{skip:!ffmpeg},async t=>{
+  const {store,p,dir,base,send,reviewMedia,libraryFiles,name}=await filmStudio(t);
+  const {readdir}=await import('node:fs/promises');
+  const pin=await libraryFiles.attach(name,file=>store.library.save(null,{title:'Desk',label:'V1',credit:'Crew',rights:'Private'},file));
+  const {versionId:id,assetId}=pin;
+  store.library.pin(p,assetId,id);
+  const file=store.pinReviews.source(p,id);
+  const count=(await readdir(join(dir,'managed'))).length;
+  const post=()=>send(base+'/content/frame-notes/'+id+'/screen',{label:'Choose a beat',digest:file.sha256,confirm:'yes',focus:''});
+  const inspect=reviewMedia.measureVideo.bind(reviewMedia);
+  reviewMedia.measureVideo=async media=>{
+    store.library.unpin(p,id);
+    return inspect(media);
+  };
+  assert.equal((await post()).status,404);
+  assert.equal((await readdir(join(dir,'managed'))).length,count);
+  store.library.pin(p,assetId,id);
+  const copy=libraryFiles.withVerifiedVersion.bind(libraryFiles);
+  libraryFiles.withVerifiedVersion=(source,use)=>copy(source,async (...args)=>{
+    await use(...args);
+    await writeFile(join(dir,'library',id),Buffer.alloc(file.size));
+  });
+  assert.equal((await post()).status,409);
+  assert.equal(store.pinReviews.find(p,id),null);
+  assert.equal((await readdir(join(dir,'managed'))).length,count);
+});
 
 test('a WebM screening keeps the whole movie separate, rejects untrusted imports and rechecks the saved bytes',
   {skip:!ffmpeg},async t=>{

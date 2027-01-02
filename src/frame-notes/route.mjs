@@ -1,3 +1,4 @@
+import {attachScreening} from '../review-copy/pinned.mjs';
 import {compareCut,otherCuts} from './cuts.mjs';
 import {serveStill} from './stills.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -8,6 +9,25 @@ export async function serveFrameNotes([,p,movie,review],tools){
   const cover=request.method==='GET'&&movie&&!review&&query.size===1&&query.get('cover');
   const compare=request.method==='GET'&&review&&review!=='still'&&query.size===2&&query.has('compare')&&query.has('at');
   if(query.size&&!cover&&!compare)throw new StudioError('Choose a project video or saved review.');
+  if(review==='screen'){
+    if(query.size)throw new StudioError('Choose a pinned movie to screen.');
+    response.setHeader('Cache-Control','private, no-store');
+    if(request.method==='POST'){
+      const fields=await formData(request,10000,['confirm','digest','label','focus']);
+      check();
+      const id=await attachScreening(p,movie,fields,tools);
+      return tools.redirect(response,'/studio/projects/'+p+'/canvas?revision='+id);
+    }
+    if(request.method!=='GET')throw new StudioError('Open the video to review it.',405);
+    if(!libraryFiles||!tools.reviewMedia?.attachPin)throw new StudioError('Enable the Library and private reviews.',409);
+    const pin=store.pinReviews.source(p,movie);
+    await libraryFiles.verify(pin);
+    check();
+    const current=store.pinReviews.find(p,movie);
+    if(current){await tools.reviewMedia.verify(current.media);check();}
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'");
+    return page(response,render({project,screen:{pin,current}}));
+  }
   if(review==='still')return serveStill(p,movie,tools);
   if(request.method==='GET'){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -25,6 +45,7 @@ export async function serveFrameNotes([,p,movie,review],tools){
     }
     await libraryFiles.verify(view.file);
     check();
+    if(tools.reviewMedia?.attachPin)view.screening=store.pinReviews.find(p,movie)??true;
     view.cuts=otherCuts(store.library.edits,p,view);
     return page(response,render({project,...view,canStill:!!(tools.sheetWorker?.canRender&&tools.sheetWorker.still)}));
   }

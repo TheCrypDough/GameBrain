@@ -1298,6 +1298,9 @@
     ['Keep the subject in view', 'Tap the most important part of the picture or use the arrow keys. Switch sizes to check whether the crop loses it.', '[data-ct-format]'],
     ['Make a blind choice', 'Shuffle hides the file labels. Read at a glance and pick the one you would open. Save your reason for later.', '[data-ct-shuffle], [data-ct-tiles], [data-ct-winner]'],
     ['Choose who reviews it', 'A personal pick opens the artwork for review. It does not publish a cover. You can ask the crew how to test the choice with viewers.', '[data-ct-review], [data-ct-result], [data-ct-intro]']]);
+  if (find('[data-pin-review]')) add('Private screening', [
+    ['Watch the whole file', 'Check the recording and its credit. The screening keeps every audio track and file metadata. Cut sensitive parts before using it.', '[data-pin-review] video'],
+    ['Ask one question', 'Pick a name you can recognize later. Ask when someone noticed a clue or where they expected control. Save to open Canvas. Sending a copy is separate.', '[data-pin-review] .panel']]);
   if (find('[data-frame-notes]')) add('Review a frame', [
     ['Find the moment', 'The first frame is zero. On a saved Studio render the clock follows the movie. For other clips, check the rate before marking.', '[data-jump]'],
     ['Listen across the cut', 'Replay cue plays up to one second on each side and returns to your frame. Listen for the first sound after the cut.', '[data-listen]'],

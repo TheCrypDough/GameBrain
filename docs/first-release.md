@@ -113,7 +113,7 @@ Run `npm run tour -- --media` with FFmpeg and ffprobe available. Choose **Hear t
 
 ### Frame notes
 
-Open **Content Studio → Frame notes** in a film or game and pick a pinned video. You can also choose **Draw a frame note** below a rendered recording or on a paused walkthrough.
+Open **Content Studio → Frame notes** in a film or game and pick a pinned video. To discuss the whole film, choose [Review on Canvas](#screen-a-pinned-video). You can also choose **Draw a frame note** below a rendered recording or on a paused walkthrough.
 
 1. Pause at the change. Try **Replay cue** to hear a second either side and come back to this frame. Use **−1**, **+1** or the frame field to adjust. Frame notes start at 0. Film’s first picture is frame 1 on its display.
 2. Tap the picture for a point or drag a shape. With the picture focused, use the arrow keys and Enter to start and finish. Shift moves faster. Add a sentence about what to change and choose **Save note**. Each save keeps the previous pass. Choose **Edit note**, **Mark done** or **Reopen** as you work.
@@ -3708,6 +3708,14 @@ From **Build a place**, choose **Connect floors**. In Rooms you can start from t
 5. Name the location and save. Use **Edit this plan** to change one of the floors in Rooms. After saving that plan, refresh the list and choose the new revision. **Save as new** keeps an alternate layout separate. Reopen any saved location by its private link.
 
 The stairwell cuts through the upper slab and any lower ceiling in the connected view. Source drawings, scans and photo references stay separate. Stairs and guardrails are for a virtual set. Keep track of which dimensions were measured and which were inferred.
+
+### Screen a pinned video
+
+Open **Content Studio → Frame notes** and choose a pinned MP4 or WebM. Choose **Review on Canvas**. You can also do this beside a rendered movie in **Direct a route**. Watch the entire recording and check its credit. Enter a revision name and one question. For example, “Where do you expect to regain control?”
+
+**Save private screening** checks the file with ffprobe and keeps a separate, complete copy, including all audio tracks and embedded metadata. Drawings and separate captions stay with the original. Remove anything sensitive from the file before using it. The same project and Library version always reopen the first screening. Another cut needs its own pinned version.
+
+The question appears below the video on Canvas. Where the source has a review clock, pause to open **Frame notes** at the same time. If planning is enabled, **Add screening question** brings the question into an editable team review alongside your observation. You decide whether to include the playback time and submit. **Finish & share** has the private screening options and a way back to the source. Unpinning the original leaves this review intact. Public release needs a separate finished version and review.
 
 ### Direct a route and make it playable
 

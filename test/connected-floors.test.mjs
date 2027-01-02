@@ -379,7 +379,14 @@ test('print the saved route on a phone, mark a frame, return to its lens and rel
   const filmPrinter=createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(home,'renders')});
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
   const webBuilds=createWebBuilds({storageDirectory:join(dir,'games')});
-  const {origin,store,send,other,accessKey}=await studio({after:f=>close.push(f)},{filmPrinter,libraryFiles,webBuilds},database);
+  const {createReviewMedia}=await import('../src/review-media.mjs');
+  const {specialistConsultant}=await import('../src/specialist-roster.mjs');
+  const {studioLead}=await import('../src/lead-review.mjs');
+  const reviewMedia=createReviewMedia({storageDirectory:join(dir,'review-media')});
+  const runner={validateTask(){},listAgents:async()=>[studioLead,specialistConsultant]};
+  const {origin,store,send,other,accessKey}=await studio({after:f=>close.push(f)},
+    {filmPrinter,libraryFiles,webBuilds,reviewMedia,runner},database);
+  store.missions.saveScope(p,{workspace:home,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id,studioLead.id]});
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   close.push(()=>browser.close());
   const page=await browser.newPage({viewport:{width:320,height:792},hasTouch:true});
@@ -436,6 +443,29 @@ test('print the saved route on a phone, mark a frame, return to its lens and rel
   await movie.getByRole('button',{name:'Pin this version again'}).tap();
   await notes.waitFor();
   assert.deepEqual(films.list(p,walk),[saved]);
+  await movie.locator('[data-open-screen]').tap();
+  const screen=page.locator('[data-pin-review]'),prompt='When does the window appear? <door>';
+  await screen.locator('[name=label]').fill('Window light');
+  await screen.locator('[name=focus]').fill(prompt);
+  await screen.locator('[name=confirm]').check();
+  await screen.locator('button').tap();
+  await page.waitForURL(origin+base+'/canvas?revision=*');
+  const screening=store.pinReviews.find(p,saved.pin.id);
+  assert.equal(new URL(page.url()).searchParams.get('revision'),screening.id);
+  assert.equal(screening.media.sha256,saved.pin.sha256);
+  assert.equal(await page.locator('[data-screening-question]').textContent(),prompt);
+  await page.locator('video.review-video').evaluate(v=>{v.currentTime=.875;});
+  await page.waitForFunction(()=>document.querySelector('[data-screening-notes]').href.endsWith('#frame-21'));
+  const crew=page.locator('[data-crew-review]');
+  await crew.locator('summary').tap();
+  const field=crew.locator('[name=question]');
+  await field.fill('My draft.');
+  await crew.locator('[data-question-from-pin]').tap();
+  assert.equal(await field.inputValue(),'My draft.\n'+prompt);
+  assert.ok(await crew.locator('[data-question-from-pin]').isDisabled());
+  assert.equal(store.missions.list(p).length,0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
   for(const dispose of close.splice(0).reverse())await dispose();
   await backupStudio(dir,archive);
   await restoreStudioBackup(archive,out);
@@ -445,6 +475,9 @@ test('print the saved route on a phone, mark a frame, return to its lens and rel
     assert.deepEqual(restored.locationFilms.list(p,take),[saved]);
     await createLibraryFiles({storageDirectory:join(out,'library')}).verify(saved.pin);
     assert.equal(restored.frameNotes.open(p,saved.pin.id).clock.frames,36);
+    const media=restored.pinReviews.find(p,saved.pin.id);
+    assert.deepEqual(media,screening);
+    await createReviewMedia({storageDirectory:join(out,'review-media')}).verify(media.media);
   }finally{restored.close()}
   const db=new DatabaseSync(join(out,'studio.sqlite'));
   try{db.exec("UPDATE location_film SET sound='silent'")}finally{db.close()}

@@ -101,6 +101,7 @@ function review(view,base,root,e){
       <div class="fn-line">
         ${view.cover?`<a data-cover-back href="${root}/content/covers/${view.cover.trial}">← Cover choice · Frame ${view.cover.frame}</a>`:''}
         <a href="${base}">Change video</a>
+        ${view.screening?`<a data-open-screen href="${path}/screen">${view.screening.id?'Screening details':'Review on Canvas'}</a>`:''}
         ${pass?`<label>Review <select data-history>${versions.map(v=>`<option value="${v.id}"${v.id===pass.id?' selected':''}>Pass ${v.version}</option>`).join('')}</select></label>`:''}
       </div>
     </div>
@@ -147,8 +148,47 @@ function review(view,base,root,e){
     <script type="module" src="/frame-notes/client.mjs"></script>
   </div>`;
 }
+function screening(root,{pin,current},e){
+  const path=root+'/content/frame-notes/'+pin.id;
+  const format=pin.preview==='video/mp4'?'MP4':'WebM';
+  return `<div class="copy-review" data-pin-review>
+    <a href="${path}">← Frame notes</a>
+    <h1>Private screening <span>· ${e(pin.title)}</span></h1>
+    <div class="copy-pair">
+      <section>
+        <video preload="metadata" playsinline controls class="review-video" aria-label="Pinned video"
+          src="/studio/library/assets/${pin.asset_id}/versions/${pin.id}/preview"></video>
+        <p class="meta" dir="auto">${e(pin.label)} · ${format} · ${(pin.size/1048576).toFixed(2)} MiB</p>
+        <details><summary>Credit and usage</summary>
+          <p dir="auto">${e(pin.credit||'Check the source credit.')}</p>
+          <p dir="auto">${e(pin.rights||'Confirm your rights to this recording.')}</p>
+        </details>
+      </section>
+      <section class="panel">
+        ${current?`<h2>${e(current.label)}</h2>
+        <p>This exact file is already on Canvas. Continue the discussion or prepare a copy for someone to review.</p>
+        <a class="action" href="${root}/canvas?revision=${current.id}">Open on Canvas</a>
+        <p><a href="${root}/finish?revision=${current.id}">Finish &amp; share</a></p>`:
+        `<h2>What should viewers look for?</h2>
+        <p>Save the original video as a private Canvas version. You can ask for feedback and compare it with another cut.</p>
+        <form method="post" action="${path}/screen">
+          <input type="hidden" name="digest" value="${pin.sha256}">
+          <label>Revision name<input name="label" maxlength="80" required placeholder="Gallery climb · first pass"></label>
+          <label>Review question (optional)
+            <textarea name="focus" maxlength="600" rows="3" placeholder="When did you notice the open door?"></textarea></label>
+          <label class="check"><input type="checkbox" required name="confirm" value="yes">
+            I can use the whole recording, including sound and file metadata, for this review. Keep an independent copy even if I unpin it.</label>
+          <button class="action">Save private screening</button>
+        </form>`}
+        <p class="meta">Drawings, review notes and separate caption files stay with their sources. Nothing is sent or published.</p>
+      </section>
+    </div>
+  </div>`;
+}
+
 export function frameNoteContent(view,e){
   const root='/studio/projects/'+view.project.id,base=root+'/content/frame-notes';
+  if(view.screen)return screening(root,view.screen,e);
   return `<div class="ed fn"><a class="back" href="${root}/content">← ${e(view.project.title)} · Content Studio</a>
     ${view.file?review(view,base,root,e):index(view.videos,base,e)}</div>`;
 }

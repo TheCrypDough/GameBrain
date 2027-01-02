@@ -4,6 +4,7 @@ import { roleSearch } from './crew-search.mjs';
 import { teamModels } from './crew-destinations.mjs';
 import { setupLeadReview } from './review-destinations.mjs';
 import { suggestionTrial } from './reply-trial-browser.mjs';
+import { pictureFrame } from './bloodshot/follow-window.mjs';
 import { combineReplies } from './selected-replies-browser.mjs';
 
 const root = document.querySelector('.lc');
@@ -1410,6 +1411,33 @@ function clearMark() {
   mark.textContent = 'Mark time';
 }
 if (video) {
+  const sourceNotes = find('[data-screening-notes]');
+  if (sourceNotes?.dataset.count) {
+    const frames = Number(sourceNotes.dataset.count), fps = Number(sourceNotes.dataset.rate);
+    const path = sourceNotes.href;
+    const update = () => {
+      const ready = video.paused && !video.seeking && video.readyState>=2 && !video.error;
+      const frame = Math.max(0, Math.min(frames-1, pictureFrame(video.currentTime, fps)));
+      sourceNotes.href = ready ? path+'#frame-'+frame : path;
+      sourceNotes.textContent = ready ? 'Frame notes at '+(frame/fps).toFixed(2)+' s ↗' : 'Frame notes ↗';
+    };
+    for (const event of ['seeking','seeked','play','pause','error','ended','loadeddata','canplay']) video.addEventListener(event, update);
+    update();
+  }
+  const fill = find('[data-question-from-pin]');
+  if (fill) {
+    const input = fill.form.elements.question, prompt = find('[data-screening-question]').textContent;
+    const next = () => (input.value ? input.value+'\n' : '')+prompt;
+    const update = () => {fill.disabled = input.value.includes(prompt) || next().length > input.maxLength;};
+    fill.hidden = false;
+    fill.addEventListener('click', () => {
+      input.value = next();
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      input.focus();
+    });
+    input.addEventListener('input', update);
+    update();
+  }
   if (crewTime) {
     crewTime.hidden = false;
     crewTime.addEventListener('click', () => {
