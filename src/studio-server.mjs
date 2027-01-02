@@ -567,7 +567,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'workspace/precise.mjs','workspace/precise-client.mjs',
   'workspace/timing.mjs','workspace/timing-client.mjs','workspace/timing-clip.mjs','workspace/timing-strip.mjs',
   'crew-matches.mjs','workspace/team-matches.mjs','workspace/genre-teams.mjs','workspace/style-teams.mjs','workspace/starting-teams.mjs','workspace/starting-teams-client.mjs',
-  'rule-lab/evidence.mjs',
+  'rule-lab/evidence.mjs','rule-lab/starter.mjs','rule-lab/tune.mjs',
   'workspace/study-edit-client.mjs',
   'workspace/editor-references-client.mjs',
   'workspace/study-crew-client.mjs','workspace/study-options.mjs',
@@ -778,7 +778,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|exposure|set\\.glb|timing\\.html|rules|play-rules|rules\\.html|rules-build|play-review|play-replay|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|rehearse|transfers|combine|sheets|challenge|${uuid})(?:/(decide|make|sheet|review|exposure|set\\.glb|timing\\.html|rules|play-rules|rules\\.html|rules-build|play-review|play-replay|output/(${uuid})(?:/(kit|md|json|brief|meet|meet-build|meet-team|meet\\.html))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);

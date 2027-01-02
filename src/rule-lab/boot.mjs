@@ -14,7 +14,7 @@ function describe(key,s,view){
   }
 }
 
-function start(root){
+export function start(root){
   const game=JSON.parse(root.dataset.gbPlay);
   const simulate=player(game);
   const get=name=>root.querySelector(`[data-rp="${name}"]`);
@@ -112,6 +112,7 @@ function start(root){
     if(button){event.preventDefault();button.click();}
   });
   render();
+  return ()=>cancelAnimationFrame(raf);
 }
 
 for(const root of document.querySelectorAll('[data-gb-play]')){

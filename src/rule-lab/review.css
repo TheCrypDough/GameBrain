@@ -1,3 +1,28 @@
+.rp-page.rp-tune {max-width:1152px;padding-inline:clamp(4px,1vw,16px)}
+.rp-tune .rp-match {display:grid;grid-template-columns:minmax(0,1.75fr) minmax(292px,1fr);align-items:start;gap:clamp(18px,3vw,50px);margin-top:20px}
+.rp-tune .rp {padding-block:0 24px}
+.rp-tune nav {align-items:baseline}
+.rp-tune :is(nav,.rp-deliver) summary {cursor:pointer;color:var(--rp-mint);padding:10px 0}
+.rp-tune nav details a {display:block;padding:10px 0}
+.rp-tune .rp-deliver {min-width:0;color:var(--rp-ink);border-top:2px solid var(--rp-line);padding-top:16px}
+.rp-tune .rp-deliver p,.rp-tune .rp-deliver strong {font-size:15px;line-height:1.45}
+.rp-tune .rp-deliver form {margin-block:12px}
+.rp-tune .rp-deliver button {flex:1 1 auto}
+.rp-tune .rp-deliver button[type=reset] {color:var(--rp-ink);background:transparent;border-color:var(--rp-line)}
+.rp-tune .rp-deliver button:disabled {cursor:default;opacity:.55;background:#33334a;color:var(--rp-ink)}
+.rp-tune .rp-settings {display:grid;width:100%;gap:12px 10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))}
+.rp-tune .rp-settings label {font-size:15px}
+.rp-tune .rp-settings input {cursor:text;font-size:16px}
+.rp-tune .rp-settings small,.rp-tune nav small {color:var(--rp-soft);font-size:14px}
+.rp-tune .rp-wide {grid-column:1/-1}
+.rp-tune p[data-rp-feedback] {color:var(--rp-warn)}
+.rp-tune .rp-jump {display:none}
+.rp-tune :is(#trial,#rules) {scroll-margin-top:12px}
+@media (max-width:800px) {
+  .rp-tune .rp-match {display:block;margin-top:8px}
+  .rp-tune .rp-jump {display:inline-block;padding:8px 0 14px}
+}
+
 .rn {
   padding:19px 0 25px;
   color:var(--rp-ink);

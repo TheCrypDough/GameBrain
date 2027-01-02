@@ -1,4 +1,5 @@
 import {assignmentLink as playReviewLink,replayPage} from '../rule-lab/review-page.mjs';
+import {tuneGame} from '../rule-lab/new-game.mjs';
 import {playRules} from '../rule-lab/play-page.mjs';
 import {link as ruleLink,rulesPage} from '../rule-lab/page.mjs';
 import {exposureLink,exposurePage} from '../exposure/page.mjs';
@@ -505,6 +506,7 @@ export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
   if(view.playReplay)return replayPage(view.playReplay,base,e);
+  if(view.tune)return tuneGame(view.tune,base,e);
   if(view.challenge)return playRules(view.challenge,base,e);
   if(view.ruleLab)return rulesPage(view.ruleLab,base,e);
   if(view.exposure)return exposurePage(view.exposure,base,e);
