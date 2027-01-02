@@ -19,11 +19,8 @@ func _ready() -> void:
         hud.layer = maxi(hud.layer, layer + 1)
     panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(panel)
-    panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    if board:
-        # The side-scroller and stealth board reserve the last 100 of 800
-        # design pixels for controls and status.
-        panel.anchor_bottom = 0.875
+    if not board:
+        panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var effect := ShaderMaterial.new()
     effect.shader = EFFECT
     for i in range(5):
@@ -45,6 +42,12 @@ func _ready() -> void:
         effect.set_shader_parameter("grain_amount", clampf(settings.get("grain", 0.0), 0.0, 60.0) / 100.0)
         effect.set_shader_parameter("glow_amount", clampf(settings.get("glow", 0.0), 0.0, 100.0) / 100.0)
     panel.material = effect
+
+# The board reports its actual bounds after rotation or changing controls.
+# Keep the status and touch areas outside this pass.
+func fit_board(bounds: Rect2) -> void:
+    panel.position = bounds.position
+    panel.size = bounds.size
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if event is InputEventKey and event.keycode == KEY_G and event.pressed and not event.echo:

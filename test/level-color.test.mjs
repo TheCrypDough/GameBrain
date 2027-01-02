@@ -182,7 +182,11 @@ func check_colors() -> void:
     if room.has_node("HUD"):
         assert(room.get_node("HUD").layer > colors.layer)
     else:
-        assert(colors.panel.anchor_bottom == 0.875)
+        assert(colors.panel.get_rect().is_equal_approx(Rect2(room.position, Vector2(1200,700)*room.scale)))
+        room.deck.manual = true
+        room.deck.arrange()
+        assert(colors.panel.get_rect().is_equal_approx(room.deck.field))
+        assert(not colors.panel.get_rect().has_point(room.deck.button))
     var key := InputEventKey.new()
     key.keycode = KEY_G
     key.pressed = true

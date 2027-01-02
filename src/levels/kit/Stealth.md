@@ -2,6 +2,10 @@
 
 Extract the whole folder. Play index.html offline with touch support and a route finder. To change the layout, import level.json into the stealth section of Level Studio, paint a new version and save it.
 
+## Touch controls
+
+Slide the left pad to move. Switch Quiet on to sneak. Tap Decoy to throw straight ahead or tap the map to aim. The ring shows when another decoy is ready. Pause to restart or use the play symbol to resume. Turn the screen to move the controls beside the board. Try T with a mouse in a wide desktop window.
+
 ## Work in Godot 4
 
 Open godot/project.godot with the Godot Project Manager. Run Level.tscn on a desktop. Move with WASD or arrows. Hold Shift for quiet steps. Stand still or walk quietly in cover to hide. Space throws a decoy ahead. Click a tile to aim a decoy instead. Watch for the rings on the floor to see where sound travels. Collect every key and head for the exit. Touch a flag to keep the collected keys if caught.

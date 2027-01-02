@@ -35,7 +35,7 @@ export function boardFiles({genre,art},world,settings){
   return {
     path:new URL('./kit/',import.meta.url),
     profile:{...rules,...playerFiles(art,assets),columns,height,visible,total:world.total,map:world.map.map(row=>row.join('')),...extra},
-    files:['project.godot','Level.tscn','Board.gd',['Level.gd',name+'.gd'],['Rules.gd',name+'Rules.gd'],['README.md',name+'.md']],
+    files:['project.godot','Level.tscn','Board.gd','Deck.gd',['Level.gd',name+'.gd'],['Rules.gd',name+'Rules.gd'],['README.md',name+'.md']],
     assets
   };
 }

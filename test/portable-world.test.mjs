@@ -1473,6 +1473,14 @@ test('an owner builds and checks a saved game as a private Godot Web revision',
         sourceSha256:'1'.repeat(64), presetHash:'2'.repeat(64), settingsHash:'3'.repeat(64)};
     });
   const list = [[puzzle, 'desktop']];
+  let platformer;
+  if (webGodot) {
+    const level = store.levels.save(id,{id:randomUUID(),workflow:null,previous:null,copied:null,data:levelKind('scroll').initial,sources:[]});
+    const saved = await send(project+'/levels/'+level.id+'/build', {data:JSON.stringify({label:'Over the water'})});
+    assert.equal(saved.status,201);
+    platformer = (await saved.json()).id;
+    list.push([platformer, 'desktop'], [platformer, 'phone']);
+  }
   if (process.env.GAMEBRAIN_TEST_FFMPEG) {
     const level = store.levels.save(id, {id:randomUUID(),workflow:null,previous:null,copied:null,data:levelKind('stealth').initial,sources:[]});
     const saved = await send(project+'/levels/'+level.id+'/build', {data:JSON.stringify({label:'Patrol'})});
@@ -1527,6 +1535,10 @@ test('an owner builds and checks a saved game as a private Godot Web revision',
     assert.equal(webBuildFingerprint(store.revisionWebBuild(id,revision).build),body.manifest);
     const report = store.browserQaJobs.get(id,latest.report);
     assert.equal(report.profile,profile);
+    if (revision !== puzzle) {
+      assert.equal(report.steps.at(-1).value, revision === platformer ? 'Jump started.' : 'Decoy launched.');
+      assert.equal(report.steps[1].operation, profile === 'phone' ? 'tap' : 'click');
+    }
     assert.ok(report.image);
     assert.ok((await preview(url)).includes(player(latest.revisionId)));
     assert.ok((await preview(player(revision))).includes(player(latest.revisionId)));
