@@ -11,7 +11,7 @@ import {worldOpening} from './move-design.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
-import {landKind,readView,readLand,originalLand,landFields,landGroups,landSettings,duration} from './plan.mjs';
+import {landKind,openingClock,readView,readLand,originalLand,landFields,landGroups,landSettings,duration} from './plan.mjs';
 import {createGrid,landscapePlants} from './grid.mjs';
 import {heightmap} from './heightmap.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
@@ -411,10 +411,7 @@ briefCrew(el('brief'));
 briefCrew(el('camera-brief'));
 refresh();
 if(ref.opening){
-  // Place the handoff near the break in the clouds instead of spending
-  // an entire short opening under the first seconds of the downpour.
-  if(data.weather==='lift')second=duration-4;
-  if(data.weather==='storm'||data.weather==='shower')second=duration/2-4;
+  second=openingClock(data);
   take(worldOpening(grid,plan,plants,ref.opening.travel));
 }
 root.inert=false;

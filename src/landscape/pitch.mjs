@@ -2,6 +2,14 @@ import {positivePitch} from '../workspace/screen.mjs';
 import {landFields,originalLand} from './plan.mjs';
 import {surfaces} from './surfaces.mjs';
 
+// Offer the moving landscape first for outdoor scenery. Keep a cast or
+// a specific set in Film stage, even if the weather is part of the pitch.
+export function landscapeLead(brief){
+  const s=positivePitch(brief).toLowerCase();
+  if(/\b(actors?|cast|people|person|characters?|men|women|man|woman|girls?|boys?|children|child|kids?|couple|friends?|performers?|animals?|dogs?|cats?|walks?|walking|runs?|running|danc\w*|wav(?:e|ing)|talk\w*|dialogue|sing\w*|duet|portraits?|interiors?|rooftops?|rooms?|studio|stage)\b/u.test(s))return false;
+  return /\b(landscapes?|aerial|snow\w*|winter|alpine|tundra|dunes?|desert|canyons?|coast\w*|ocean|beach\w*|islands?|sea|shore\w*|mountains?|peaks?|hills?|valleys?|forests?|woodland|meadows?|inlets?|coves?)\b/u.test(s);
+}
+
 // Only named controls travel to the editor. No title, sentence, place
 // name, character or free-text prompt becomes part of a playable file.
 export function worldDirection(brief){

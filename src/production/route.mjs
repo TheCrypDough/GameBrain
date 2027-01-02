@@ -6,10 +6,11 @@ import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { pieceChoices } from './starters.mjs';
+import {startPicture} from './first-pass.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast|passage))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start|first|name|audience)|/(${id})/(${id})(?:/(project|observe|packet|edit|audience|invitation|campaign|picture|cast|passage))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -74,6 +75,12 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     check();
     plans.name(owner,fields);
     return redirect(response,'/studio/projects/'+owner+'#pj-name');
+  }
+  if(editing==='first'){
+    if(request.method!=='POST')throw new StudioError('Choose a starting point on your idea.',405);
+    const fields=await formData(request,680,['id','revision','option']);
+    check();
+    return redirect(response,startPicture(store,owner,fields));
   }
   if(editing==='start'){
     if(request.method!=='POST')throw new StudioError('Start a plan from your private idea.',405);

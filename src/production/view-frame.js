@@ -3,7 +3,7 @@ export async function viewFrame(payload,canvas,signal){
   const {kind,clip,plan,figures,base}=payload;
   if(kind==='landscape'){
     const {landscapeView}=await import('./view-landscape.js');
-    return landscapeView(payload.data,canvas,signal);
+    return landscapeView(payload.data,canvas,signal,payload.data?null:payload);
   }
   if(kind==='level'){
     const {viewLevel}=await import('./view-level.js');

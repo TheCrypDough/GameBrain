@@ -203,6 +203,7 @@ import { playerModules } from './harbor/pack.mjs';
 import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage,spanPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import {fromPiece} from './production/starters.mjs';
+import {firstPictures} from './production/first-pass.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { serveLightTable } from './light-table/route.mjs';
 import {serveSoundEdit} from './sound-edit/route.mjs';
@@ -655,7 +656,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/cast.js','production/plan.mjs','production/audience.js','production/reader-reply.mjs',
-  'production/view-pair.js','production/view-frame.js','production/view-landscape.js','production/view-level.js',
+  'production/first-picture.js','production/view-pair.js','production/view-frame.js','production/view-landscape.js','production/view-level.js',
   'production/rehearse-level.js','production/level-input.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'light-table/editor.mjs','light-table/view.mjs','light-table/pictures.mjs','light-table/file.mjs','light-table/sequence.mjs',
@@ -3373,6 +3374,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 !store.latestRevision(projectId)&&store.latestStandaloneBrief(projectId)?.id===idea.brief_id?idea.brief_id:null,
               production:store.production.latest(projectId),
               pieceSaves:plan=>store.production.work.atStart(projectId,plan),
+              firstPictures:()=>firstPictures(store,idea),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),

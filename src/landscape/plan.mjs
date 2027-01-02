@@ -23,6 +23,12 @@ export const originalLand={landform:'hills',scale:'valley',relief:'rolling',seed
 
 export const span=512, samples=257, duration=16;
 export const landKind='gamebrain.landscape.1';
+// Give a short opening the visible part of the 16-second weather arc.
+export function openingClock(land){
+  if(land.weather==='lift')return duration-4;
+  if(land.weather==='storm'||land.weather==='shower')return duration/2-4;
+  return 0;
+}
 export function readLand(file){
   if(!file||file.kind!==landKind||!file.land||Array.isArray(file.land)||typeof file.land!=='object'||
      Object.keys(file.land).length!==Object.keys(landFields).length)
