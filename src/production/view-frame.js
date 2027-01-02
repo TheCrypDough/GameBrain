@@ -5,6 +5,17 @@ export async function viewFrame(payload,canvas,signal){
     const {landscapeView}=await import('./view-landscape.js');
     return landscapeView(payload.data,canvas,signal,payload.data?null:payload);
   }
+  if(kind==='rules'){
+    const [{player},{illustrate}]=await Promise.all([import('../rule-lab/play.mjs'),import('../rule-lab/scene.mjs')]);
+    signal.throwIfAborted();
+    const first=player(payload.game)([]);
+    const board=illustrate(payload.game,first);
+    board.removeAttribute('aria-hidden');
+    board.setAttribute('role','img');
+    board.setAttribute('aria-label',canvas.getAttribute('aria-label')??first.heading);
+    canvas.replaceWith(board);
+    return {draw:()=>first.measure};
+  }
   if(kind==='level'){
     const {viewLevel}=await import('./view-level.js');
     return viewLevel(payload,canvas,signal);

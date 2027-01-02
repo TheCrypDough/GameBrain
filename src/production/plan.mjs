@@ -73,7 +73,7 @@ const animationTypes=[
   ['animation',/\b(?:anime|cartoon|hand[- ]drawn|2[ -]?d animat\w*|cel animation|frame[- ]by[- ]frame animation)\b/iu]
 ];
 const filmWords=/\b(?:movies?|films?|documentar(?:y|ies)|live[- ]action (?:shorts?|scenes?|videos?)|music videos?|short animation|animated (?:shorts?|scenes?|sequences?|features?))\b/iu;
-const gameWords=/\b(?:games?|visual novels?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|roguelikes?|puzzlers?|RTS|FPS)\b/iu;
+const gameWords=/\b(?:games?|visual novels?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|rogue[- ]?(?:like|lite)s?|puzzlers?|kart[- ]racers?|turn[- ]based tactics|real[- ]?time strategy|RTS|FPS)\b/iu;
 const commercial=/\b(?:trailers?|ads?|adverts?|teasers?|commercials?|advertisements?|promos?|series|episodes?|short videos?|social videos?)\b/iu;
 function picture(text){
   if(commercial.test(text))return;

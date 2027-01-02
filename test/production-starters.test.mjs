@@ -47,7 +47,7 @@ test('the first pass respects separate directions, exclusions, duplicate formats
     const choices=pieceChoices({outputs:[row],vision:'Private line'},row);
     assert.equal(new Set(choices.map(x=>x.path)).size,choices.length);
     assert.ok(choices.length>=2);
-    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels\?piece|landscape\?piece|film-stage\?startPiece)=[a-f0-9-]+|levels\?piece=[a-f0-9-]+&genre=\w+)$/u);
+    for(const {path} of choices)assert.match(path,/^\/(?:(?:cels\?piece|landscape\?piece|film-stage\?startPiece)=[a-f0-9-]+|(?:levels|workspace\/challenge)\?piece=[a-f0-9-]+&genre=\w+)$/u);
   }
 });
 
@@ -392,7 +392,7 @@ test('try a sentence or a highlighted passage across formats on a phone and keep
   await choose(book);
   await choose(play);
   await get('[data-try-go][href*="'+play.id+'."]').waitFor();
-  assert.equal(await get('[data-try-editor] option').count(),9);
+  assert.equal(await get('[data-try-editor] option').count(),15);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
   await get('[data-selection] summary').tap();
   const mark=words=>get('[data-vision]').evaluate((e,text)=>{

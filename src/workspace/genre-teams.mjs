@@ -14,7 +14,7 @@ export const genreTeams=[
     ask:'What should a player protect, and which two positions should make them hesitate?',
     check:'Compare the preview to a legal move, a blocked move and a wait. Did only valid actions spend points?'},
   {key:'puzzle',role:'puzzle-designer',title:'Design a puzzle with a fair hint',
-    terms:['puzzle','puzzles','logic puzzle','escape room','sliding block','sliding puzzle','puzzle design','puzzle level','puzzle game'],
+    terms:['puzzle','puzzles','logic puzzle','escape room','sliding block','sliding puzzle','puzzle design','puzzle level','puzzle game','puzzler','puzzlers'],
     order:'@gameplay-designer puzzle @playability-specialist',
     ask:'What should a player discover without being told the winning move?',
     check:'Solve from reset, undo the last step and repeat it. Check that the first clue leaves a real choice.'},

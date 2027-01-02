@@ -51,7 +51,8 @@ tune.onsubmit=event=>{
   catch(error){message.textContent=error.message;return;}
   replay(result,true);
 };
-tune.onreset=event=>{event.preventDefault();replay(challenge(key),true);};
+const first=challenge(key,JSON.parse(root.querySelector('template').content.firstElementChild.dataset.gbPlay).settings);
+tune.onreset=event=>{event.preventDefault();replay(first,true);};
 save.onsubmit=event=>{
   const current=values(),applied=JSON.parse(save.elements.fields.value);
   if(keep.disabled||fields.some(({name})=>current[name]!==applied[name])){
@@ -59,6 +60,6 @@ save.onsubmit=event=>{
     edited();
   }
 };
-replay(challenge(key),false);
+replay(first,false);
 // Keep first paint read-only until the player and its input handlers are ready.
 for(const field of tune.querySelectorAll('input,[type=reset]'))field.disabled=false;

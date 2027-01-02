@@ -1,3 +1,4 @@
+import {genres,genreRoles} from './genre-teams.mjs';
 import {formatHints,positivePitch,shotIntent,sceneHandoff} from './screen.mjs';
 export {positivePitch} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -23,6 +24,7 @@ const play=[
   [/\b(?:adventure game|story[- ]driven adventure)\b/iu,'quest']
 ];
 const starts={
+  ...Object.fromEntries([...genreRoles.keys()].map(key=>[key,['Try the rules','workspace/challenge?genre='+key]])),
   launch:['Find your first audience','production/audience'],
   quest:['Open RPG quest','Try declining an offer, return twice and check that you receive only one reward.'],
   voxel:['Open voxel island','Change a block where four chunks meet, then walk the island and save your edit.'],
@@ -40,13 +42,24 @@ const starts={
 };
 const levels=new Set(['quest','voxel','life','shooter','scroll','stealth']);
 
+// Keep the usual level priority for mixed pitches, but respect a more
+// specific earlier phrase such as "tactical RPG" or "turn based combat".
+function gameGenre(source){
+  const level=play.find(([match])=>match.test(source));
+  let first=level?source.search(level[0]):Infinity,key=level?.[1];
+  for(const [pattern,team] of genres){
+    const at=source.search(pattern);
+    if(at>=0&&at<first){first=at;key=team.key;}
+  }
+  return key;
+}
 export function preferredLevel(text){
-  const source=formatHints(positivePitch(text));
-  return play.find(([match])=>match.test(source))?.[1];
+  return gameGenre(formatHints(positivePitch(text)));
 }
 
 export function levelDoor(text){
   const key=preferredLevel(text);
+  if(genreRoles.has(key))return ['/'+starts[key][1],labels[key]];
   if(key==='combat')return ['/encounters','Encounter Studio'];
   if(levels.has(key))return [key==='scroll'?'/levels':'/levels?genre='+key,starts[key][0].replace(/^Open /u,'')];
 }
@@ -54,7 +67,8 @@ export function levelDoor(text){
 // A pitch can name several different productions. Offer a first crew per
 // medium, and a way to connect them. The choice only changes the preview.
 const gameKinds=['game','ar','vr','mmo'];
-const labels={design:'Game',scroll:'Platformer',quest:'RPG',online:'Online game',spatial:'XR',
+const labels={racing:'Racing',puzzle:'Puzzle',tactics:'Tactics',survival:'Survival',squad:'Strategy',runmap:'Roguelike',
+  design:'Game',scroll:'Platformer',quest:'RPG',online:'Online game',spatial:'XR',
   shooter:'Shooter',combat:'Combat',life:'Life sim',voxel:'Voxel',stealth:'Stealth',
   board:'Film',staging:'3D film',cel:'Animation',duet:'Drawn duet',miniature:'Stop motion',
   takeover:'Playable scene',play:'Playable film',fiction:'Book',lore:'Shared world',
@@ -73,7 +87,7 @@ export function openingStarts(brief,media){
     const format=startingFormat(formats,'other');
     const outputs=suggestOutputs(formats,media).map(v=>v.kind);
     const pair=outputs.some(k=>pictureKinds.includes(k))&&outputs.some(k=>gameKinds.includes(k));
-    const genre=format==='film'&&!pair?null:play.find(([match])=>match.test(formats))?.[1];
+    const genre=format==='film'&&!pair?null:gameGenre(formats);
     const duet=/\b(?:two|2) (?:animated |anime |cartoon |drawn )?(?:characters|actors|performers)\b/iu.test(positive);
     const firstJob=kind=>kind==='game'?genre??'design':kind==='film'?'board':
       kind==='animation'&&duet?'duet':kind==='trailer'?'trailer':projectTypes[kind];
@@ -96,7 +110,7 @@ export function openingStarts(brief,media){
     const ranked=formats!==brief?pitchSuggestion(formats,media,null):inferred;
     const editing=shotIntent(formats);
     const preferred=(!pair&&['cut','soundpost','grade'].includes(editing)?editing:intent)??ranked.key;
-    const gameTeam=play.some(([,key])=>key===preferred)||['quest','systems','design'].includes(preferred);
+    const gameTeam=genreRoles.has(preferred)||play.some(([,key])=>key===preferred)||['quest','systems','design'].includes(preferred);
     const key=format==='film'&&(gameTeam||preferred==='spark'&&!technical)?'board':preferred;
     // Keep an explicit task and the existing long-pitch excerpt step intact.
     const excerpt=brief.length>briefLimit;
@@ -139,7 +153,7 @@ export function openingStarts(brief,media){
       crews.push({
         key:primary.key,label:labels[primary.key]??'First step',title:work.title,goal:work.goal,lead:findSpecialist(primary.lead).name,leadId:primary.lead,
         members:primary.jobs.map(([id,job])=>({id,name:findSpecialist(id).name,job})),extras,
-        check:level?path:work.test,open:movie&&choice==='takeover'?'Stage a playable scene':movie&&choice==='play'?'Branch existing clips':open,path:level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
+        check:level?path:work.test,open:movie&&choice==='takeover'?'Stage a playable scene':movie&&choice==='play'?'Branch existing clips':open,path:genreRoles.has(primary.key)?path+'&idea=1':level?'levels?idea=1':path==='film-stage'?stagePath:['cel','duet'].includes(primary.key)?path+'?idea=1':path,
         level,stage,stagePath,keepTeam:primary===inferred,excerpt
       });
     }

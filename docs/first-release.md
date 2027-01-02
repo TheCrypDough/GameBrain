@@ -1071,6 +1071,8 @@ Review the result for conflicts. A direction tells the team what to follow. To g
 
 #### Try the rules before the crew starts
 
+Describe a single game in **My idea**. Try “A kart racer with seven gates” or “A puzzle game with five lights”. Choose **Play game** to try it before saving. The same first pass recognizes squad size, movement points, starting supplies and seeded room counts. It uses local game templates and a few named controls. Check the settings before building.
+
 To play immediately, open **Level Studio → Racing, puzzles & more**. **Change game** offers six short games. Try a few moves, change a rule and choose **Apply & replay**. Invalid settings leave the last working game playable. **Save private game** keeps the applied rules in a single unsent team assignment. It opens a fresh playthrough for review or download. Your practice moves and the solution to a puzzle stay out of the brief.
 
 To start from an assignment instead, open one of the six genre teams below or ask its genre specialist individually. Save the assignment, then open **Rule lab** on that version. The settings start as examples. They do not read your brief. Change them, then step through what happens.
@@ -7334,7 +7336,7 @@ Schema 252 adds a private casting record. [Casting checks](../test/production-ca
 
 In **Studio → Explore this idea**, try “A playable film. On the autumn coast at sunset a storm clears. Track left.” Preview the two shots or slide to the cut. Switch **Start in** to see the same idea as a stage setup, drawings or a playable layout. These are silent starting points made with local tools. No generation account is needed. An outdoor film can start with a landscape. A film with a cast starts on stage. Games lead with the closest available layout.
 
-Try **Watch & play**. Let the camera take you to the path or choose **Skip to play**. Walk to the first gold marker. **Back to idea** returns to your original preview frame. Switch to **RPG quest → Play level** to meet the keeper and choose how to travel. Each of the six levels runs in its own temporary player. Closing it discards that run.
+Try **Watch & play**. Let the camera take you to the path or choose **Skip to play**. Walk to the first gold marker. **Back to idea** returns to your original preview frame. Switch to **RPG quest → Play level** to meet the keeper and choose how to travel. Six levels and six short games are playable. Each one runs in its own temporary player. Closing it discards that run.
 
 For an animation or a shared plan, save the optional rule first. For example, try “A book. A film on an autumn coast. A stealth game in a forest.” Give them a common rule such as “Always sunset.” Switch between the book, film and game. The manuscript stays available. Each visual piece without an editor save has a preview, its own settings and an editor link. While this page stays open, switching away and back remembers the editor and preview frame. A piece with a saved version offers **Resume** instead.
 

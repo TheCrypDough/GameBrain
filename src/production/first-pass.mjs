@@ -3,7 +3,10 @@ import {StudioError} from '../studio-fields.mjs';
 import {formats,suggestOutputs,playKinds} from './plan.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
-import {previewLevel} from '../canvas-rehearsal.mjs';
+import {tips as challenges} from '../rule-lab/pitch.mjs';
+import {controls} from '../rule-lab/play-page.mjs';
+import {standalonePage} from '../figure/portable.mjs';
+import {previewLevel,servePlayer} from '../canvas-rehearsal.mjs';
 import {levelKind} from '../levels/kinds.mjs';
 
 // Keep book and shared-format starts (including the optional continuity
@@ -20,6 +23,7 @@ function proposal(idea){
 }
 
 const tips={
+  ...challenges,
   scene:'Check the timing with stand-ins. Change the cast, camera or lighting in Film stage.',
   drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
   landscape:'Take control mid-shot, or wait for the camera to land. Follow the gold marker.',
@@ -51,6 +55,17 @@ function settings(store,choices,home){
   });
 }
 
+function selected(index,choices){
+  return typeof index==='string'&&/^(?:0|[1-9]\d?)$/u.test(index)&&choices[index]?.preview;
+}
+async function tryGame(preview,response,read){
+  if(preview?.kind==='level')return previewLevel(preview.data,levelKind(preview.genre),response,read);
+  if(preview?.kind!=='rules')throw new StudioError('Choose one game to play.');
+  // No film triggers, external scripts or linked media in an idea preview.
+  const player=await standalonePage('challenge',e=>controls(preview.game,e));
+  return servePlayer(player,response,read);
+}
+
 // Read exactly one active piece on demand. A book opens in Manuscript.
 // Private planning text stays here even if the player has a linked project.
 export function piecePictures(owner,plan,piece,{store,request,response,query,check}){
@@ -65,12 +80,10 @@ export function piecePictures(owner,plan,piece,{store,request,response,query,che
     const choices=preparedChoices(saved,row);
     if(!query.size)return {row,choices};
     const index=query.get('option');
-    const preview=/^[0-9]$/u.test(index)&&choices[index]?.preview;
-    if(preview?.kind!=='level')throw new StudioError('Choose one game level.');
-    return preview;
+    return selected(index,choices);
   }
   const result=read();
-  if(query.size)return previewLevel(result.data,levelKind(result.genre),response,read);
+  if(query.size)return tryGame(result,response,read);
   const {row,choices}=result,home='/studio/projects/'+(row.project??owner);
   const rows=settings(store,choices,home);
   response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});
@@ -81,7 +94,7 @@ function currentDraft(store,p,{id,revision,option}){
   const draft=proposal(store.studioIdea(p)),latest=store.production.latest(p);
   if(!draft||draft.revision!==revision||latest&&latest.id!==id)
     throw new StudioError('Reopen your idea and check the current plan before starting.',409);
-  if(!/^[0-9]$/u.test(option)||!draft.choices[option])
+  if(!selected(option,draft.choices))
     throw new StudioError('Choose one of the suggested editors.');
   return draft;
 }
@@ -96,9 +109,7 @@ export function playPicture(p,{store,query,response,check}){
     check();
     return currentDraft(store,p,fields).choices[fields.option].preview;
   };
-  const preview=read();
-  if(preview.kind!=='level')throw new StudioError('Select a level to try.');
-  return previewLevel(preview.data,levelKind(preview.genre),response,read);
+  return tryGame(read(),response,read);
 }
 
 export function startPicture(store,p,fields){
@@ -118,7 +129,7 @@ export function sharedPictures(outputs){
 
 export function picturePlayers(pass,e){
   if(!pass)return '';
-  const level=pass.shared?pass.levels:pass.rows.some(row=>row.picture.kind==='level');
+  const level=pass.shared?pass.levels:pass.rows.some(row=>['level','rules'].includes(row.picture.kind));
   const game=level?`<dialog class="ip-game" data-ip-game aria-labelledby="ip-level">
     <div><strong id="ip-level"></strong><button type="button" data-ip-back>Back to idea</button></div>
     <div data-ip-player></div>

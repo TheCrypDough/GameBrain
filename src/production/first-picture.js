@@ -71,10 +71,10 @@ async function select(position=0){
     const steps=view.frames?view.frames-1:view.pan??0;
     scrub.max=String(steps);
     scrub.setAttribute('aria-label',view.frames?'Preview frame':'Explore map');
-    const level=picture.kind==='level';
+    const level=picture.kind==='level'||picture.kind==='rules';
     controls.hidden=steps===0&&!level;
     test.hidden=!level&&!view.opening;
-    test.textContent=level?'Play level':'Watch & play';
+    test.textContent=picture.kind==='rules'?'Play game':level?'Play level':'Watch & play';
     test.disabled=false;
     scrub.hidden=steps===0;
     play.hidden=!view.frames;
