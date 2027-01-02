@@ -3359,6 +3359,15 @@ From a saved shot, select a pinned `.blend` file, camera and frame range. The Bl
 
 Windows Chrome at 390 CSS pixels drafted an original shot from its storyboard. Native Blender 4.4.3 rendered the selected camera’s four frames. Studio verified the MP4 and used those bytes as a source for a real FFmpeg rough cut. The Blender shot also entered private revision review. The tests cover a changed shot, a stale form, duplicate submissions, another project and a rolled-back pin. Native Omarchy verification remains open. [Blender shot verification](../test/blender-runner.test.mjs) · [Blender 4.4 command-line rendering](https://docs.blender.org/manual/en/4.4/advanced/command_line/render.html)
 
+### Finish & share
+
+Open **Finish & share** on project home or press **Ctrl K** and search for *finish*. Start with the version on Canvas. Choose another by name or browse older versions. Switching here leaves Canvas pinned as it was.
+
+- **Up next** uses the release guide for this version. Check the review, screening, retest, hold or campaign draft that it points to. With local specialist conversations configured and Plan allowed, **Ask the team** brings a specialist and the Main Studio Agent into a release check-in. It follows your mission or automatic setting.
+- **Private feedback** offers the invitations and offline copies supported by the selected version. **Bring feedback back** accepts an offline reply from any version in this project, even an older one. Studio matches the code and verifies the saved files before opening the response. Saving a note takes a separate action.
+- **Download for yourself** keeps personal exports separate from the public listing. A locally attached preview stays private. Use a finished render or a watch link when creating a film revision for public viewing.
+- **Prepare a release** takes you to the review council, launch team or private listing preview. This page never publishes or sends a link. Check the audience view, distribution rights and destinations before publishing from the release controls.
+
 ### Offline playtest
 
 Open **Play** on the private revision and choose **Offline playtest**. Download the permanent copy only if you can share the entire build, including the art, media, hidden branches and credits.

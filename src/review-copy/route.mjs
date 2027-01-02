@@ -20,15 +20,19 @@ export async function measuredFilm(store,reviewMedia,p,id,check){
   return {...video,measurement,durationMs};
 }
 
+export function feedbackForm(action,button='Review feedback'){
+  return `<form method="post" action="${action}" enctype="multipart/form-data">
+    <label>Feedback file<input type="file" name="file" accept=".json,application/json"></label>
+    <label>Or paste feedback text<textarea name="text" rows="4" maxlength="8192" spellcheck="false"></textarea></label>
+    <button class="quiet">${button}</button>
+  </form>`;
+}
+
 function returnPanel(path,reply,play=false){
   if(!reply)return `<section class="panel" id="return">
     <h2>Bring feedback back</h2>
     <p>Choose the ${play?'player':'viewer'}’s small JSON file or paste the complete reply. You can ${play?'try the same version':'replay the moment'} before saving.</p>
-    <form method="post" action="${path}/read" enctype="multipart/form-data">
-      <label>Feedback file<input type="file" name="file" accept=".json,application/json"></label>
-      <label>Or paste feedback text<textarea name="text" rows="4" maxlength="8192" spellcheck="false"></textarea></label>
-      <button class="quiet">Review feedback</button>
-    </form></section>`;
+    ${feedbackForm(path+'/read')}</section>`;
   const {data,playback}=reply;
   return `<section class="panel" id="check">
     <h2>Review feedback</h2><p class="cue-change">${e(playback)}</p>
@@ -41,6 +45,7 @@ function returnPanel(path,reply,play=false){
     <a href="${path}#return">Discard and open another reply</a>
   </section>`;
 }
+const rootFor=base=>base.replace('/revisions/','/finish?revision=');
 function desk({path,base,film,source,reply}){
   const edition=source.slice(0,12),preview=base+'/preview';
   const player=reply?`<video class="review-video" controls playsinline preload="metadata"
@@ -48,7 +53,7 @@ function desk({path,base,film,source,reply}){
   return layout('Offline screening',`<div data-review-copy>
     <div class="hero"><a href="${preview}">← Preview · ${e(film.label)}</a>
       <h1>Offline screening</h1>
-      <p>Copy ${edition} · <a href="${base}/first-screening">Use a temporary invitation instead</a></p></div>
+      <p>Copy ${edition} · <a href="${rootFor(base)}">Finish &amp; share</a> · <a href="${base}/first-screening">Temporary invitation</a></p></div>
     <div class="detail-grid studio-grid">
       ${reply?`<section><h2>Marked at ${(reply.data.ms/1000).toFixed(3)} s</h2>
         ${momentPlayer(player,reply.data.ms)}<script src="/film-moment.js" defer></script></section>`:`<section class="panel" id="send-copy">
@@ -69,7 +74,7 @@ function playDesk({path,base,game,reply}){
   const kind={movie:'Playable movie',level:'Game with cinematics',story:'Playable scene',game:'Game'}[game.kind];
   return layout('Offline playtest',`<div data-play-copy>
     <div class="hero"><a href="${play}">← Play · ${e(game.label)}</a>
-      <h1>Offline playtest</h1><p>${kind} · Copy ${edition}</p></div>
+      <h1>Offline playtest</h1><p>${kind} · Copy ${edition} · <a href="${rootFor(base)}">Finish &amp; share</a></p></div>
     <div class="detail-grid studio-grid">
       ${reply?`<section class="panel"><h2>Try the same build</h2>
         <p>Open this version and try what the player described. This reply records their description, without a replay or a save file.</p>
@@ -86,7 +91,7 @@ function playDesk({path,base,game,reply}){
     </div></div>`,'studio');
 }
 
-export async function reviewRoute([,p,id,mode,op],{store,request,response,reviewMedia,webBuilds,formData,page,redirect,check}){
+export async function reviewRoute([,p,id,mode,op],{store,request,response,reviewMedia,webBuilds,formData,page,redirect,check},located){
   const root='/studio/projects/'+p,base=root+'/revisions/'+id,path=base+'/'+mode,play=mode==='play-copy';
   if(play&&!webBuilds)throw new StudioError('The private game is unavailable.',404);
   if(!play&&!reviewMedia)throw new StudioError('The private preview is unavailable.',404);
@@ -96,7 +101,7 @@ export async function reviewRoute([,p,id,mode,op],{store,request,response,review
     return page(response,desk({path,base,film,source:filmSource(id,film)}));
   }
   if(!op||request.method!=='POST')throw new StudioError('Use the offline review controls.',405);
-  const text=op==='read'?await readReturn(request):op==='save'?(await formData(request,32768,['reply'])).reply:null;
+  const text=op==='read'?(located??await readReturn(request)):op==='save'?(await formData(request,32768,['reply'])).reply:null;
   if(op==='download'&&(await formData(request,128,['format'])).format!=='zip')throw new StudioError('Choose the review ZIP.');
   check();
   let reply,render;

@@ -353,6 +353,7 @@ import { serveBloodshot } from './bloodshot/route.mjs';
 import { defaultEditRate } from './joins/timing.mjs';
 import { measuredFilm, reviewRoute } from './review-copy/route.mjs';
 import { reviewKind } from './review-copy/game.mjs';
+import { finishRoute } from './review-copy/finish.mjs';
 import { editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -411,6 +412,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/project.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./review-copy/finish.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./floor/artwork.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./titles/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/meeting.css',import.meta.url),'utf8') + '\n' +
@@ -793,6 +795,7 @@ const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/ver
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
+const finishDesk = new RegExp(`^/studio/projects/(${uuid})/finish(?:/(find))?$`);
 const copyRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/(review-copy|play-copy)(?:/(download|read|save))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
@@ -5559,14 +5562,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             startup: { platform: runner.desktopStartupPlatform, scope, runs: store.missions.comparisonStartupChecks(projectId, id) }
           }));
         }
-        const copyMatch = path.match(copyRoute);
-        if(copyMatch){
-          back='/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/'+copyMatch[3];
-          if(url.search)throw new StudioError('Open the selected review copy.');
+        const copyMatch = path.match(copyRoute), finish = path.match(finishDesk);
+        if(copyMatch||finish){
+          back=finish?'/studio/projects/'+finish[1]+'/finish'
+            :'/studio/projects/'+copyMatch[1]+'/revisions/'+copyMatch[2]+'/'+copyMatch[3];
+          if(copyMatch&&url.search)throw new StudioError('Open the selected review copy.');
           const check=()=>{
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           };
-          return await reviewRoute(copyMatch,{store,request,response,reviewMedia,webBuilds,formData,page,redirect,check});
+          const tools={store,request,response,reviewMedia,webBuilds,formData,page,redirect,check};
+          if(finish)return await finishRoute(finish,{...tools,query:url.searchParams,runner});
+          return await reviewRoute(copyMatch,tools);
         }
         const screening = path.match(screeningRoute);
         if (screening) {

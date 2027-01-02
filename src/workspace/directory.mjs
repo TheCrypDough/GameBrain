@@ -118,6 +118,7 @@ const tools={
   Release:[
     ['production/audience','First audience','day one marketing find readers viewers players audience test first pitch'],
     ['marketing','Marketing','ad trailer campaign share socials launch audience'],
+    ['finish','Finish & share','offline screening playtest feedback reply export download version release listing publish'],
     ['marketing/launch','Launch plan','publish release kit campaign tasks'],
     ['content/launch-clips','Launch clip','ad promo trailer shorts vertical video'],
     ['content/covers','Compare covers','image poster thumbnails campaign','library'],

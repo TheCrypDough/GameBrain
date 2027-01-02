@@ -1,0 +1,122 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {tmpdir} from 'node:os';
+import {randomUUID} from 'node:crypto';
+import {studio} from './fixtures/scene-studio.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {gameSource} from '../src/review-copy/reply.mjs';
+import {webBuildFingerprint} from '../src/web-build.mjs';
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+const runner={localTextConfigured:true,validateTask(){},async listAgents(){return [specialistConsultant]}};
+const add=(store,p,label)=>store.addRevision(p,{label,destination:'external',url:'https://example.test/watch',notes:'Unsent revision notes.'});
+const accept=(store,p,id)=>store.review(p,id,{decision:'accepted',reviewer:'Creator',evidence:'Checked privately.'});
+
+test('Finish & share respects the release guide, review decisions, identity, public listing and moderation hold',async t=>{
+  const {store,p,other,send,origin}=await studio(t,{runner,missionDispatch:false});
+  const base='/studio/projects/'+p,path=base+'/finish';
+  assert.equal((await send(path,undefined,false)).headers.get('location'),'/studio/sign-in');
+  assert.equal((await send(path,{})).status,405);
+  assert.equal((await send(path+'/find')).status,405);
+  assert.equal((await send(path+'/find',{},false)).status,401);
+  assert.equal((await send(path+'/find',{},true,'https://example.org')).status,403);
+  assert.match(await (await send(path)).text(),/Save a version/u);
+  assert.equal((await send(path+'?revision='+add(store,other,'Other project'))).status,404);
+  const id=add(store,p,'Big & small <script>');
+  const open=async()=>{
+    const reply=await send(path);
+    assert.equal(reply.status,200);
+    assert.equal(reply.headers.get('cache-control'),'no-store');
+    const text=await reply.text();
+    assert.ok(text.includes('Big &amp; small &lt;script&gt;'));
+    assert.doesNotMatch(text,/Unsent revision notes|Other project|\/publish"/u);
+    return text;
+  };
+  assert.match(await open(),/data-next="review"/u);
+  const scopeId=store.missions.saveScope(p,{workspace:tmpdir(),agentIds:[specialistConsultant.id],actions:['plan'],mode:'mission'});
+  const key=store.releaseGuide(p,id,scopeId).key;
+  const initial=await open();
+  assert.ok(initial.includes(key));
+  assert.ok(initial.includes('Draft release check-in'));
+  assert.equal(store.missions.list(p,1).length,0);
+  accept(store,p,id);
+  assert.equal((await send(base+'/conversation/release-check',{scopeId,revisionId:id,key})).status,409);
+  assert.match(await open(),/data-next="listing"/u);
+  const release=store.publish(p,id);
+  assert.ok((await open()).includes('/releases/'+release));
+  const cookie=await store.community.register({handle:'fixture-viewer',password:'A synthetic passphrase for testing.'},origin);
+  store.moderation.fileReport(release,store.community.viewer(origin,cookie).id,{category:'rights',details:'Check credit.'});
+  const [report]=store.moderation.dashboard().pending.rows;
+  store.moderation.decide(report.id,{action:'hold',note:'Check before releasing.'});
+  const held=await open();
+  assert.match(held,/data-next="hold"/u);
+  assert.doesNotMatch(held,/\/releases\/|\/listing-preview|#launch-team|Download for yourself/u);
+});
+
+test('the reply finder handles old versions in batches, rechecks access and keeps projects separate',async t=>{
+  const {store,p,other}=await studio(t);
+  const build={id:randomUUID(),files:[{path:'index.html',bytes:50,sha256:'a'.repeat(64)}]};
+  const add=n=>store.addRevision(p,{label:'Old run '+n,destination:'browser',notes:'Private.'},null,null,build);
+  const id=add(0);
+  for(let i=1;i<=38;i++)add(i);
+  const info={game:true,source:gameSource(id,build.id,webBuildFingerprint(build))};
+  let turns=0;
+  assert.equal(await store.findReviewCopy(p,info,()=>turns++),id);
+  assert.ok(turns>=4);
+  await assert.rejects(store.findReviewCopy(other,info,()=>{}),/No matching/u);
+  let active=true;
+  await assert.rejects(store.findReviewCopy(p,info,()=>{if(!active)throw Error('Session closed');active=false}),/Session closed/u);
+});
+
+test('a new creator can find an older version, open a release question and leave Canvas pinned on a phone',
+  {skip:!chrome,timeout:35000},async t=>{
+    const {store,p,send,origin,accessKey}=await studio(t,{runner,missionDispatch:false});
+    const base='/studio/projects/'+p,path=base+'/finish';
+    const first=add(store,p,'The lantern');
+    const pinned=add(store,p,'The fog settles');
+    for(let i=1;i<=15;i++)add(store,p,'Roof '+i);
+    store.missions.saveScope(p,{workspace:tmpdir(),agentIds:[specialistConsultant.id],actions:['plan'],mode:'mission'});
+    store.canvasVersions.change(p,{expected:store.canvasVersions.state(p).key,revisionId:pinned,action:'keep'});
+    const state=store.canvasVersions.state(p);
+    for(const query of ['?page=4','?page=-1','?q=a&q=b','?q='+'a'.repeat(81),'?revision=','?pub=1']){
+      assert.ok((await send(path+query)).status>=400);
+    }
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const ui=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+    ui.setDefaultTimeout(8000);
+    const external=[],errors=[];
+    ui.on('pageerror',e=>errors.push(e.message));
+    ui.on('request',r=>{if(!r.url().startsWith(origin+'/'))external.push(r.method())});
+    await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await ui.goto(origin+base);
+    await ui.locator('.pj-release a[href$="/finish"]').tap();
+    const current=()=>ui.locator('[data-edition]').getAttribute('data-edition');
+    const width=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await current(),pinned);
+    await width();
+    await ui.locator('#pick summary').tap();
+    await ui.getByRole('link',{name:'Older',exact:true}).tap();
+    await ui.getByRole('link',{name:'Older',exact:true}).tap();
+    await ui.locator('#pick a[href$="'+first+'"]').waitFor();
+    assert.equal(await current(),pinned);
+    await ui.locator('#pick input[type=search]').fill('LANTERN');
+    await ui.locator('#pick button').tap();
+    await ui.waitForURL('**/*q=LANTERN#pick');
+    assert.equal(await ui.locator('#pick nav a').count(),1);
+    await ui.locator('#pick nav a').tap();
+    assert.equal(await current(),first);
+    assert.deepEqual(store.canvasVersions.state(p),state);
+    await ui.locator('#find-reply summary').tap();
+    await width();
+    await ui.locator('.finish-next summary').tap();
+    await ui.locator('.finish-next button').tap();
+    await ui.waitForURL('**/missions/*');
+    const mission=store.missions.details(p,ui.url().split('/').at(-1));
+    assert.equal(mission.state,'draft');
+    assert.equal(mission.releaseCheckIn.revisionId,first);
+    assert.deepEqual(store.canvasVersions.state(p),state);
+    assert.deepEqual(external,[]);
+    assert.deepEqual(errors,[]);
+});

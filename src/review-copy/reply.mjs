@@ -24,15 +24,22 @@ export async function readReturn(request){
   catch{throw invalid()}
 }
 
+export function locateReturn(text){
+  const data=read(text);
+  return {source:data.source,game:Object.hasOwn(data,'point')};
+}
+
 function read(text,source,fields){
   if(typeof text!=='string'||Buffer.byteLength(text)>limit)throw invalid();
   let data;
   try{data=JSON.parse(text)}catch{throw invalid()}
+  if(!fields)fields=data&&typeof data==='object'&&Object.hasOwn(data,'point')?['point']:['ms','muted','captions'];
   const keys=['format','source','key','observation',...fields];
   if(!data||Array.isArray(data)||typeof data!=='object'||Object.keys(data).length!==keys.length||
     !keys.every(k=>Object.hasOwn(data,k))||data.format!=='gamebrain-feedback-1'||
     typeof data.key!=='string'||!/^[0-9a-f]{32}$/u.test(data.key))throw invalid();
-  if(data.source!==source)throw mismatch();
+  if(typeof data.source!=='string'||!/^[0-9a-f]{64}$/u.test(data.source))throw invalid();
+  if(source!==undefined&&data.source!==source)throw mismatch();
   const note=data.observation;
   if(typeof note!=='string'||!note.trim()||!note.isWellFormed()||note.length>320||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(note))throw invalid();

@@ -1311,6 +1311,13 @@
   if (find('[data-shot-rule]')) add('Directing rule', [
     ['One fix or a pattern?', 'Compare notes about this shot or asset. If the problem only appears once, you can leave it in the shot log.', '[data-shot-rule] section'],
     ['Decide what carries forward', 'State when the rule applies, what to do and why. Only your decision goes into future crew guidance. You can revise it later.', '[data-shot-rule] section:last-child']]);
+  if (find('[data-finish]')) add('Finish & share', [
+    ['Choose the right version', 'Start with your Canvas version or choose an earlier one. Selecting it here does not move the pin. Compare the title before handing it to anyone.', '[data-edition] h2'],
+    ['See what needs attention', 'The release guide checks reviews, holds, retests and release drafts. Open the suggested step to inspect the evidence.', '.finish-next'],
+    ['Try it in private', 'Save a personal copy or invite someone to test the work. Sharing an offline copy gives them all the media it contains, permanently.', '.finish-review'],
+    ['Find a returned note', 'Bring back a small feedback file or text from any version in this project. Studio matches it before you decide whether to keep it.', '#find-reply'],
+    ['Review before publishing', 'Preview what the audience will see and bring in the launch team. Publishing happens only from the release controls.', '.finish-launch'],
+    ['Create a version', 'Build a private revision first. A published release can come later.', '[data-finish] .panel']]);
   if (find('[data-play-copy]')) add('Offline playtest', [
     ['Give someone a turn', 'Share the ZIP only if you can distribute the whole game, including the art, clips and hidden paths. It works without Studio and will not expire.', '#send-copy button'],
     ['Try it without coaching', 'Ask the player to open Feedback.html after extracting the ZIP. Let them try a move and tell you what happened in their own words.', '#return input'],
