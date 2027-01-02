@@ -233,7 +233,7 @@ el('height').onclick=async()=>{
 let shots;
 function take(list){
   shots=list;
-  el('watch').hidden=!list.length;
+  el('watch').hidden=el('watch-race').hidden=!list.length;
   el('opening').checked=false;
   el('opening').disabled=!list.length;
   el('opening-label').textContent=list.length?'Include camera shots in Blender or Godot · '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
@@ -307,12 +307,14 @@ const explore=studioTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:l
   edited();
   notice('Unsaved camera changes. Save a project version or recipe to keep them.');
 }}));
-el('race').onclick=el('watch').onclick=el('direct').onclick=el('trip').onclick=event=>{
+el('race').onclick=el('watch-race').onclick=el('watch').onclick=el('direct').onclick=el('trip').onclick=event=>{
   edited();
   stop();
   try{
     const work=snapshot(),guest=ref.meetings.find(row=>row.id===work.visit)?.spec;
-    explore({...work,guest},event.currentTarget===el('watch')?'opening':event.currentTarget===el('race')?'race':event.currentTarget===el('direct'));
+    const button=event.currentTarget;
+    const mode=button===el('watch-race')?'race-opening':button===el('watch')?'opening':button===el('race')?'race':button===el('direct');
+    explore({...work,guest},mode);
   }
   catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
 };

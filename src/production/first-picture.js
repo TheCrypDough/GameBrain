@@ -5,7 +5,7 @@ const form=saved??document.querySelector('[data-first-picture]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
 const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get('message');
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
-const test=get('try'),game=document.querySelector('[data-ip-game]');
+const test=get('try'),alternate=get('alternate'),game=document.querySelector('[data-ip-game]');
 let controller,view,frame=0,tick=0,explore,active;
 const recalled=new Map();
 
@@ -67,15 +67,17 @@ async function select(position=0){
     }
     const next=await viewFrame(picture,canvas,signal);
     if(signal.aborted)return;
-    view=next;
+    view={...next,drive:!!picture.drive};
     const steps=view.frames?view.frames-1:view.pan??0;
     scrub.max=String(steps);
     scrub.setAttribute('aria-label',view.frames?'Preview frame':'Explore map');
     const level=picture.kind==='level'||picture.kind==='rules';
     controls.hidden=steps===0&&!level;
     test.hidden=!level&&!view.opening;
-    test.textContent=picture.kind==='rules'?'Play game':level?'Play level':'Watch & play';
-    test.disabled=false;
+    test.textContent=picture.kind==='rules'?'Play game':level?'Play level':view.drive?'Watch & race':'Watch & play';
+    alternate.hidden=!view.opening;
+    alternate.textContent=view.drive?'Walk instead':'Race';
+    test.disabled=alternate.disabled=false;
     scrub.hidden=steps===0;
     play.hidden=!view.frames;
     status.textContent='';
@@ -88,27 +90,28 @@ if(game){
   game.addEventListener('close',()=>game.querySelector('[data-ip-player]').replaceChildren());
 }
 
-test.onclick=async()=>{
+alternate.onclick=test.onclick=async event=>{
   if(!view)return;
   pause();
   if(view.opening){
     const {signal}=controller;
-    test.disabled=true;
+    const drive=event.currentTarget===test?view.drive:!view.drive;
+    test.disabled=alternate.disabled=true;
     try{
       const {studioTrip}=await import('../landscape/studio-trip.mjs');
       if(signal.aborted)return;
-      test.disabled=false;
+      test.disabled=alternate.disabled=false;
       const world=document.querySelector('dialog[data-trip]');
       if(!explore){
         explore=studioTrip(world);
         world.querySelector('[data-tr-return]').onclick=()=>world.close();
       }
       status.textContent='';
-      explore(view.opening,'opening');
+      explore(view.opening,drive?'race-opening':'opening');
     }catch{
       if(signal.aborted)return;
-      test.disabled=false;
-      status.textContent='Could not open the walk. Try the landscape in the editor.';
+      test.disabled=alternate.disabled=false;
+      status.textContent='Could not open this preview. Try the landscape in the editor.';
     }
     return;
   }

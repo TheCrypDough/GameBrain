@@ -1,4 +1,4 @@
-import {positivePitch,formatHints,interactivePicture} from '../workspace/screen.mjs';
+import {positivePitch,formatHints,interactivePicture,raceWords} from '../workspace/screen.mjs';
 
 // These are starting points for a creator to change. A match never installs
 // software, selects a provider, claims compatibility or authorizes a task.
@@ -198,6 +198,8 @@ export function suggestOutputs(vision,media){
     const key=games[0];
     groups.set(key,[groups.get(key),...technical].join('. '));
   }
+  // A driving instruction can belong to an existing film or book.
+  if(!groups.size&&raceWords.test(positivePitch(vision)))groups.set('game',vision);
   if(!groups.size)groups.set(media==='game'?'game':media==='film'?'film':'other',vision);
   const rows=[];
   for(const [kind,portion] of groups){

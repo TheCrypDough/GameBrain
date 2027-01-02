@@ -26,7 +26,7 @@ const tips={
   ...challenges,
   scene:'Check the timing with stand-ins. Change the cast, camera or lighting in Film stage.',
   drawing:'Try one character’s poses. Hold a drawing longer in Cel Studio.',
-  landscape:'Take control mid-shot, or wait for the camera to land. Follow the gold marker.',
+  landscape:'Take control mid-shot to explore on foot.',
   scroll:'Try the first jump. Change the gap or the jump height in Level Studio.',
   shooter:'Find the first clear line of sight. Play the course in Level Studio.',
   quest:'Follow the path to a meeting. Try giving a different answer.',
@@ -51,7 +51,7 @@ function settings(store,choices,home){
       if(b)figures.push(store.filmStage.standIn('b',b).data);
       picture={kind:'scene',plan,figures};
     }
-    return {label,summary,picture,tip:tips[preview.genre??preview.kind],...(home&&{href:home+path})};
+    return {label,summary,picture,tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
   });
 }
 
@@ -147,6 +147,7 @@ export function picturePanel(base,pass,e){
         <input type="range" min="0" step="1" value="0" data-ip-scrub aria-label="Preview frame">
         <span data-ip-clock></span>
         <button type="button" data-ip-try hidden></button>
+        <button type="button" data-ip-alternate hidden></button>
       </div>
       <p data-ip-message role="status"></p>
     </div>

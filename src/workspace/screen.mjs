@@ -13,6 +13,17 @@ export function positivePitch(brief){
   return brief.replace(/\b(?:do not|don['’]t|not(?!\s+(?:only|just)\b)|never|avoid|without|no|skip|exclude|instead of)\s+[^.,!?;\n]*?(?=\s+but\b|[.,!?;\n]|$)/giu,' ');
 }
 
+// Route a drivable prototype separately from a gate-count or lane puzzle.
+// The brief still owns its format. A race in a screenplay stays a film.
+export const raceWords=/\b(?:(?:3[- ]?d|drivable|hovercraft|hover[- ]?bike|hover|off[- ]road|cross[- ]country|terrain|open[- ]world)[ -](?:races?|racers?|racing|time trials?)|(?:race|drive|pilot) (?:an? |the |my )?hovercraft|time trial (?:in|on) (?:an? |the )?hovercraft)\b/iu;
+
+export function drivingPitch(text){
+  const brief=positivePitch(text);
+  const handling=/\b(?:3[- ]?d|drive|drivable|steer|free[- ]roam|hovercraft)\b/iu.test(brief)&&
+    /\b(?:racing game|racing sim|driving game|kart racer|time trial|race track)\b/iu.test(brief);
+  return raceWords.test(brief)||handling;
+}
+
 // Keep a medium adjective between "playable" and "film" with that film.
 // Bare "playable" also describes levels, demos and characters.
 export const interactivePicture=/\b(?:interactive|playable|branching)[ -](?:(?:2[- ]?d|3[- ]?d|cgi?|animated|anime|cartoon|stylized|stylised|hand[- ]drawn|live[- ]action|stop[- ]?motion|(?:photo|hyper)?[- ]?realistic|cinematic|immersive|silent|feature(?:[- ]length)?|short|sci[- ]fi|fantasy|futuristic)\s+){0,5}(?:films?|cinema|movies?|stor(?:y|ies)|videos?)\b/iu;

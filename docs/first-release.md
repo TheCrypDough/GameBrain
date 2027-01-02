@@ -4217,7 +4217,11 @@ Windows Rasterio 1.5.2 and Blender 4.4.3 built adjoining tiles from the verified
 
 ### Race your landscape
 
-Open **Landscape → Race this landscape**, or choose **Race** while exploring a playable landscape from your idea. Hold **Go** or W to follow the eight gold gates. Steer with A and D, the arrow keys or touch. Brake with S, hold to reverse and use Shift or Boost for more thrust. Turn off steering assist for a manual lap. The compass points to the next gate even if a ridge blocks the view.
+Try “A hovercraft time trial on an autumn coast at sunset.” In **Your first pass**, choose **Watch & race**. Watch the two shots or skip them. Both paths put you at the same starting line. **Walk instead** lets you scout the land on foot. You can also choose **Race** from a playable landscape preview. A gate puzzle stays a separate game, and a film about a race keeps its film tools.
+
+Choose **Save plan and open editor** to change the opening. **Watch, then race** uses the shots currently in the editor. The race leaves the walking cast out. **Race this landscape** starts immediately, even without a camera sequence.
+
+Hold **Go** or W to follow the eight gold gates. Steer with A and D, the arrow keys or touch. Brake with S, hold to reverse and use Shift or Boost for more thrust. Turn off steering assist for a manual lap. The compass points to the next gate even if a ridge blocks the view.
 
 A hovercraft follows the terrain and mean water level, with vertical suspension, lateral drift and crosswind. It uses a fixed circuit on the generated tile. The run clears a temporary corridor through the trees. A reverse pass or missed gate earns no credit. Return to gate adds two seconds. The clock measures local simulation time. **End race** returns to the paused walk. The race leaves the original camera sequence, cast and landscape unchanged.
 
