@@ -7,6 +7,7 @@ import {movieControls} from './movie-client.mjs';
 import {mountShots} from './shot-desk.mjs';
 import {readShots,fps,totalFrames} from './shots.mjs';
 import {fieldTrip} from './trip.mjs';
+import {worldOpening} from './move-design.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
@@ -43,6 +44,7 @@ function unavailable(){
   el('fallback').hidden=false;
   el('still').disabled=true;
   el('trip').disabled=true;
+  el('watch').disabled=true;
   scene?.dispose();
   scene=null;
 }
@@ -50,8 +52,8 @@ try{scene=landscapeScene(canvas);}
 catch{unavailable();}
 canvas.addEventListener('webglcontextlost',unavailable);
 const ref=JSON.parse(root.dataset.lsSource);
-const data={...(ref.data?.land??originalLand)};
-let surface=ref.data?readSurface(ref.data):'grove',applied;
+const data={...(ref.data?.land??ref.opening?.land??originalLand)};
+let surface=ref.data?readSurface(ref.data):ref.opening?.surface??'grove',applied;
 el('surface').value=surface;
 let plan,grid,plants,second=0,last,request=0;
 let generation=0;
@@ -66,7 +68,7 @@ for(const field of fields)field.addEventListener('input',edited);
 function queue(){if(!request)request=requestAnimationFrame(draw);}
 function stop(){
   playing=false;
-  play.textContent='Play';
+  play.textContent='Play weather';
 }
 function renderFrame(state,finish){
   if(!scene)return false;
@@ -228,6 +230,7 @@ el('height').onclick=async()=>{
 let shots;
 function take(list){
   shots=list;
+  el('watch').hidden=!list.length;
   el('opening').checked=false;
   el('opening').disabled=!list.length;
   el('opening-label').textContent=list.length?'Include camera shots in Blender or Godot · '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
@@ -296,12 +299,12 @@ const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:li
   edited();
   notice('Unsaved camera changes. Save a project version or recipe to keep them.');
 }}));
-el('direct').onclick=el('trip').onclick=event=>{
+el('watch').onclick=el('direct').onclick=el('trip').onclick=event=>{
   edited();
   stop();
   try{
     const work=snapshot(),guest=ref.meetings.find(row=>row.id===work.visit)?.spec;
-    explore({...work,guest},event.currentTarget===el('direct'));
+    explore({...work,guest},event.currentTarget===el('watch')?'opening':event.currentTarget===el('direct'));
   }
   catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
 };
@@ -365,7 +368,7 @@ play.onclick=()=>{
   if(second>=duration)second=0;
   last=performance.now();
   playing=true;
-  play.textContent='Pause';
+  play.textContent='Pause weather';
   queue();
 };
 scrub.oninput=()=>{
@@ -387,4 +390,11 @@ movieControls(root,ref,currentTake,hold);
 briefCrew(el('brief'));
 briefCrew(el('camera-brief'));
 refresh();
+if(ref.opening){
+  // Place the handoff near the break in the clouds instead of spending
+  // an entire short opening under the first seconds of the downpour.
+  if(data.weather==='lift')second=duration-4;
+  if(data.weather==='storm'||data.weather==='shower')second=duration/2-4;
+  take(worldOpening(grid,plan,plants,ref.opening.travel));
+}
 root.inert=false;

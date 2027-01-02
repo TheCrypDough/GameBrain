@@ -112,7 +112,7 @@ function cameraDirections(moves,saved,base,e){
 }
 
 function landFinish(base,e){
-  return `<section class="ls-grade" aria-label="Landscape look">
+  return `<section class="ls-grade" data-guide-clear aria-label="Landscape look">
     <div class="ls-graderow">
       <label class="ls-gradekey">Look
         <select data-ls-style>
@@ -139,8 +139,9 @@ function landFinish(base,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
-  const source={meetings:meetings.map(({id,spec})=>({id,spec})),players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
+export function landscapeContent({project,draft,crew,moves,cast=[],playerId,meetings=[],visitId,saved,history,apply,built,canBuild,canBlend,printing,film,projectStyle},e){
+  const source={...(draft&&{opening:{land:draft.land,surface:draft.surface,travel:draft.travel}}),
+    meetings:meetings.map(({id,spec})=>({id,spec})),players:cast.map(row=>row.player),projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -157,7 +158,8 @@ export function landscapeContent({project,crew,moves,cast=[],playerId,meetings=[
   };
   return `<section class="ls" inert data-ls-source="${e(JSON.stringify(source))}" data-landscape="${e(JSON.stringify(offers))}" data-project="${base}">
     <div class="ls-head">
-      <div><a class="back" href="${base}/content">← Content Studio</a>
+      <div>${draft?`<a class="back" href="${e(draft.back.link)}">← Production plan · v${draft.back.version}</a>`:
+        `<a class="back" href="${base}/content">← Content Studio</a>`}
         <h1>Landscape</h1></div>
       <div class="ls-actions">
         <input hidden type="file" accept=".json,application/json" data-ls-file>
@@ -165,6 +167,11 @@ export function landscapeContent({project,crew,moves,cast=[],playerId,meetings=[
         <button type="button" class="quiet" data-ls-save>Save recipe</button>
       </div>
     </div>
+    ${draft?`<div class="ls-start" data-guide-clear>
+      <b>First pass · 4 seconds</b>
+      <span>${e(draft.summary)}</span>
+      <small>Your opening has two editable shots. Try the cut, then steer to the first gold stop. Save a project version to keep it.</small>
+    </div>`:''}
     <div class="ls-grid">
       <div class="ls-main">
         <div class="ls-view">
@@ -172,8 +179,9 @@ export function landscapeContent({project,crew,moves,cast=[],playerId,meetings=[
           <div class="ls-bug"><span data-ls-label></span> · ${span} m</div>
           <p data-ls-fallback hidden>3D needs WebGL 2. You can still edit and export the terrain and weather.</p>
         </div>
-        <div class="ls-transport">
-          <button type="button" class="quiet" data-ls-play>Play</button>
+        <div class="ls-transport" data-guide-clear>
+          <button type="button" class="action" data-ls-watch hidden>Watch, then play</button>
+          <button type="button" class="quiet" data-ls-play>Play weather</button>
           <input type="range" aria-label="Weather time in seconds" min="0" max="${duration}" step=".01" value="0" data-ls-scrub>
           <span class="ls-time" data-ls-time>0.0 / ${duration} s</span>
         </div>

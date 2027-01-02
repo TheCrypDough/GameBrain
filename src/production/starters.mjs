@@ -3,6 +3,7 @@ import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
 import {actions,palettes} from '../cels/study.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
+import {worldDirection} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
 import {setupDirection,playKinds} from './plan.mjs';
 
@@ -36,6 +37,7 @@ export function fromPiece(store,target,key,editor,genre){
   const {saved,selected,link}=store.production.startingPiece(target,split<0?key:key.slice(0,split));
   const brief=setupText(saved,selected,split<0?undefined:key.slice(split+1));
   const back={link,version:selected.version,piece:selected.id};
+  if(editor==='landscape')return {...worldDirection(brief),back};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
   if(editor==='levels'&&playKinds.includes(selected.kind)&&Object.hasOwn(play,genre))return {...levelSetup(genre,brief),back};
@@ -76,6 +78,10 @@ export function pieceChoices(saved,row,part){
     choices.push(game(lead),...Object.keys(play).filter(k=>k!==lead).map(game));
   }
   if(playable)choices.push(...screens);
+  const landscape={label:'Playable landscape',path:'/landscape'+suffix,
+    summary:worldDirection(text).summary+' · Two shots · 4 s · Take control at the cut'};
+  if(row.kind==='interactive')choices.unshift(landscape);
+  else choices.push(landscape);
   return choices;
 }
 
@@ -87,7 +93,7 @@ export function piecePreview({selected:row,saved,active,work},e){
     mmo:'Try one local mechanic. Use a game project to try multiplayer in Shared world.',
     ar:'This is a flat-screen prototype. Check tracking on the target device.',
     vr:'This is a flat-screen prototype. Check reach and comfort in the headset.',
-    interactive:'Rehearse the picture or controls separately. Add the choice in Playable film or Story lab.',
+    interactive:'Choose Watch, then play to move from the camera to player control. Add a branching choice in Playable film or Story lab.',
     book:'Optional visual rehearsal. Your manuscript stays separate.',
     stopmotion:'Try timing with digital stand-ins. Use Light table for physical frames.'
   }[row.kind];

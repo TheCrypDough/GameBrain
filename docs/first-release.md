@@ -4312,6 +4312,14 @@ To take a film with you, record shots in the landscape and return to **Export to
 - **Blender scene kit** includes the model and an [offline Blender builder](../src/landscape/blender/README.md). Extract into a new folder. Use the command in `README.md` to make `Landscape.blend`. Each cut has its own editable camera, position, rotation and lens keys. Blender frame 1 is Studio frame 0. The sky, sunlight and water shading are approximations. The kit omits live weather, crew history and private project text.
 - **Playable Godot project** opens in Godot 4.8. Import `project.godot` and press F5. Watch the opening or skip it, then walk or fly through the landscape. Both exports use the same 24 fps camera samples and the same ground clearance. The original Studio project stays unchanged.
 
+### Watch a landscape and take control
+
+Choose **Playable landscape** on a saved Production plan. For a playable film this is the first suggested rehearsal. For a game or film, expand **Other starting points**. Try “An autumn coast at sunset. The storm clears. Track left.” The first pass uses named terrain, surface, lighting, weather and motion settings. Words outside the available controls stay in your plan. Both camera shots can be changed.
+
+**Watch, then play** runs your current camera sequence and hands you control on the last shot. **Skip to play** uses the same end pose and weather time. Move or resume to start the world clock. Use the map to find the first gold stop. An aerial ending starts in flight. The player stays above terrain and water within flight limits. A cast visitor takes you to the meeting at Start. Use **Restart** to try the opening again.
+
+**Play weather** previews the weather clock by itself. **Step inside** opens the landscape at the regular starting point. Open **Shots** inside the walk to adjust timing, order and framing. Your project changes only when you save. The standard browser walk opens directly in play.
+
 ### Seeded landscape generation
 
 In **Geographic terrain → Generate terrain**, choose a coast, rolling hills or mountain ridges. A seed and scale control the shape. Base elevation and relief set the local Up range. The algorithm samples world coordinates and uses a fixed heightmap range of base elevation ± relief. To extend the landscape in Blender or an engine, keep the same origin, recipe and sample spacing, and place the next tile against a matching edge. An Earth Studio camera can supply the anchor and stay in the editable Blender scene. Generated geometry comes from the recipe. [Earth Studio camera export](https://earth.google.com/studio/docs/advanced-features/3d-camera-export/)
