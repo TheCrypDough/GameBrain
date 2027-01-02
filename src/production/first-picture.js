@@ -79,6 +79,7 @@ function pause(){
 }
 
 function unavailable(){
+  delete form.dataset.ipKind;
   pause();
   controller?.abort();
   host.hidden=controls.hidden=true;
@@ -100,6 +101,7 @@ function draw(n){
 }
 
 async function select(position=0){
+  delete form.dataset.ipKind;
   pause();
   controller?.abort();
   controller=new AbortController();
@@ -144,6 +146,7 @@ async function select(position=0){
       showRuns(report,reportFor(next.trial),clearRuns);
     }
     view={...next,drive:!!picture.drive};
+    form.dataset.ipKind=picture.kind;
     if(view.frames>=3&&['scene','landscape','drawing'].includes(picture.kind)&&window.VideoEncoder&&window.VideoFrame)
       offerMovie(get,view,picture,signal,()=>frame,pause);
     const steps=view.frames?view.frames-1:view.pan??0;
@@ -273,6 +276,7 @@ async function showPiece(){
   const panels=[...document.querySelectorAll('[data-piece-view]')];
   const next=panels.find(el=>!el.hidden)??pick?.selectedOptions[0];
   if(next===active)return;
+  delete form.dataset.ipKind;
   pause();
   controller?.abort();
   if(active&&view)remembered().frame=frame;

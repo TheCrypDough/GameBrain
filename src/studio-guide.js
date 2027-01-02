@@ -1563,6 +1563,65 @@
     ['Choose one moment', 'Highlight the words where something changes. The team can work from a single saved version. You can also save a continuity note right here.', '[data-body]'],
     ['Ask for alternatives', 'Use Write with the team to see your selection, then pick writers and decide which words to share. You can try a different emphasis without changing the approved source.', '[data-first-writers]']]);
 
+  // Follow only the tools the first pass exposes. Recipes, notes and
+  // project names are private and never needed to choose a lesson.
+  const firstPass = find('[data-saved-picture], [data-first-picture]');
+  const firstIndex = lessons.length;
+  let lastFirst;
+  if (firstPass) add('Try your first pass', []);
+  function teachFirstPass() {
+    if (!firstPass) return;
+    const current = lessons[firstIndex];
+    const available = name => firstPass.querySelector('[data-ip-' + name + ']:not([hidden])');
+    const kind = !firstPass.hidden && firstPass.dataset.ipKind;
+    const steps = [];
+    if (!kind) {
+      steps.push(['Find a visual piece', 'Choose a film, animation or game in your idea. A piece with a saved version opens in its editor. You can keep writing a book in Manuscript.', '[data-ip-pick], [data-piece-go], [data-start-together], [data-ip-choice], [data-shared-plan]']);
+    } else {
+      const compared = !!available('report');
+      if (kind === 'scene') {
+        if (compared) steps.push(['Compare paths', 'Open the rehearsal note. Did the two choices lead to different results? Check what a player might miss by skipping. Copying a note only prepares a draft.', '[data-ip-report] summary']);
+        steps.push(['Step inside the shot', 'Watch once, then take control early. Walk toward an object and choose an ending. Try the other path. Back to idea returns to this exact frame.', '[data-ip-try]']);
+      } else if (kind === 'drawing') {
+        steps.push(['Find the strongest pose', 'Play the action, then drag the slider back until you can tell what the character is about to do. Later you can hold that drawing longer in Cel Studio.', '[data-ip-scrub]']);
+      } else if (kind === 'landscape') {
+        steps.push(['Go from camera to control', 'Let the second shot finish. Where do you want to go first? Try again and skip to the controls early. You can take a walk or race here.', '[data-ip-try]']);
+      } else {
+        steps.push(['Play your first move', 'Try one move without reading ahead. What tells you that it worked? Return to the idea to compare another game. Closing the player ends this run.', '[data-ip-try]']);
+      }
+      const movie = available('movie');
+      if (movie) {
+        const clip = [
+          ['Trim the video', 'Move the preview slider and choose Start here. Move it again and choose End here. Both frames count. Keep at least three frames. Full clip undoes the trim.', '[data-ip-movie-first]'],
+          ['Render a silent movie', 'Render video makes the selected frames in this browser. Download the finished movie for someone to watch. A movie leaves player choices out.', '[data-ip-movie-make]']
+        ];
+        if (available('movie-file')) clip.unshift(['Keep this cut', 'Download the finished video before you change the trim or switch starters. Your offline HTML copy includes the full action.', '[data-ip-movie-file]']);
+        if (movie.open) steps.unshift(...clip);
+        else steps.push(...clip);
+      }
+      steps.push(['Take it offline', 'Download one HTML file and open it in a browser. It keeps this entire starter and its controls. Your pitch, notes and other pieces stay in Studio.', '[data-ip-download]']);
+      if (firstPass.hasAttribute('data-first-picture')) {
+        steps.push(['Make it yours', 'Choose the editor you want before you save the plan. The editor opens with the full setup. Save your first revision there.', '[data-first-picture] [type=submit]']);
+      } else if (firstPass.querySelector('[data-ip-pick]')) {
+        steps.push(['Carry it into the plan', 'Check the first piece and any shared rule before saving the plan. Open the chosen editor there to make changes.', '[data-ip-trial] a']);
+      } else {
+        steps.push(['Edit this piece', 'Open the editor for this piece. Save a version with the piece to resume it directly later.', '[data-piece-go]']);
+      }
+    }
+    current.steps = steps;
+    const screen = [kind, !!available('report'), !!available('movie')?.open, !!available('movie-file'),
+      !!available('movie'), !!firstPass.querySelector('[data-ip-pick]')].join('/');
+    if (screen !== lastFirst) {
+      if (kind || lesson === current) {
+        lesson = kind ? current : lessons[0];
+        step = 0;
+        select.value = String(kind ? firstIndex : 0);
+      }
+      lastFirst = screen;
+      if (search.value) matches();
+    }
+  }
+
   lessons.forEach(({label}, i) => select.add(new Option(label, String(i))));
   const notes = new Map();
   const search = get('input');
@@ -1778,6 +1837,7 @@
   }
   launch.onclick = () => {
     document.body.append(panel);
+    teachFirstPass();
     if (activity && lastPanel !== activity) {
       const i = lessons.findIndex(item => item.label === activity);
       if (i >= 0) {
