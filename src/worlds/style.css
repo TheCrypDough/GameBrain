@@ -79,6 +79,12 @@ body:has(.story-screen[open]) {overflow:hidden}
 .story-stage summary {color:var(--accent);cursor:pointer;padding:10px 0}
 .story-stage a {display:inline-block;padding:12px 0 4px}
 .story-stage small {display:block;color:var(--muted)}
+.story-art {border-top:1px solid var(--rule);margin-top:16px;overflow-wrap:anywhere}
+.story-art form.review {margin-top:20px}
+.story-art fieldset label {padding:12px 0 0}
+.story-art fieldset summary {padding-inline-start:calc(1.3em + 12px);font-size:.925rem}
+.story-art fieldset details {border-bottom:1px solid var(--rule)}
+.story-art fieldset button {margin:12px 8px 0 0;white-space:normal}
 .world-sampler [data-reading] {margin-top:10px}
 .world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
 .world-sampler fieldset legend {padding:0 8px;color:var(--accent)}

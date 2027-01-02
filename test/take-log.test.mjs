@@ -1442,11 +1442,20 @@ import {createOllamaBackend} from '../src/ollama-runner.mjs';
 import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {realpath} from 'node:fs/promises';
 
-async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=review.question}){
+async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=review.question,handoff=false}){
   const live=process.env.GAMEBRAIN_TEST_TAKE_OPENBOT,packets=[];
   const model=live?createOllamaBackend({model:live}):{
     provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
     async complete({format}){
+      if(handoff){
+        const choices=format.properties.proposal?.enum;
+        const i=packets.length-2;
+        const answer=choices?{response:'keep',reason:'The left edge needs a clear silhouette.',
+          proposal:choices[[6,0,2,1][i]],next:['Keep a gap between the objects.','Leave one edge free of glare.',
+            'Frame the two edge lights together.','Watch both exits on the phone.'][i]}:
+          Object.fromEntries(review.crew.map((id,index)=>[id,['Place the walls.','Mark two objects.','Light both ends.','Plan a wide opening.'][index]]));
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(answer)}};
+      }
       const check=format.properties.opening?
         {opening:'Under a copper sky, the last light trembled.',why:'Start with something we can follow.'}:
         {test:format.properties.test.enum[0],reason:'The detail may change sides.'};
@@ -1464,7 +1473,7 @@ async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=rev
   const worker=createMissionWorker({missions,runner,interval:0});
   t.after(async()=>{await worker.stop();await runner.stop()});
   const scopeId=missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
-  const fields={id:id(),scopeId,studioWork:subject,brief,askTeam:'yes',
+  const fields={id:id(),scopeId,studioWork:subject,brief,askTeam:'yes',...(handoff&&{handoffLead:review.lead}),
     ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
   const result=await send(base+'/canvas',fields);
   assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-250):'');
@@ -1475,9 +1484,99 @@ async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=rev
   missions.authorize(p,mission,'mission',details.reviewKey);
   for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
   const {tasks}=missions.details(p,mission);
-  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
-  return {packets};
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(handoff?5:4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  return {packets,mission};
 }
+
+test('a proposed room leaves a walkable route for each action pair, including a second performer',async()=>{
+  const {stageMenu,stagePlans}=await import('../src/worlds/set-crew.mjs');
+  const {stageLayout,layouts}=await import('../src/figure/stage-dressing.mjs');
+  const {dressForActions}=await import('../src/worlds/blocking.mjs');
+  const role='prop-artist';
+  for(const text of stageMenu(role)){
+    const row={role,mission:'one',kind:'staging',body:'Why\n'+text+'\nNext'};
+    const groups=stagePlans([row,{...row,mission:'two'},{...row,mission:'three',role:'film-director'},
+      {...row,mission:'four',kind:'other'},{...row,mission:'five',body:'Why\ncustom\nNext'}]);
+    assert.deepEqual(groups.map(x=>x.mission),['one','two']);
+    const {value}=groups[0].picks[0];
+    for(const name of Object.keys(layouts))for(const pair of [true,false]){
+      const layout=stageLayout(name);
+      const dressed=dressForActions(layout,pair,165,value,true);
+      for(const side of ['left','right'])assert.equal(dressed.find(x=>x.role===side)?.kind,value[side]);
+      assert.deepEqual(layout,stageLayout(name));
+    }
+  }
+});
+
+test('art department hands four actual staging decisions to a saved opening',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:process.env.GAMEBRAIN_TEST_TAKE_OPENBOT?300000:45000},async t=>{
+  const runner={};
+  const {store,dir,p,other,send,origin,accessKey,url,a,save,approve}=await storyFixture(t,runner);
+  const {sceneExample}=await import('../src/story-lab/scene.mjs');
+  const {fromOpening}=await import('../src/worlds/blocking.mjs');
+  const {endFrame}=await import('../src/story-lab/rehearsal.mjs');
+  const scene=save({...sceneExample,left:'Lift the bar',right:'Signal at the window'});
+  const decision=approve(scene);
+  const drafts=store.storyPreviews;
+  const passage='Two guards on a rooftop. Keep the ending private.';
+  const source={title:'Private standoff',credit:'Anonymous captain',passage,latest:'',choice:scene.id,decision};
+  const first=drafts.keep(p,a.id,source);
+  const second=drafts.keep(p,a.id,{title:'Later',credit:'',passage,previous:first,latest:first});
+  const base='/studio/projects/'+p,subject='staging.'+first;
+  const review=studioWorkReview(store,p,subject);
+  assert.throws(()=>studioWorkReview(store,other,subject));
+  assert.ok(!review.question.includes('Lift the bar'));
+  assert.match(review.direction,/Left action · Lift the bar\nRight action · Signal at the window/u);
+  assert.equal(review.lead,'art-assets-lead');
+  const {packets,mission}=await takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief:review.direction,handoff:true});
+  assert.ok(packets.length>=5);
+  for(const raw of packets){
+    for(const key of [p,first,scene.id,dir,source.title,source.credit,passage,'Private production','Keep the ending private.'])
+      assert.ok(!raw.includes(key),key);
+  }
+  assert.equal(drafts.open(p,a.id,second).plans.length,0);
+  const [team]=drafts.open(p,a.id,first).plans;
+  assert.equal(team?.mission,mission);
+  assert.deepEqual(team.picks.map(x=>x.area),['room','objects','light','camera']);
+  const picked=Object.fromEntries(team.picks.map(item=>[item.area,item.value]));
+  const request={team:mission,use:team.picks.map(x=>x.area)};
+  const before=fromOpening(store,p,first,true);
+  const after=fromOpening(store,p,first,true,request);
+  assert.equal(before.plan.set,'terrace');
+  assert.equal(after.plan.set,'studio');
+  assert.equal(after.plan.light,picked.light);
+  assert.equal(after.plan.shots.reduce((n,s)=>n+s.frames,0),endFrame(sceneExample));
+  assert.deepEqual(after.plan.shots.map(x=>x.frames),before.plan.shots.map(x=>x.frames));
+  for(const side of ['left','right'])assert.equal(after.plan.dressing.find(x=>x.role===side)?.kind,picked.objects[side]);
+  const stage=base+'/film-stage?firstShot='+first+'&team='+mission;
+  for(const invalid of ['','&use=room&use=room','&use=bogus','&team='+mission+'&use=room','&use=light&playScene='+first])
+    assert.ok((await send(stage+invalid)).status>=400,invalid);
+  assert.equal((await send(stage.replace(first,second)+'&use=camera')).status,409);
+  assert.equal((await send(stage.replace(p,other)+'&use=camera')).status,404);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  const el=s=>page.locator(s);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+base+review.link);
+  assert.equal(await el('.story-art a').getAttribute('href'),base+'/canvas?studioWork='+subject);
+  assert.ok(await el('.story-art').isVisible());
+  assert.equal(await el('.story-art [name=use]:checked').count(),4);
+  await el('.story-art [value=room]').uncheck();
+  await el('.story-art [value=objects]').uncheck();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  const [popup]=await Promise.all([page.waitForEvent('popup'),el('.story-art [name=firstShot]').tap()]);
+  const host=popup.locator('[data-film-stage]:not([inert])');
+  await host.waitFor({timeout:15000});
+  const {plan}=JSON.parse(await host.getAttribute('data-film-stage'));
+  assert.equal(plan.light,picked.light);
+  assert.equal(plan.set,'terrace');
+  assert.equal(plan.shots.reduce((n,x)=>n+x.frames,0),60);
+  assert.deepEqual(fromOpening(store,p,first,true),before);
+  assert.equal(drafts.get(p,first).passage,passage);
+});
 
 test('the opening crew proposes new first words on just one saved version and leaves the rest intact',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:process.env.GAMEBRAIN_TEST_TAKE_OPENBOT?240000:45000},async t=>{

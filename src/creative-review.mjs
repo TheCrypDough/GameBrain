@@ -14,6 +14,7 @@ import {routeReview,routeKey} from './rooms/route-review.mjs';
 import {shootKey,shootReview} from './register/shoot-review.mjs';
 import {breakdownKey,breakdownReview} from './screenplay/breakdown-review.mjs';
 import {continuityReview} from './register/continuity-review.mjs';
+import {stageReview} from './worlds/set-crew.mjs';
 import {openingReview} from './worlds/crew.mjs';
 import {takeReview} from './register/takes-review.mjs';
 import { shotReview } from './shot-review/review.mjs';
@@ -71,6 +72,7 @@ const types={
   feedback:feedbackReview,
   notes:frameReview,
   sampler:openingReview,
+  staging:stageReview,
   slate:takeReview,
   continuity:continuityReview,
   walk:movieReview,

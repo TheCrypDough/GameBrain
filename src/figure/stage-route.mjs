@@ -186,9 +186,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
       guest.scenes=shots.history(p,null,undefined,false,false,true).rows;
       standby=shots.standIn('b');
       plan=coverage(true,lead.data.light);
-    }else if(!take&&!id&&query.size===1&&(query.has('firstShot')||query.has('playScene'))){
-      const play=query.has('playScene');
-      const opening=fromOpening(store,p,query.get(play?'playScene':'firstShot'),play);
+    }else if(!take&&!id&&(query.has('firstShot')||query.has('playScene'))){
+      const play=query.has('playScene'),use=query.getAll('use');
+      const selection=query.has('team')?{team:query.get('team'),use}:undefined;
+      if(query.size!==(selection?2+use.length:1))throw new StudioError('Choose a single staging proposal.');
+      const opening=fromOpening(store,p,query.get(play?'playScene':'firstShot'),play,selection);
       ({plan,start,story}=opening);
       lead=shots.standIn('a',opening.a);
       if(opening.b)standby=shots.standIn('b',opening.b);

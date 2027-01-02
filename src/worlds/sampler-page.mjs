@@ -71,11 +71,30 @@ function writingRoom(p,{saved,replies}){
   </section>`;
 }
 
-function stage(p,{saved,expired,stageWarning},duration){
+function artDirection(p,saved,plans,play){
+  const path='/studio/projects/'+p;
+  return `<div class="story-art">
+    <a href="${path}/canvas?studioWork=staging.${saved.id}" target="_blank" rel="noopener">Ask the art department ↗</a>
+    <small>Draft and choose crew on Canvas. Keep the handoff to try the room, objects, light and opening shot here. Return after the replies arrive.</small>
+    ${plans.map(({mission,picks},i)=>`<form action="${path}/film-stage" target="_blank" rel="noopener" class="review">
+      <input type="hidden" name="team" value="${e(mission)}">
+      <fieldset>
+        <legend>${i?'Earlier proposal '+i:'Latest proposal'} · ${picks.length} of 4</legend>
+        <p>Choose what to try. A new room replaces the set and clears its gaze mark. It leaves your words, actors and timing alone.</p>
+        ${picks.map(item=>`<label><input type="checkbox" name="use" value="${item.area}" checked>
+          <span><small>${e(item.author)}</small>${e(item.text)}</span></label>
+          <details><summary>Why this choice?</summary><p><bdi>${e(item.reason)}</bdi></p><p><bdi>${e(item.next)}</bdi></p></details>`).join('')}
+        <button name="firstShot" value="${saved.id}">Try on the opening ↗</button>
+        ${play?`<button class="quiet" name="playScene" value="${saved.id}">Try on the choice ↗</button>`:''}
+      </fieldset></form>`).join('')}
+  </div>`;
+}
+
+function stage(p,{saved,expired,stageWarning,plans=[]},duration){
   if(!saved)return '';
   const path='/studio/projects/'+p+'/film-stage?';
   const frames=Math.round(duration*24);
-  return `<details id="stage-opening" class="story-stage">
+  return `<details id="stage-opening" class="story-stage"${plans.length?' open':''}>
     <summary>Direct version ${saved.number} on Film stage</summary>
     <p>Use the saved passage to try a set, stand-ins and camera moves in 3D. Save recent edits first. The original clip stays as it is.</p>
     <a href="${path}firstShot=${saved.id}" target="_blank" rel="noopener">Stage the opening ↗</a>
@@ -83,6 +102,7 @@ function stage(p,{saved,expired,stageWarning},duration){
     ${!saved.choice||expired?'':stageWarning?`<p>${e(stageWarning)}</p>`:
       `<a href="${path}playScene=${saved.id}" target="_blank" rel="noopener">Stage the choice ↗</a>
       <small>Use Story Lab timing. In Try a choice, test the clue after Skip and play both endings.</small>`}
+    ${artDirection(p,saved,plans,saved.choice&&!expired&&!stageWarning)}
   </details>`;
 }
 

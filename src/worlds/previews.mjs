@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {storyWords} from './sampler.mjs';
+import {stagePlans} from './set-crew.mjs';
 import {reviewAnswers} from '../review-answers.mjs';
 import {stageLimit} from '../figure/stage-story.mjs';
 import {choiceCheck} from './choice.mjs';
@@ -28,6 +29,9 @@ export function storyPreviews(db,write,takes,lab,library){
     if(!row)throw new StudioError('Choose a saved story in this project.',404);
     return row;
   }
+  function plans(p,saved,mission){
+    return stagePlans(reviewAnswers(db,p,'staging.'+saved.id,saved.number,mission));
+  }
   function open(p,take,draft){
     const versions=history.all(p,take);
     const selected=draft===null?versions[0]?.id:draft;
@@ -40,7 +44,7 @@ export function storyPreviews(db,write,takes,lab,library){
       if(!expired)stageWarning=stageLimit(source.scene);
     }
     const replies=saved?reviewAnswers(db,p,'sampler.'+saved.id,saved.number):[];
-    return {versions,saved,expired,replies,stageWarning};
+    return {versions,saved,expired,replies,stageWarning,plans:saved?plans(p,saved):[]};
   }
   function keep(p,take,input){
     return write(()=>{
@@ -62,5 +66,5 @@ export function storyPreviews(db,write,takes,lab,library){
       return id;
     });
   }
-  return {open,get,keep};
+  return {open,get,keep,plans};
 }
