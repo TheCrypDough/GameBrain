@@ -24,10 +24,15 @@ export async function readParts(file,signal,limits,maximum=161){
   check(end.getUint32(0,true)===0x06054b50&&end.getUint32(4,true)===0&&end.getUint16(20,true)===0&&
     count===end.getUint16(8,true)&&count>=6&&count<=limits.size&&size<1024&&base+size===file.size-22);
   const index=await view(base,size);
+  // The r188 streaming writer originally cleared the descriptor flag in
+  // the central directory only. The local header, signed descriptor and
+  // CRC below are mandatory for both generations of saved projects.
+  const flags=index.getUint32(8,true);
+  check(flags===8||flags===0);
   let offset=0,cursor=0;
   for(let i=0;i<count;i++){
     const n=index.getUint16(cursor+28,true),length=index.getUint32(cursor+24,true),crc=index.getUint32(cursor+16,true);
-    check(index.getUint32(cursor,true)===0x02014b50&&index.getUint32(cursor+8,true)===8&&
+    check(index.getUint32(cursor,true)===0x02014b50&&index.getUint32(cursor+8,true)===flags&&
       index.getUint32(cursor+20,true)===length&&index.getUint32(cursor+30,true)===0&&
       index.getUint16(cursor+34,true)===0&&index.getUint32(cursor+42,true)===offset);
     const name=decode.decode(new Uint8Array(index.buffer,cursor+46,n));

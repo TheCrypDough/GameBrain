@@ -33,6 +33,7 @@ import {tmpdir} from 'node:os';
 import {chromium} from 'playwright-core';
 import {studio,extract} from './fixtures/scene-studio.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
+import {readParts} from '../src/bloodshot/local-open.mjs';
 import {orderProjects,orderWindow} from '../src/bloodshot/order.mjs';
 import {compareReturn} from '../src/bloodshot/return.mjs';
 import {assembleCut,cutPlan,sourceFrames,sourceList} from '../src/bloodshot/project.mjs';
@@ -2967,6 +2968,41 @@ test('the print cuts to either film offline and skipping preserves the chosen co
     assert.ok(await view('ending').isHidden());
     assert.deepEqual(errors,[]);
   });
+
+test('old r188 editors can reopen their streamed files without accepting invalid descriptors or flags',async()=>{
+  const {Zip,ZipPassThrough,strToU8}=await import('three/addons/libs/fflate.module.js');
+  const parts=[],signal=new AbortController().signal;
+  const archive=new Zip((error,data)=>{assert.ifError(error);parts.push(data);});
+  const names=['Read me.txt','clean.mp4','lettering.json','captions.srt','captions.vtt','layers.json'];
+  const limits=new Map(names.map(name=>[name,64]));
+  for(const name of names){
+    const file=new ZipPassThrough(name);
+    archive.add(file);
+    file.push(strToU8(name),true);
+  }
+  archive.end();
+  const bytes=Buffer.concat(parts);
+  const base=bytes.readUInt32LE(bytes.length-6);
+  const read=b=>readParts(new Blob([b]),signal,limits);
+  for(const flag of [8,0]){
+    let at=base;
+    for(const name of names){
+      bytes.writeUInt16LE(flag,at+8);
+      at+=46+name.length;
+    }
+    const restored=await read(bytes);
+    assert.deepEqual([...restored.keys()],names);
+    assert.equal(await restored.get(names[0]).text(),names[0]);
+  }
+  for(const offset of [base+8,base+10,6,30+names[0].length,base-16,base-12]){
+    const bad=Buffer.from(bytes);
+    bad[offset]^=1;
+    await assert.rejects(()=>read(bad),/Invalid project archive/u);
+  }
+  const mixed=Buffer.from(bytes);
+  mixed[base+8]=8;
+  await assert.rejects(()=>read(mixed),/Invalid project archive/u);
+});
 
 test('the Library checks printed footage, rejects mismatched copies and reopens only the right pinned shot',
   {skip:!ff},async t=>{
