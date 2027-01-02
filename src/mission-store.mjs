@@ -4356,6 +4356,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part?.kind === 'transition' && input.canvasQuestion.part.lines && role.id === 'screenwriter' ?
                 'Write only one proposed opening line of at most 130 characters, with no label, quotation marks or commentary. Preserve the stated outcome.' :
               input.canvasQuestion.part?.kind === 'connection' ? 'Test the connection for the author. Only propose a direction for a detail if both guidance lines were included.' :
+              input.canvasQuestion.part?.kind === 'opening' ? 'Propose a new opening and explain what it changes. The author decides what to keep.' :
+              input.canvasQuestion.part?.kind === 'sampler' ? 'Offer one check and the effect to look for without any story text.' :
               input.canvasQuestion.part?.kind === 'slate' ? 'Choose one test in your own discipline and name the risk it checks. Studio supplies the exact take timing.' :
               input.canvasQuestion.part?.kind === 'framing' ? 'Pick one proposed framing and a visible check. Use the measurements only.' :
               input.canvasQuestion.part?.kind === 'detail' ?

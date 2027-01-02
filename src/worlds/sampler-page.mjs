@@ -1,3 +1,4 @@
+import {firstPhrase,openingSuggestion} from './crew.mjs';
 import {e,layout} from '../studio-pages.mjs';
 
 function history(path,{saved,versions,expired}){
@@ -12,6 +13,30 @@ function history(path,{saved,versions,expired}){
     </details>
     ${older?`<p>Editing an earlier opening. Changes make a new version. <a href="${path}/story">Return to latest</a></p>`:''}
     ${expired?'<p class="notice">The approved scene changed. Your written opening is still here. Pick a current scene before saving or downloading.</p>':''}
+  </section>`;
+}
+
+function writingRoom(p,{saved,replies}){
+  if(!saved)return '<small>After saving, ask the crew how the first words lead into the film and the game.</small>';
+  const link='/studio/projects/'+p+'/canvas?studioWork=sampler.'+saved.id;
+  const first=firstPhrase(saved.passage);
+  return `<section id="crew" class="story-crew" aria-label="Opening suggestions" data-first="${e(first??'')}">
+    <a href="${link}" target="_blank" rel="noopener">Ask the crew about version ${saved.number} ↗</a>
+    <small>Start with timing and format. You can choose to include the first words on Canvas. Save any edits you want them to see first.</small>
+    ${replies.length?`<h2>Notes on version ${saved.number}</h2>
+      ${first?`<p>Your opening · <bdi>${e(first)}</bdi></p>`:''}
+      <div class="story-replies">${replies.map(row=>{
+        const text=first&&openingSuggestion(row);
+        const room=text&&saved.passage.length-first.length+text.length<=4000;
+        return `<article>
+          <strong>${e(row.author)}</strong>
+          <p dir="auto">${e(row.body)}</p>
+          ${text&&text!==first?(room?`<button type="button" class="quiet" data-try-line="${e(text)}">Try this opening</button>`:
+            '<small>This line would put the passage over 4,000 characters.</small>'):''}
+        </article>`;
+      }).join('')}</div>
+      <button type="button" class="quiet" data-original-line hidden>Restore my opening</button>
+      <small role="status" data-trial-note></small>`:''}
   </section>`;
 }
 
@@ -35,6 +60,7 @@ export function samplerPage(p,take,choices,view,printable){
       <label>Story title<input dir="auto" name="title" maxlength="120" required value="${e(saved?.title??'')}"></label>
       <label>Credit · optional<input dir="auto" name="credit" maxlength="120" value="${e(saved?.credit??'')}"></label>
       <label>Opening<textarea dir="auto" name="passage" maxlength="4000" required rows="6" placeholder="What happens just before the clip?">${e(saved?.passage??'')}</textarea></label>
+      ${writingRoom(p,view)}
       <div class="world-game">
         <label>What can they play?<select name="choice" data-choice disabled data-initial="${saved?.choice??''}" data-review="${saved?.decision??''}">
           ${expired?'<option selected value="expired" disabled>Choose a current scene</option>':''}

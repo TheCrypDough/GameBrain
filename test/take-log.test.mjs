@@ -548,10 +548,10 @@ test('watch or skip the actual trimmed take before a first move in the game and 
   assert.deepEqual(await (await import('node:fs/promises')).readdir(scratch),[]);
 });
 
-async function storyFixture(t){
+async function storyFixture(t,runner={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-take-story-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
-  const context=await studio(t,{environmentScratchRoot:join(dir,'work'),
+  const context=await studio(t,{runner,environmentScratchRoot:join(dir,'work'),
     libraryFiles:createLibraryFiles({storageDirectory:dir})});
   const {store,p}=context;
   const {pin,log,anchor}=slate(store,p);
@@ -1306,6 +1306,134 @@ import {createOllamaBackend} from '../src/ollama-runner.mjs';
 import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {realpath} from 'node:fs/promises';
 
+async function takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief=review.question}){
+  const live=process.env.GAMEBRAIN_TEST_TAKE_OPENBOT,packets=[];
+  const model=live?createOllamaBackend({model:live}):{
+    provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
+    async complete({format}){
+      const check=format.properties.opening?
+        {opening:'Under a copper sky, the last light wavered.',why:'Start with something we can follow.'}:
+        {test:format.properties.test.enum[0],reason:'The detail may change sides.'};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(check)}};
+    }
+  };
+  const hook={...model,async complete(args){
+    packets.push(args.messages[1].content);
+    return model.complete(args);
+  }};
+  const backend=live?createOpenBotTextBackend({backend:hook,scratchRoot:dir,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):hook;
+  const {missions}=store;
+  Object.assign(runner,createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})}));
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop()});
+  const scopeId=missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const fields={id:id(),scopeId,studioWork:subject,brief,askTeam:'yes',
+    ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
+  const result=await send(base+'/canvas',fields);
+  assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-250):'');
+  const mission=result.headers.get('location').split('/').at(-1);
+  const details=missions.details(p,mission);
+  assert.equal(details.state,'draft');
+  assert.equal(packets.length,0);
+  missions.authorize(p,mission,'mission',details.reviewKey);
+  for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
+  const {tasks}=missions.details(p,mission);
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  return {packets};
+}
+
+test('the opening crew proposes new first words on just one saved version and leaves the rest intact',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:process.env.GAMEBRAIN_TEST_TAKE_OPENBOT?240000:45000},async t=>{
+  const runner={};
+  const {store,dir,p,other,send,origin,accessKey,url,file,a}=await storyFixture(t,runner);
+  const v=store.storyPreviews;
+  const start='The last light flickered under a copper sky.';
+  const tail='  Keep this secret.\nThe signal was for me.';
+  const source={passage:start+tail,title:'Private entrance',credit:'Anonymous captain',ending:'Never send this.'};
+  const first=v.keep(p,a.id,{...source,latest:''});
+  const second=v.keep(p,a.id,{...source,passage:'Another draft.',latest:first,previous:first});
+  const base='/studio/projects/'+p,subject='sampler.'+first;
+  const review=studioWorkReview(store,p,subject);
+  assert.throws(()=>studioWorkReview(store,other,subject));
+  assert.equal(review.link,url.slice(base.length)+'?draft='+first+'#crew');
+  assert.deepEqual(review.crew,['prose-writer','film-director','narrative-continuity-specialist','editor']);
+  assert.ok(!review.question.includes(start));
+  assert.ok(review.direction.includes(start));
+  const {packets}=await takeCrew(t,{store,runner,p,dir,base,subject,review,send,brief:review.direction});
+  assert.ok(packets.length>=4&&packets.length<=8);
+  for(const body of packets){
+    for(const key of [p,file,dir,first,second,'Private production',source.title,source.credit,source.ending,
+      'Keep this secret','The signal was for me','Another draft','Do not share','Private book'])assert.ok(!body.includes(key),key);
+    assert.equal(Object.values(review.selectedParts.asks).filter(ask=>body.includes(ask)).length,1);
+    assert.ok(body.includes(start));
+  }
+  assert.equal(v.open(p,a.id,null).replies.length,0);
+  const replies=v.open(p,a.id,first).replies;
+  assert.equal(replies.length,4);
+  assert.ok(replies.every(r=>r.kind==='opening'&&r.body.startsWith('Opening · ')),JSON.stringify(replies));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true});
+  page.setDefaultTimeout(8000);
+  const el=s=>page.locator(s),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+base+review.link);
+  const text=el('[name=passage]'),tryIt=el('[data-try-line]').first();
+  assert.equal(await el('#crew a').getAttribute('href'),base+'/canvas?studioWork='+subject);
+  const [canvas]=await Promise.all([page.waitForEvent('popup'),el('#crew a').tap()]);
+  const piece=canvas.locator('[data-use-piece]');
+  assert.equal(await piece.isChecked(),false);
+  await canvas.locator('[data-share-piece] summary').tap();
+  assert.equal(await canvas.locator('[data-piece-text]').inputValue(),review.direction);
+  await piece.check();
+  await canvas.locator('[data-reference-crew]').tap();
+  assert.equal(await canvas.locator('#lc-text').inputValue(),review.direction);
+  assert.deepEqual(await canvas.locator('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+    [...review.crew].sort());
+  assert.equal(store.missions.list(p,4).length,1);
+  await canvas.close();
+  assert.equal(await el('.story-replies article').count(),4);
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+  await el('[name=consent]').check();
+  await tryIt.tap();
+  const changed=await text.inputValue();
+  assert.notEqual(changed,source.passage);
+  assert.equal(changed,(await tryIt.getAttribute('data-try-line'))+tail);
+  assert.ok(!await el('[name=consent]').isChecked());
+  await el('[data-original-line]').tap();
+  assert.equal(await text.inputValue(),source.passage);
+  await tryIt.tap();
+  await text.fill(changed+' My edit.');
+  assert.equal(await tryIt.isEnabled(),false);
+  assert.equal(await el('[data-original-line]').isVisible(),false);
+  await el('[data-keep-story]').tap();
+  await el('.story-history strong').filter({hasText:'Private version 3 · from 1'}).waitFor();
+  assert.equal(await text.inputValue(),changed+' My edit.');
+  assert.equal(await el('.story-replies').count(),0);
+  assert.equal(v.get(p,first).passage,source.passage);
+  assert.equal(v.get(p,second).passage,'Another draft.');
+  assert.deepEqual(errors,[]);
+});
+
+test('crew reads only a bounded first sentence and formats valid proposals separately from tests',async()=>{
+  const {firstPhrase,openingExercise,openingSuggestion}=await import('../src/worlds/crew.mjs');
+  assert.equal(firstPhrase('Only this\nNever this'), 'Only this');
+  assert.equal(firstPhrase('灯りが消えた。秘密です。'),'灯りが消えた。');
+  assert.equal(firstPhrase('x'.repeat(281)),undefined);
+  const role='gameplay-designer';
+  const test=openingExercise(role,{words:false});
+  const body=test.read(JSON.stringify({exercise:'Skip and try the first move.',why:'Find a missing cue.'}));
+  assert.equal(openingSuggestion({kind:'sampler',role,body}),undefined);
+  const proposal=openingExercise(role,{words:true});
+  assert.equal(proposal.read(JSON.stringify({opening:'First\nWhy · misleading',why:'Check it.'})),undefined);
+  const reply=proposal.read(JSON.stringify({opening:'The lever shook.',why:'It draws the eye.'}));
+  assert.equal(openingSuggestion({kind:'opening',role,body:reply}),'The lever shook.');
+  assert.equal(openingSuggestion({kind:'sampler',role,body:reply}),undefined);
+});
+
 test('crew replies compare the reviewed trim after another decision without disturbing the main pair',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:process.env.GAMEBRAIN_TEST_TAKE_OPENBOT?240000:45000},async t=>{
   const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-take-replies-')));
@@ -1326,37 +1454,7 @@ test('crew replies compare the reviewed trim after another decision without dist
   const base='/studio/projects/'+p,home=base+'/content/takes/'+anchor.board+'/3/'+anchor.shot;
   const route=home+'?crew='+old.review_id;
   assert.deepEqual((await (await send(route)).json()).rows,[]);
-  const live=process.env.GAMEBRAIN_TEST_TAKE_OPENBOT,packets=[];
-  const model=live?createOllamaBackend({model:live}):{
-    provider:'ollama',model:'fixture',async installedDigest(){return 'a'.repeat(64)},
-    async complete({format}){
-      const check={test:format.properties.test.enum[0],reason:'The detail may change sides.'};
-      return {complete:true,message:{role:'assistant',content:JSON.stringify(check)}};
-    }
-  };
-  const hook={...model,async complete(args){
-    packets.push(args.messages[1].content);
-    return model.complete(args);
-  }};
-  const backend=live?createOpenBotTextBackend({backend:hook,scratchRoot:dir,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):hook;
-  const {missions}=store;
-  Object.assign(runner,createProductionRunner({openBot:{async listAgents(){return []}},
-    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})}));
-  const worker=createMissionWorker({missions,runner,interval:0});
-  t.after(async()=>{await worker.stop();await runner.stop()});
-  const scopeId=missions.saveScope(p,{workspace:dir,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
-  const fields={id:id(),scopeId,studioWork:subject,brief:review.question,askTeam:'yes',
-    ...Object.fromEntries(review.crew.map(role=>['role-'+role,'yes']))};
-  const result=await send(base+'/canvas',fields);
-  assert.equal(result.status,303,result.status!==303?(await result.text()).slice(-250):'');
-  const mission=result.headers.get('location').split('/').at(-1);
-  const details=missions.details(p,mission);
-  assert.equal(details.state,'draft');
-  assert.equal(packets.length,0);
-  missions.authorize(p,mission,'mission',details.reviewKey);
-  for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
-  const {tasks}=missions.details(p,mission);
-  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  const {packets}=await takeCrew(t,{store,runner,p,dir,base,subject,review,send});
   assert.ok(packets.length>=4&&packets.length<=8);
   for(const body of packets){
     assert.ok(![p,file,old.id,old.review_id,anchor.board,dir,'Private film','change in the sleeve','North light'].some(item=>body.includes(item)));

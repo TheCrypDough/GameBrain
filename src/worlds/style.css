@@ -52,6 +52,13 @@
 .story-history summary {cursor:pointer;padding:8px 0}
 .story-history [aria-current=page] {color:var(--accent)}
 .world-sampler [hidden] {display:none!important}
+.world-sampler .story-crew {display:grid;gap:10px;min-width:0;padding:4px 0 12px;scroll-margin-top:80px}
+.story-crew h2 {font-size:1.2rem;margin:12px 0 0}
+.story-crew small {color:var(--muted)}
+.story-crew button {justify-self:start}
+.story-replies {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.story-replies article {padding:12px 0;min-width:0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.story-replies p {white-space:pre-wrap;margin:8px 0}
 .world-sampler [data-reading] {margin-top:10px}
 .world-sampler fieldset {min-width:0;border:1px solid var(--rule);padding:14px;margin:0}
 .world-sampler fieldset legend {padding:0 8px;color:var(--accent)}
