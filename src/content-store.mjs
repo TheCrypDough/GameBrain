@@ -1,3 +1,4 @@
+import {pictureDuration,screenedMoment,samePicture} from './review-copy/moment.mjs';
 import {assemblyStore} from './assembly/store.mjs';
 import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
 import {joinStore,trimLinks} from './joins/store.mjs';
@@ -930,8 +931,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         const recipe = screeningTimeline(projectId, revisionId, preview);
         if (!recipe) return 0;
         checkFilmTime(preview, '0');
-        return Math.min(Math.ceil(preview.render.duration * 1000),
-          recipe.clips.reduce((ms, clip) => ms + clip.end_ms - clip.start_ms, 0));
+        return Math.min(Math.ceil(preview.render.duration * 1000),pictureDuration(recipe));
       } catch (error) { if (error instanceof StudioError) return 0; throw error; }
     },
     // A private viewing note points at the inputs of a completed screening.
@@ -946,27 +946,37 @@ export function createContentStore(db, write, project, storyboards, library, can
       const { cutId, clips, title, format, audioCues = [], narration, captions, storyboard } = recipe;
       const review = { noteId, revisionId: note.revision_id, renderId: preview.render.id, sha256: preview.sha256,
         label: preview.label, positionMs: ms, text: note.body.slice(note.body.indexOf('\n') + 1) };
-      let start = 0;
-      for (const [index, clip] of clips.entries()) {
-        const end = start + clip.end_ms - clip.start_ms;
-        if (ms < end) {
-          review.moment = { clip: index + 1, sourceMs: clip.start_ms + ms - start };
-          if (storyboard) {
-            const board = storyboards.get(projectId, storyboard.id, storyboard.version);
-            const shot = board.shots[index];
-            if (shot?.video?.id === clip.version_id && shot.video.start === clip.start_ms && shot.video.end === clip.end_ms) {
-              review.board = { ...storyboard, intent: board.intent, title: shot.title, picture: shot.picture, notes: shot.notes };
-            }
-          }
-          break;
+      const point=screenedMoment(recipe,ms);
+      if(!point)throw new StudioError('Mark a time inside the cut’s picture track.',409);
+      review.moment={clip:point.clip,sourceMs:point.sourceMs};
+      if(storyboard){
+        const board=storyboards.get(projectId,storyboard.id,storyboard.version);
+        const shot=board.shots[point.clip-1],clip=clips[point.clip-1];
+        if(shot?.video?.id===clip.version_id&&shot.video.start===clip.start_ms&&shot.video.end===clip.end_ms){
+          review.board={...storyboard,intent:board.intent,title:shot.title,picture:shot.picture,notes:shot.notes};
         }
-        start = end;
       }
-      if (!review.moment) throw new StudioError('Mark a time inside the cut’s picture track.', 409);
       const music = audioCues.find(cue => cue.id === musicId && cue.kind === 'music');
       if (musicId && !music) throw new StudioError('Select music from the screened version.', 409);
       const viewer = viewerNote(projectId, noteId);
-      return { cut: { id: cutId, title, format }, clips, music, audioCues, narration, captions, review, ...(viewer && { viewer: true }) };
+      return { cut: { id: cutId, title, format }, clips, music, audioCues, narration, captions, review, ...(point.focus&&{focus:point.focus}), ...(viewer && { viewer: true }) };
+    },
+    // Only the established guest and release exercises create a candidate
+    // automatically. An ordinary Canvas note keeps the save decision manual.
+    screeningExercise(projectId,noteId){
+      return viewerNote(projectId,noteId)||Boolean(releaseExperiment(db,projectId,noteId));
+    },
+    screeningMark(projectId,id,timeline){
+      const row=db.prepare(`SELECT x.brief_id FROM screening_copy x JOIN content_cut c ON c.id=x.cut_id
+        WHERE c.id=? AND c.project_id=?`).get(id,projectId);
+      if(!row)return;
+      const {review,clips,focus}=this.screeningEdit(projectId,row.brief_id);
+      const mark={id:row.brief_id,label:review.label,ms:review.positionMs,clip:review.moment.clip};
+      if(!focus||!samePicture(clips,timeline.clips))return mark;
+      const pins=new Set(timeline.sources.map(s=>s.id));
+      if(!clips.every(c=>pins.has(c.version_id)))return mark;
+      const stamp=timelineKey({...timeline,format:timeline.cut.format});
+      return {...mark,focus,stamp};
     },
     screeningCopy(projectId, noteId) {
       return db.prepare(`SELECT c.id FROM screening_copy x JOIN content_cut c ON c.id = x.cut_id
@@ -975,14 +985,15 @@ export function createContentStore(db, write, project, storyboards, library, can
     copyScreening(projectId, noteId, outcome) {
       return write(() => {
         const experiment = releaseExperiment(db, projectId, noteId);
-        if ((!experiment && !viewerNote(projectId, noteId)) || Boolean(experiment?.path) !== Boolean(outcome)) {
-          throw new StudioError('Choose a saved viewer note or an experiment on a screening or outcome.', 409);
+        const note=canvas.note(projectId,noteId);
+        if(!note||Boolean(experiment?.path)!==Boolean(outcome)||
+            !outcome&&(note.source!=='preview'||note.position_ms===null)){
+          throw new StudioError('Choose the matching screening or outcome.',409);
         }
         const existing = this.screeningCopy(projectId, noteId);
         if (existing) return existing;
         let recipe, track;
         if (outcome) {
-          const note = canvas.note(projectId, noteId);
           const { to, sourceRenders } = outcome;
           const source = this.outcomeCut(projectId, to, sourceRenders);
           if (!source?.canCopy || to.sha256 !== note.filmOutcome.sha256) {

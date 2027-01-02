@@ -206,6 +206,14 @@ When the render finishes, choose **Watch & save for review**. Play the movie and
 
 **Save & open review** takes you to [Finish & share](#finish--share) for that version. Nobody receives a link. You can return to the same version directly from your cut, even if another movie or game was saved more recently. If the latest movie no longer matches, **Render current timeline** takes you back to the render controls. Your earlier screenings remain under Finish & share.
 
+#### Edit from a screening note
+
+On the original Canvas note, choose **Edit from this mark**. This works with a saved time on a supported film timeline, including a returned offline screening. Check the shot number, even if the file appears twice. You can ask for a retest with the crew or **Copy the screened timeline** to try the change yourself. A copy needs its original Library pins. Returning to the note reopens your existing copy.
+
+On the copy, **Edit at frame** opens that placement in Bloodshot when the picture order and trims still match the render and the frame rate is known. The first frame on that ruler is zero. For instance, 5.250 seconds at 24 fps lands on frame 126. If you change the picture timing, use **Replay original mark** to see what the viewer saw.
+
+Render a new cut and save it for review. Open it on Canvas and use **Compare with original** to judge the change. Notes and decisions stay on their original versions.
+
 ### Take log
 
 After pinning a replay, adjusted clip, print or title render, choose **Log a take** for clips of at least a tenth of a second. See the selected frame and any earlier uses of this version. Pick a shot or create a new sequence and its first shot. When the list grows past eight shots, search by sequence, shot title or an existing production code. Give the clip its own direction and trim. Logging it leaves your current edit in place.

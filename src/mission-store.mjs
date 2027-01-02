@@ -7068,7 +7068,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }),
           ...(trial && { trialRequest: { scopeId, requestId } }),
-          ...(screening && { screeningNoteId: screening.brief_id, roundtableFilmRevision: randomUUID() }),
+          ...(screening && { screeningNoteId: screening.brief_id,
+            ...(content.screeningExercise(projectId,screening.brief_id)&&{roundtableFilmRevision: randomUUID()}) }),
           ...(feedback && { filmFindingId: feedback.finding_id, roundtableFilmRevision: randomUUID() }) });
         if (feedback) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, feedback.finding_id);
         if ((teaser || trial) && current.mode === 'yolo') startReady(draft, current);

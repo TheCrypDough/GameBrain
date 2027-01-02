@@ -131,19 +131,112 @@ async function readyToScreen(t){
   const proposal=await send(path+'/render',{frameRate:'24'});
   assert.equal(proposal.status,303);
   const task=proposal.headers.get('location').split('/').pop();
-  missions.authorize(p,task,'mission',missions.details(p,task).reviewKey);
   let now=Date.now();
   const worker=createMissionWorker({missions,runner,clock:()=>now});
-  assert.equal(await worker.tick(),true);
-  await runner.stop();
-  now+=4000;
-  await worker.tick();
+  async function complete(id){
+    missions.authorize(p,id,'mission',missions.details(p,id).reviewKey);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    now+=4000;
+    await worker.tick();
+  }
+  await complete(task);
   const [film]=content.renders(p,id);
   assert.ok(film,JSON.stringify(missions.details(p,task).tasks.map(x=>x.answer)));
   const fields={render:film.id,sha256:film.preview.sha256,preview:film.preview.id,stamp:content.shelf(p,id).stamp,
     label:'An answer at dusk',notes:'Wait for the second flash.',use:'private'};
-  return {...host,base,shelf,fields,film,reviewMedia};
+  return {...host,base,shelf,fields,film,reviewMedia,complete};
 }
+
+test('screen notes follow the encoded picture at rounded joins and the last displayed frame',async()=>{
+  const {screenedMoment,pictureDuration,samePicture}=await import('../src/review-copy/moment.mjs');
+  const clips=[{start_ms:0,end_ms:400},{start_ms:125,end_ms:525},{start_ms:750,end_ms:1150}];
+  const clock={clips,frameRate:24};
+  assert.equal(screenedMoment(clock,410).clip,1);
+  assert.deepEqual(screenedMoment(clock,417),{clip:2,sourceMs:125,focus:{rate:24,frame:10,offset:0}});
+  assert.deepEqual(screenedMoment(clock,792),{clip:3,sourceMs:750,focus:{rate:24,frame:19,offset:0}});
+  assert.equal(screenedMoment(clock,1230),undefined);
+  assert.equal(pictureDuration(clock),1208);
+  assert.equal(screenedMoment(clock,1207).sourceMs,1149);
+  assert.equal(screenedMoment(clock,1208),undefined);
+  assert.equal(screenedMoment({clips},410).sourceMs,135);
+  assert.equal(samePicture(clips,[...clips].reverse()),false);
+  assert.equal(samePicture(clips,clips),true);
+});
+
+test('a returned screening mark opens the second A on the copied timeline and never migrates to a changed edit',
+  {skip:!ff||!chrome,timeout:85000},async t=>{
+    const {filmSource}=await import('../src/review-copy/reply.mjs');
+    const {store,p,origin,send,base,other,id,content,path,accessKey,fields,film,complete}=await readyToScreen(t);
+    assert.equal((await send(path+'/screening',fields)).status,303);
+    const [entry]=store.comparisonRevisions(p);
+    const source=filmSource(entry.id,store.revisionPreview(p,entry.id));
+    const reply=JSON.stringify({format:'gamebrain-feedback-1',source,key:uuid().replaceAll('-',''),
+      ms:5250,captions:true,muted:true,observation:'I only saw the second signal.'});
+    const saved=await send(base+'/revisions/'+entry.id+'/review-copy/save',{reply});
+    assert.equal(saved.status,303);
+    const here=saved.headers.get('location'),note=here.split('note=')[1];
+    const edit=base+'/content?note='+note;
+    const before=content.recipe(p,id),third=before.clips[2];
+    content.trimClip(p,id,before.clips[0].id,{start:'0',end:'1.9'});
+    const changed=content.recipe(p,id);
+    assert.equal((await send(edit.replace(p,other),{intent:'copy'})).status,409);
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(8000);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+here);
+    await page.locator('[data-revise-mark]').tap();
+    await page.waitForURL(origin+edit);
+    assert.match(await page.locator('main').innerText(),/Clip 3 at 2.250 s/u);
+    await page.locator('[data-copy-mark] button').tap();
+    await page.locator('[data-screened-mark]').waitFor();
+    const copy=content.screeningCopy(p,note),path2=base+'/content/cuts/'+copy;
+    assert.notEqual(id,copy);
+    assert.equal(page.url(),origin+path2);
+    const result=content.recipe(p,copy);
+    assert.deepEqual(result.clips.map(c=>c.end_ms),[2000,3500,3500]);
+    assert.equal(result.clips[2].version_id,third.version_id);
+    assert.deepEqual(result.captions,before.captions);
+    assert.deepEqual(result.narration,before.narration);
+    assert.deepEqual(result.audioCues.map(({id,...c})=>c),before.audioCues.map(({id,...c})=>c));
+    const go=page.locator('[data-edit-mark]');
+    const address=await go.getAttribute('href');
+    assert.equal(address,path2+'/bloodshot?rate=24#shot-2-250-'+content.shelf(p,copy).stamp);
+    await go.tap();
+    await page.waitForURL(origin+address);
+    await page.locator('[data-bs-shot][aria-pressed=true]').waitFor();
+    assert.equal(await page.locator('[data-bs-frame]').inputValue(),'126');
+    assert.equal(await page.locator('[data-bs-shot]').nth(2).getAttribute('aria-pressed'),'true');
+    const proposal=await send(path2+'/render',{frameRate:'24'});
+    const task=proposal.headers.get('location').split('/').pop();
+    const proposalData=JSON.parse(store.missions.details(p,task).tasks[0].input);
+    assert.equal(proposalData.screeningNoteId,note);
+    assert.equal(proposalData.roundtableFilmRevision,undefined);
+    content.trimClip(p,copy,result.clips[1].id,{start:'0.4',end:'3.5'});
+    const again=await send(edit,{intent:'copy'});
+    assert.equal(again.headers.get('location'),path2);
+    assert.doesNotMatch(await (await send(path2)).text(),/data-edit-mark/u);
+    assert.equal(content.recipe(p,copy).clips[1].start_ms,400);
+    assert.deepEqual(content.recipe(p,id),changed);
+    assert.equal(store.revisionPreview(p,entry.id).media.sha256,film.preview.sha256);
+    // The new cut stays pending until the creator explicitly saves it.
+    await complete(task);
+    assert.equal(store.comparisonRevisions(p).length,1);
+    assert.equal(content.renders(p,copy)[0].revision_id,null);
+    const fresh=await send(path2+'/render',{frameRate:'24'});
+    await complete(fresh.headers.get('location').split('/').pop());
+    const [render]=content.renders(p,copy);
+    const next=await send(path2+'/screening',{...fields,label:'Second signal',render:render.id,preview:render.preview.id,
+      sha256:render.preview.sha256,stamp:content.shelf(p,copy).stamp});
+    assert.equal(next.status,303);
+    const current=next.headers.get('location').split('revision=')[1];
+    await page.goto(origin+base+'/canvas?revision='+current);
+    const match=page.locator('form').filter({hasText:'Compare with original'});
+    assert.equal(await match.locator('[name=baseline]').inputValue(),entry.id);
+    assert.equal(await match.locator('[name=candidate]').inputValue(),current);
+  });
 
 test('a screening follows the rendered edit through a caption change, a late edit and a newer unrelated version',
   {skip:!ff,timeout:65000},async t=>{
