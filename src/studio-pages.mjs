@@ -75,6 +75,7 @@ import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import {finishReturn} from './figure/stage-finish-review.mjs';
+import {leadPath} from './production/starter-lead.mjs';
 import {starterPath} from './production/starter-crew.mjs';
 import {choicePath} from './production/choice-meeting.mjs';
 import {actingReturn} from './figure/stage-acting-review.mjs';
@@ -2021,6 +2022,10 @@ export function questionContext(base, post) {
   if(post.studio_work?.startsWith('landing.')){
     const key=landingKey(post.studio_work);
     return `<a class="lc-reference" href="${e(base+landingPath(key))}">Landscape v${post.work_version} · Picture ${key.picture}</a>`+discussionContext(base,post);
+  }
+  if(post.studio_work?.startsWith('passlead.')){
+    const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    return `<a class="lc-reference" href="${e(base+leadPath(post.studio_work,token))}">Lead comparison · v${post.work_version}</a>`+discussionContext(base,post);
   }
   if(post.studio_work?.startsWith('starter.')){
     const token=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;

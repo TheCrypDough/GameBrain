@@ -1617,6 +1617,8 @@
       if(available('team'))steps.push(['Try with the team', 'See who can help with this starter. Open the first pass to prepare a question. No messages go out when you open it.', '[data-ip-team]']);
       if(find('[data-starter-try]'))steps.push(['Test a suggestion', 'Try one change from the crew. Show original switches back on the same frame. You can choose another suggestion without saving.', '[data-starter-try]']);
       else if(find('[data-starter-ask]'))steps.push(['Get an opinion', 'Prepare a crew question to see the settings and the three jobs in Canvas. Ask for separate replies to try the suggestions here.', '[data-starter-ask]']);
+      if(find('[data-lead-try]'))steps.push(['Compare one difference', 'Take the lead’s test to the preview. Toggle between the two versions, then end the comparison to keep exploring. Save your choice in the editor.', '[data-lead-try]']);
+      else if(find('[data-lead-ask]'))steps.push(['Bring in a lead', 'Ask the lead to choose one difference to test after the specialists finish. Canvas shows which settings would be included.', '[data-lead-ask]']);
       if(find('[data-starter-combine]'))steps.push(['Try together', 'Choose a combination to test two or three suggestions at once. Show original switches them all off. Try individual suggestions to see which one made a difference.', '[data-starter-combine]']);
       steps.push(['Take it offline', 'Download one HTML file and open it in a browser. It keeps this entire starter and its controls. Your pitch, notes and other pieces stay in Studio.', '[data-ip-download]']);
       if (firstPass.hasAttribute('data-first-picture')) {

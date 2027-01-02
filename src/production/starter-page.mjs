@@ -1,6 +1,7 @@
 import {confirmedService} from '../subscriptions/page.mjs';
 import {picturePanel,picturePlayers,sharedPictures,variationPath} from './first-pass.mjs';
 import {teamCombinations} from './variation.mjs';
+import {leadPath} from './starter-lead.mjs';
 import {starterPath} from './starter-crew.mjs';
 
 // Only combine the replies currently shared in this exact discussion.
@@ -20,8 +21,36 @@ function combinePanel(picks,mixtures,e){
   </div>`;
 }
 
+function leadPanel(cycle,root,latest,e){
+  if(!cycle)return '';
+  const {lead,discussion:post,subject,test}=cycle;
+  const ref=(reply,label)=>`<a href="${e(root+leadPath(subject,reply))}">${label}</a>`;
+  const replies=post?.replies.map(r=>`<article class="pp-vote">
+    <div class="pp-between"><h3>${e(r.author)}</h3>${confirmedService(r,e)}</div>
+    ${test&&r.testRole===cycle.role?`<p><strong>${e(test.setting)}</strong></p>
+      ${test.fixed.length?`<p>Keep ${e(test.fixed.join(' and '))} in both versions.</p>`:''}
+      <p>${e(test.reason)}</p><p>Check · ${e(test.check)}</p>
+      ${latest?`<button type="button" class="quiet" data-lead-try disabled
+        data-before="${e(test.before)}" data-after="${e(test.after)}"
+        data-setting="${e(test.setting)}" data-check="${e(test.check)}">Compare on the preview ↑</button>`:''}`:
+      `<p class="prose">${e(r.body)}</p>`}
+  </article>`).join('');
+  return `<section class="pp-lead" id="first-lead" data-guide-clear>
+    <h3>Which change matters?</h3>
+    ${post?`<nav class="pp-links" aria-label="Lead comparisons">
+      ${post.older?ref(post.older,'← Earlier'):''}
+      ${post.mission?`<a href="${root}/missions/${post.mission}">Open mission</a>`:''}
+      ${ref(post.token,'Refresh comparison')}
+      ${post.newer?ref(post.newer,'Later →'):''}
+      </nav><details><summary>Your question</summary><p class="prose">${e(post.body)}</p></details>
+      ${replies||'<p>No shared reply yet.</p>'}`:`<p>The ${e(lead)} can compare the team’s ideas and pick one difference to test. Review the settings in Canvas first.</p>`}
+    ${latest?`<a href="${root}/canvas?studioWork=${subject}" data-lead-ask>Ask the ${e(lead)} →</a>`:''}
+  </section>`;
+}
+
 export function starterPage({project,link,selected,latest,advice,canPin},e){
-  const {subject,choice,review,post,suggestions}=advice;
+  const {subject,choice,review,post,suggestions,supervision}=advice;
+  const address=supervision?.discussion?leadPath(supervision.subject,supervision.discussion.token):starterPath(subject,post?.token);
   const root='/studio/projects/'+project.id;
   const pass=latest&&{...sharedPictures([selected]),starter:subject};
   const replyLink=(token,title)=>`<a href="${e(root+starterPath(subject,token))}">${title}</a>`;
@@ -44,6 +73,7 @@ export function starterPage({project,link,selected,latest,advice,canPin},e){
     ${post.newer?replyLink(post.newer,'Later →'):''}
   </nav>
   <details><summary>Your message</summary><p class="prose">${e(post.body)}</p></details>
+  ${leadPanel(supervision,root,latest,e)}
   ${latest?combinePanel(picks,mixtures,e):''}
   ${votes||'<p>No shared replies yet.</p>'}`:'';
   const canvas=`<a href="${root}/canvas?studioWork=${subject}" data-starter-ask>Prepare a crew question →</a>`;
@@ -58,7 +88,7 @@ export function starterPage({project,link,selected,latest,advice,canPin},e){
       ${picturePanel(root,pass,e,canPin)}
       <div class="is-actions pp-row">
         <a data-piece-go class="action" href="${e(target+choice.path)}">Open editor →</a>
-        <a data-starter-view href="${e(root+starterPath(subject,post?.token))}" target="_blank" rel="noopener" hidden>Open this view ↗</a>
+        <a data-starter-view href="${e(root+address)}" target="_blank" rel="noopener" hidden>Open this view ↗</a>
         <a href="#try-starter">${post?'See replies ↓':"Get suggestions ↓"}</a>
       </div>
     </section>`:`<p>Earlier plan. Keep these notes with this version or <a href="${root}/production">open the current plan</a>.</p>`}

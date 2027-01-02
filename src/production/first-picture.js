@@ -4,6 +4,8 @@ import {viewFrame} from './view-frame.js';
 let pick=document.querySelector('[data-ip-pick]');
 const saved=document.querySelector('[data-saved-picture]');
 const form=saved??document.querySelector('[data-first-picture]');
+const lead=document.querySelector('[data-lead-try]');
+let comparing=false;
 const privateView=document.querySelector('[data-starter-view]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
 const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get('message');
@@ -96,7 +98,7 @@ function draw(n){
   try{
     frame=n;
     const team=get('team');
-    const mark='preview.'+frame+'.'+variation.value;
+    const mark='preview.'+frame+'.'+variation.value+(comparing?'!pair':'');
     if(team&&!team.hidden)team.hash=mark;
     if(privateView){
       privateView.hash=mark;
@@ -139,8 +141,17 @@ function vary(entry,key,last){
   variation.disabled=!changes.length;
   get('variations').hidden=!changes.length;
   get('look').textContent=current?.check??'';
-  compare.hidden=!alt;
-  if(alt){
+  const end=get('end');
+  if(end)end.hidden=!comparing;
+  compare.hidden=!alt&&!comparing;
+  if(comparing){
+    const {before,after,check,setting}=lead.dataset;
+    const first=variation.value===before;
+    get('look').textContent=(first?'First':'Second')+' version · '+setting+'. '+check;
+    compare.textContent=first?'Show second version':'Show first version';
+    compare.onclick=()=>select(frame,first?after:before,'',true);
+    end.onclick=()=>select(frame,variation.value);
+  }else if(alt){
     compare.textContent=current?'Show original':'Show '+alt.title;
     compare.onclick=()=>select(frame,current?'':alt.key,alt.key);
   }else compare.onclick=null;
@@ -152,7 +163,10 @@ function vary(entry,key,last){
 }
 variation.onchange=()=>select(frame,variation.value);
 
-async function select(position=0,key='',last=''){
+async function select(position=0,key='',last='',pair=false){
+  const setup=JSON.parse(choice.selectedOptions[0].dataset.setup);
+  const sides=pair&&lead?[lead.dataset.before,lead.dataset.after]:[];
+  comparing=sides.includes(key)&&sides.every(k=>!k||setup.changes.some(c=>c.key===k));
   delete form.dataset.ipKind;
   pause();
   controller?.abort();
@@ -161,7 +175,7 @@ async function select(position=0,key='',last=''){
   view=null;
   clearReport();
   if(privateView)privateView.hidden=true;
-  const {picture,label,summary,tip,href}=vary(JSON.parse(choice.selectedOptions[0].dataset.setup),key,last);
+  const {picture,label,summary,tip,href}=vary(setup,key,last);
   cancelDownload();
   download.disabled=false;
   download.textContent='Download '+(picture.kind==='scene'?'playable scene':picture.kind==='drawing'?'animation':
@@ -381,12 +395,20 @@ async function showPiece(){
     if(!pick)next.querySelector('.is-actions').before(form);
     form.hidden=false;
     const restore=choice.selectedOptions[0].textContent===previous.label;
-    const requested=next.dataset.starter&&/^#preview\.(\d{1,6})\.([a-z]+-[a-z0-9]+(?:\.[a-z]+-[a-z0-9]+){0,2})?$/u.exec(location.hash);
-    if(requested)await select(Number(requested[1]),requested[2]);
+    const requested=next.dataset.starter&&/^#preview\.(\d{1,6})\.([a-z]+-[a-z0-9]+(?:\.[a-z]+-[a-z0-9]+){0,2})?(!pair)?$/u.exec(location.hash);
+    if(requested)await select(Number(requested[1]),requested[2],'',!!requested[3]);
     else await select(previous.frame??0,restore?previous.variation:'',restore?previous.last:'');
     if(next.dataset.starter&&next===active){
-      if(view&&location.hash.startsWith('#preview.')&&(!requested||variation.value!==(requested[2]??'')||frame!==Number(requested[1])))
+      if(view&&location.hash.startsWith('#preview.')&&(!requested||variation.value!==(requested[2]??'')||frame!==Number(requested[1])||comparing!==!!requested[3]))
         status.textContent='That exact preview is unavailable. Check the active frame and settings.';
+      if(lead){
+        lead.disabled=false;
+        lead.onclick=async()=>{
+          await select(frame,lead.dataset.before,'',true);
+          compare.focus({preventScroll:true});
+          form.scrollIntoView({block:'start'});
+        };
+      }
       for(const button of document.querySelectorAll('[data-starter-try],[data-starter-combine]')){
         const key=button.dataset.starterTry??button.dataset.starterCombine;
         if(![...variation.options].some(row=>row.value===key))continue;
@@ -422,7 +444,7 @@ if(pick){
   controls.addEventListener('click',engaged);
   controls.addEventListener('input',engaged);
 }
-window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden&&choice.selectedOptions.length)select(frame,variation.value)});
+window.addEventListener('pageshow',event=>{if(event.persisted&&!form.hidden&&choice.selectedOptions.length)select(frame,variation.value,'',comparing)});
 if(saved){
   document.addEventListener('idea-piece',showPiece);
   showPiece();

@@ -2,6 +2,7 @@ import { StudioError } from './studio-fields.mjs';
 import { firstContact } from './splats/foot.mjs';
 import { preview as splatPreview } from './splats/plan.mjs';
 import { productionReview } from './production/review.mjs';
+import {leadReview,leadKey} from './production/starter-lead.mjs';
 import {starterReview,starterKey} from './production/starter-crew.mjs';
 import {choiceReview} from './production/choice-review.mjs';
 import {choiceKey} from './production/choice-meeting.mjs';
@@ -228,6 +229,10 @@ const types={
 };
 
 function find(subject){
+  if(typeof subject==='string'&&subject.startsWith('passlead.')){
+    leadKey(subject);
+    return {type:leadReview,id:subject};
+  }
   if(typeof subject==='string'&&subject.startsWith('starter.')){
     starterKey(subject);
     return {type:starterReview,id:subject};

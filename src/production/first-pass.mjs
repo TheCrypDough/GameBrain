@@ -270,6 +270,7 @@ export function picturePanel(base,pass,e,canPin=false){
           <select data-ip-variation name="variation" disabled></select>
         </label>
         <button type="button" data-ip-compare class="quiet" hidden>Show original</button>
+        ${pass.starter?'<button type="button" data-ip-end class="quiet" hidden>End comparison</button>':''}
         <small data-ip-look aria-live="polite"></small>
         ${shared&&!pass.starter?'<a data-ip-team hidden>Try with the team →</a>':''}
       </div>

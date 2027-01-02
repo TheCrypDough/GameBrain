@@ -67,11 +67,13 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     return audienceRoute(tools,{owner,plan,piece,action,project,base,link});
   if(query.has('starter')){
     const subject=query.get('starter'),key=starterKey(subject);
+    const judge=query.get('judge');
     if(action||request.method!=='GET'||key.plan!==plan||key.piece!==piece||query.get('reply')===''||
-      query.size!==1+Number(query.has('reply')))throw new StudioError('Choose a first pass on this plan.');
+      judge!==null&&(!judge||!query.get('reply')?.startsWith('mission.'))||
+      query.size!==1+Number(query.has('reply'))+Number(judge!==null))throw new StudioError('Choose a first pass on this plan.');
     check();
     const selected=plans.output(owner,piece),latest=plans.latest(owner)?.id===plan;
-    const advice=plans.starterDiscussion(owner,subject,query.get('reply'));
+    const advice=plans.starterDiscussion(owner,subject,query.get('reply'),judge);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'; frame-src 'self'");
     return page(response,render({project,selected,link,latest,advice,canPin:tools.canPinFirst}));
   }
