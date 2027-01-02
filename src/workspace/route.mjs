@@ -44,7 +44,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(action)invalid();
     return newGame(project,tools);
   }
-  if(['play-rules','rules.html','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
+  if(['play-rules','rules.html','rules.zip','rules-build','play-review','play-replay'].includes(action))return serveChallenge(project,section,action,tools);
   const report=Object.keys(crewReports).find(key=>query.has(key));
   if(report){
     const read=crewReports[report];
