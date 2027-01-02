@@ -37,6 +37,32 @@
 .mc-strip a{padding:6px 12px;background:#1c2726;border-bottom:2px solid #466e6b;border-radius:2px;line-height:1.4}
 .mc-strip [data-change]{border-color:var(--accent);background:#31291e}
 .mc-track{margin-top:20px}
+.mc .mc-screen{width:min(98vw,990px);max-width:100vw;max-height:96dvh;border:0;background:#202523;color:inherit;padding:0;margin:auto}
+.mc-screen::backdrop{background:#030605d6}
+.mc .mc-screen h2{font-size:clamp(1.05rem,3vw,1.35rem);margin:0}
+.mc .mc-screen .tk-screen label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+.mc .mc-screen .mc-time{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.mc .mc-screen [data-time]{accent-color:var(--sea);padding:0;margin:0}
+.mc .mc-time output{color:var(--sea);font:.94rem/1.4 ui-monospace,monospace}
+.mc .mc-screen .mc-boundary{margin:14px 0 8px;border-top:1px solid var(--ln);padding-top:12px}
+.mc-screen [data-ready]:not(:empty){font-weight:600;margin:6px 0}
+.mc .mc-screen [data-look-mode] :is(.tk-picture,[data-focus-area]){max-height:max(175px,calc(95dvh - 420px))}
+.mc-screen .tk-picture[data-busy] video{visibility:hidden}
+.mc-screen .tk-picture[data-busy]::after{content:"Opening…";position:absolute;inset:0;display:grid;place-items:center;font-size:.86rem}
+.mc-screen .tk-picture[data-busy=error]::after{content:"Unavailable";color:#ffd490}
+.mc .mc-screen[open] [hidden]{display:none}
+@media(max-width:530px){
+ .mc .mc-screen .tk-monitors{padding:10px}
+ .mc .mc-screen .tk-modes{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .mc .mc-screen .tk-modes button{font-size:.8rem;padding:3px}
+ .mc .mc-screen .mc-time output{font-size:.79rem}
+ .mc .mc-screen .mc-bar{gap:5px}
+ .mc .mc-screen .mc-boundary{margin:6px 0;padding-top:6px}
+ .mc .mc-screen .mc-boundary button{flex:1 1 auto}
+ .mc .mc-screen .tk-grid:not([data-look-mode]){grid-template-columns:minmax(0,1fr)}
+ .mc .mc-screen .tk-grid:not([data-look-mode]) .tk-screen .mc-time{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+ .mc .mc-screen .tk-grid:not([data-look-mode]) .tk-picture{max-height:clamp(100px,calc(46dvh - 190px),27dvh);margin:5px auto 0}
+}
 .mc-change{background:#1d201e;border-top:2px solid var(--sea);padding:14px 20px 16px;margin-top:24px}
 .mc-bar{justify-content:space-between;margin-bottom:10px}
 .mc-bar strong{color:var(--accent)}

@@ -1,4 +1,20 @@
 const room=document.querySelector('[data-shot-matches]');
+const screen=room.querySelector('[data-footage]');
+if(screen){
+  let ready;
+  room.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-check-footage]');
+    if(!button||button.disabled||screen.open)return;
+    ready??=import('./footage.js').then(({footage})=>footage(screen));
+    try{
+      const show=await ready;
+      if(!screen.open&&!button.disabled&&button.isConnected&&!button.closest('[inert]'))show(button);
+    }catch{
+      ready=null;
+      button.textContent='Could not load viewer · Retry';
+    }
+  });
+}
 const search=room.querySelector('.mc-search');
 if(search){
   const input=search.querySelector('input'),status=search.querySelector('select');
@@ -76,7 +92,8 @@ if(choose){
     const card=form.closest('.mc-change');
     const fields=new URLSearchParams(new FormData(form));
     busy=true;
-    for(const el of form.elements)el.disabled=true;
+    const controls=[...form.elements,...card.querySelectorAll('[data-check-footage]')];
+    for(const el of controls)el.disabled=true;
     try{
       const response=await fetch(form.action,{method:'POST',body:fields,mode:'same-origin'});
       if(!response.ok||!response.redirected)throw new Error();
@@ -97,7 +114,7 @@ if(choose){
       status.textContent='Could not confirm this decision. Your text is here. Check the latest comparison before retrying.';
     }finally{
       busy=false;
-      for(const el of form.elements)el.disabled=false;
+      for(const el of controls)el.disabled=false;
     }
   });
 }

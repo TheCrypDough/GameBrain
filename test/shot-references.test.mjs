@@ -747,6 +747,94 @@ test('the match desk defaults only to a recorded selection while its trim stays 
   assert.ok(read(6).checks.some(text=>text.includes('footage is no longer pinned')));
 });
 
+test('compare actual trims across an insert, return private timings and keep a separate decision',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:45000},async t=>{
+  const ctx=await studio(t),{origin,cookie,base,store,root,pin,film,anchor,send}=ctx;
+  const {last,first,second}=coatPair(ctx),{board}=anchor;
+  const {execFile}=await import('node:child_process');
+  const path=join(root,'gesture.mp4');
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'testsrc2=size=352x198:rate=24:duration=3','-c:v','libx264','-threads','1',path],{windowsHide:true});
+  const bytes=await readFile(path),file=pin('Secret costume','video',film,bytes);
+  await writeFile(join(root,file),bytes);
+  const insert=store.storyboards.get(film,board).shots[1].id;
+  const previous=pin('Unrelated cutaway','video',film,bytes);
+  await writeFile(join(root,previous),bytes);
+  for(const [i,id] of [anchor.shot,insert,last].entries())
+    store.storyboards.update(film,board,'save',id,{expected:String(i+4),videoId:i===1?previous:file,
+      title:['Signal','Lightning','Reverse'][i],picture:'Watch.',start:String(.125+i),end:String(.875+i)});
+  const url=base+'/content/matches/'+board+'/7?set='+first.id+'&set=&set='+second.id;
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(7200);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[],net=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,150))});
+  page.on('request',r=>{if(r.url().includes('/versions/'+file+'/')||r.url().includes('/versions/'+previous+'/')||!r.url().startsWith(origin))net.push(r.url())});
+  const el=s=>page.locator(s),viewer=el('[data-footage]');
+  await page.goto(origin+url);
+  assert.equal(await viewer.locator('video').count(),0);
+  assert.deepEqual(net,[]);
+  const reason=el('[data-mc-form] textarea');
+  await reason.fill('Check the sleeve.');
+  await el('.mc-change [data-check-footage]').tap();
+  const loaded=()=>el('[data-footage][data-loaded]').waitFor();
+  const times=()=>viewer.locator('video').evaluateAll(list=>list.map(n=>Math.round(n.currentTime*1000)));
+  const fits=async()=>assert.ok(await viewer.evaluate(v=>v.scrollWidth<=v.clientWidth+1));
+  await loaded();
+  assert.deepEqual(await times(),[874,2125]);
+  assert.ok(net.length&&net.every(u=>u.includes(file)));
+  await fits();
+  await el('[data-look=wipe]').tap();
+  await el('[data-magnify]').tap();
+  await viewer.locator('[data-time]').last().fill('200');
+  await loaded();
+  assert.deepEqual(await times(),[874,2325]);
+  await fits();
+  await el('[data-stamp]').tap();
+  assert.equal(await reason.inputValue(),'Check the sleeve.\nShot 1 +0.749 s → Shot 3 +0.200 s.');
+  assert.equal(await reason.evaluate(n=>n===document.activeElement),true);
+  assert.equal(store.matches.open(film,board,7).history.length,0);
+  const saving=Promise.withResolvers();
+  await page.route(origin+url.split('?')[0],async route=>{
+    await saving.promise;
+    await route.continue();
+  },{times:1});
+  try{
+    await el('[data-mc-form] button').tap();
+    assert.ok(await el('.mc-change [data-check-footage]').isDisabled());
+  }finally{saving.resolve()}
+  await el('.mc-note').first().waitFor();
+  assert.match(await el('.mc-note').first().textContent(),/Shot 3 \+0\.200 s/u);
+  assert.equal(store.storyboards.get(film,board).version,7);
+  await el('.mc-change [data-check-footage]').tap();
+  await loaded();
+  await viewer.locator('select').last().selectOption('2');
+  await loaded();
+  assert.deepEqual(await times(),[874,1125]);
+  await viewer.locator('select').first().selectOption('2');
+  await loaded();
+  assert.deepEqual(await times(),[1125,874]);
+  assert.ok(await el('[data-stamp]').isHidden());
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({state:'hidden'});
+  await el('#shoot [data-check-footage]').tap();
+  await loaded();
+  await el('[data-boundary]').tap();
+  await loaded();
+  await el('[data-close]').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-footage] video'));
+  assert.ok(net.every(u=>u.startsWith(origin+'/')));
+  assert.deepEqual(errors,[]);
+  store.library.unpin(film,file);
+  const stale=await (await send(url)).text();
+  assert.doesNotMatch(stale,/data-check-footage|data-footage|Secret costume/u);
+});
+
 test('on a phone, flag a changed jacket and open an editable replacement with its own timing',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
     const ctx=await studio(t),{origin,cookie,base,send,store,refs,film,game}=ctx;
