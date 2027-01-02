@@ -105,6 +105,7 @@ function moviePanel(saved,printing,film,e){
       <div class="ls-actions">
         <button type="button" class="action" data-movie-enter disabled>Step into this frame</button>
         <span data-movie-position></span>
+        <a data-movie-notes target="_blank" rel="noopener" hidden>Frame notes</a>
       </div>
       <p>Explore the saved scenery at this moment. Restart returns to this frame. Your current edits stay in the editor.</p>
     </div>

@@ -20,6 +20,33 @@ const start={east:0,north:30,up:61,pitch:-17,heading:340,lens:24};
 const end={...start,north:12,lens:35,heading:5};
 const shot={start,end,frames:13,motion:'linear'};
 
+test('earlier review grids on landscape movies keep their own timing and never gain a false frame link',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-legacy-frames-'));
+  const dbFile=join(dir,'studio.sqlite');
+  const studio=openStudio(dbFile),db=new DatabaseSync(dbFile);
+  t.after(async()=>{db.close();studio.close();await rm(dir,{recursive:true,force:true,maxRetries:5})});
+  const p=studio.createProject({title:'Test',media:'film',creator:'Crew',description:'Older note'});
+  const take=studio.landscapes.save(p,{id:randomUUID(),previous:null,copied:null,workflow:null,
+    sources:[],title:'Hill',data:{kind:landKind,land:originalLand,frame:{turn:4,tilt:19,distance:185,clock:3},shots:[shot]}});
+  const file={id:randomUUID(),filename:'landscape.mp4',kind:'video',preview:'video/mp4',size:10,sha256:'a'.repeat(64)};
+  studio.landscapeMovies.keep(p,take.id,file,{id:take.id,width:1280,height:720,fps:24,frames:13,bytes:10});
+  const {frameNotebook}=await import('../src/frame-notes/store.mjs');
+  const noSource={byPin:()=>null};
+  const old=frameNotebook(db,work=>work(),studio.library,noSource,noSource,noSource);
+  const clock={width:1280,height:720,fps:30,duration:13/24};
+  const note={id:'n',text:'Keep this old grid',category:'cut',frame:15,resolved:false,marks:[]};
+  const fields={parent:null,digest:file.sha256,clock,notes:[note]};
+  const prior=old.save(p,file.id,fields);
+  const reopened=studio.frameNotes.open(p,file.id);
+  assert.deepEqual(reopened.source,{});
+  assert.equal(reopened.clock.fps,30);
+  assert.equal(reopened.pass.notes[0].frame,15);
+  assert.equal(reopened.pass.id,prior.id);
+  const second=studio.frameNotes.save(p,file.id,{...fields,parent:prior.id,notes:[{...note,resolved:true}]});
+  assert.equal(second.version,2);
+  assert.equal(studio.frameNotes.review(p,prior.id).clock.fps,30);
+});
+
 test('landscape film is private, pinned once, cut on cumulative frames and recoverable',
   {skip:!browser,timeout:100000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-landscape-camera-'));
@@ -59,7 +86,7 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   assert.equal((await post('cut')).status,409);
   const {chromium}=await import('playwright-core');
   app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
-  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  let page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.context().addCookies([{name,value,url:origin}]);
@@ -88,7 +115,7 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   const atFrame=async n=>{
     await page.waitForFunction(n=>{
       const button=document.querySelector('[data-movie-enter]');
-      return !button.disabled&&document.querySelector('[data-movie-position]').textContent.endsWith('Frame '+n+' / 26');
+      return !button.disabled&&document.querySelector('[data-movie-position]').textContent.endsWith('Picture '+n+' / 26');
     },n,{timeout:10000});
   };
   await at('match').waitFor();
@@ -130,7 +157,56 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   assert.equal(await page.locator('[data-shot-new]').isVisible(),true);
   await tr('exit').tap();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Match the first frame on the far side of the cut. Frame Notes uses
+  // the zero-based render index even when saved with a review in focus.
+  s.library.pin(q,result.asset,result.id);
+  assert.deepEqual(s.frameNotes.open(q,result.id).source,{});
+  s.library.unpin(q,result.id);
+  assert.equal(s.landscapeMovies.byPin(q,result.id),undefined);
+  await at('seek').fill('14');
+  await atFrame(14);
+  const review=base+'/content/frame-notes/'+result.id;
+  assert.equal(await at('notes').getAttribute('href'),new URL(review).pathname+'#landscape-13');
+  const original=page;
+  const opened=original.waitForEvent('popup');
+  await at('notes').tap();
+  page=await opened;
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.waitForURL(review+'#landscape-13');
+  assert.equal(await page.evaluate(()=>window.opener),null);
+  assert.equal(await original.locator('[data-ls-scrub]').inputValue(),'7');
+  const back=page.locator('[data-frame-notes] [data-return]');
+  await back.waitFor();
+  const target=url+'#movie-'+result.id+'-13';
+  assert.equal(await back.evaluate(a=>a.href),target);
+  assert.equal(await page.locator('[data-jump]').inputValue(),'13');
+  await page.locator('#fn-text').fill('Hold on this ridge.');
+  await page.locator('[data-frame-notes] [data-save]').tap();
+  await page.waitForURL(review+'/*');
+  await back.waitFor();
+  assert.equal(await back.evaluate(a=>a.href),target);
+  const anchors=s.frameNotes.open(p,result.id);
+  assert.equal(anchors.pass.notes[0].frame,13);
+  assert.equal(anchors.source.landscape.take,take.id);
+  assert.equal(anchors.clock.frames,26);
+  assert.equal(anchors.clock.fps,24);
+  await back.tap();
+  await page.waitForURL(target);
+  await atFrame(14);
+  await at('enter').tap();
+  assert.match(await tr('note').innerText(),/Picture 14 · Weather 1.54 s/);
+  await tr('exit').tap();
+  await page.goto(url+'#movie-'+result.id+'-26');
+  await at('state').filter({hasText:'not selected'}).waitFor();
+  await atFrame(14);
+  await page.goto(url+'#movie-'+randomUUID()+'-1');
+  await at('state').filter({hasText:'not selected'}).waitFor();
+  await atFrame(14);
+  await page.goto(url);
+  await at('download').waitFor();
   s.library.unpin(p,result.id);
+  assert.equal(s.landscapeMovies.byPin(p,result.id),undefined);
+  assert.throws(()=>s.frameNotes.open(p,result.id),{status:404});
   assert.equal((await post('cut')).status,409);
   assert.equal((await (await post('pin')).json()).pinned,1);
   await at('cut').tap();
@@ -146,12 +222,17 @@ test('landscape film is private, pinned once, cut on cumulative frames and recov
   await page.waitForURL(url);
   assert.deepEqual(errors,[]);
   await page.close();
+  await original.close();
   close();
   await backupStudio(dir,archive);
   await restoreStudioBackup(archive,copy);
   store=openStudio(join(copy,'studio.sqlite'));
   const restored=store.landscapeMovies.find(p,take.id);
   assert.equal(restored.cut,cut);
+  const reopened=store.frameNotes.open(p,restored.id);
+  assert.equal(reopened.pass.id,anchors.pass.id);
+  assert.deepEqual(reopened.source,anchors.source);
+  assert.equal(reopened.pass.notes[0].frame,13);
   assert.equal(store.content.details(p,cut).landscape.id,take.id);
   await createLibraryFiles({storageDirectory:join(copy,'library')}).verify(restored);
 });

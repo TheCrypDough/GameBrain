@@ -1094,6 +1094,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const scenes=filmStage(db,write,actors,library,looks,motion.images,content.voiceArticulation,storyLab);
   const visits=characterVisits(db,write,{outputs,actors,stage:scenes,workflows,insertRevision});
   const landscapes=landscapeStudio(db,write,project,workflows,insertRevision,looks,actors,visits);
+  const worldFilms=landscapeMovies(db,write,landscapes,library);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
   const replays=playtestReplays(db,write,project,encounters,workflows);
   const systems=projectSystems(db,write,project,workflows,insertRevision);
@@ -1621,7 +1622,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     designSheets:drawingSheets,
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
-    landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
+    landscapes,landscapeMovies:worldFilms,
     players,runRehearsals:runRehearsals(db,write,{workflows,levels,players}),
     levels,parties:questParties(db,write,levels,workflows),
     sceneSets:sceneSets(db,write,project,content,library,insertRevision),
@@ -1637,7 +1638,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     titles:openingTitles(db,write,project,library,levels,artDirection),
     coverTrials:coverTrials(db,write,artDirection),
     pinReviews:pinReviewStore(db,write,library,insertRevision),
-    frameNotes:frameNotebook(db,write,library,roomMovies,locationFilms),
+    frameNotes:frameNotebook(db,write,library,roomMovies,locationFilms,worldFilms),
     angles:angleBook(db,write,library.places.rooms),
     spans:spanBook(db,write,library.places),
     viewChecks:viewCheckBook(db,write,library.places),

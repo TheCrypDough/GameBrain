@@ -26,6 +26,10 @@ export function transport(root,info,events){
       const n=sourceAt(source.edit,frame);
       link.href=base+'/content/recordings/'+source.edit.id+'#source-frame-'+n;
       link.textContent='Source frame '+n+' ↗';
+    }else if(source.landscape){
+      const {take,id}=source.landscape;
+      link.href=base+'/landscape/'+take+'#movie-'+id+'-'+frame;
+      link.textContent='Return to picture '+(frame+1)+' in Landscape ↗';
     }else if(source.route){
       const {source:place,walk,sound}=source.route;
       link.href=base+'/places/floors/'+place+'/direct/'+walk+'#view-'+sound+'-'+frame;
