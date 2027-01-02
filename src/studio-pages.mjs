@@ -5676,7 +5676,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
           <p><a href="${projectPath(project.id)}/content/moves">Rehearse a camera move</a> ·
-            <a href="${projectPath(project.id)}/content/references?board=${selected.id}&amp;version=${selected.version}&amp;shot=${e(shot.id)}">Shot references</a> ·
+            <a data-shot-set href="${projectPath(project.id)}/content/references?board=${selected.id}&amp;version=${selected.version}&amp;shot=${e(shot.id)}">Shot references</a> ·
             <a href="${projectPath(project.id)}/content/takes/${selected.id}/${selected.version}/${e(shot.id)}">Take log</a> ·
             <a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
           ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}

@@ -151,6 +151,8 @@ In **Shot references → Directing rules**, search for any current accepted deci
 
 ### Shoot progress
 
+For a guided first try, open the optional **Guide → Walk me through a project → Organize a shoot**. Save a sequence with two shots. At the second stop pick the shot you want to prepare. Open a saved reference set to continue with its exact file order. Save your work before changing tools. The Guide can draft a question for one specialist at any stop.
+
 From **Storyboards → Shoot progress** or **Content Studio → Match shots**, search by board, shot name or code. Filter for gaps, waiting keepers or missing pins. Open the shot directly. Totals cover the latest version of each sequence. They count takes on shots still in those versions. The total trim time can include alternate sequences and repeated clips. **Take log** keeps the older records too.
 
 Open **Shoot progress** on a storyboard. Read down the shots in edit order. The time counts the trims of pinned clips, so a missing pin or a stand-in adds no time here. Open a clip, read a later decision or go directly to the take log for a gap. **Keeper waiting** opens the newest matching take by take number for an empty shot on the latest board. Its video must still be pinned, its latest decision must be Keeper and its original direction must still match. Check the take’s own references, even if you picked a different set for a comparison. Placing it is a separate decision.
@@ -8075,7 +8077,7 @@ When a shoot is **Up next**, follow the suggested action to use a pinned asset, 
 
 ### Walk me through a project
 
-Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a playable movie, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.
+Open **Walk me through a project** on the project home or inside the optional **Guide**. Choose a game, a short film, a shoot to organize, a playable movie, a drawing to animate, a chapter to adapt, a scan to explore or a launch clip. Each step gives you something to try and a question for a specialist. **Point it out** brings the control into view. **Lessons for this tool** switches to the shorter instructions in the same Guide.
 
 For example, open Level Studio, play the first ten seconds and change one cue. Save the level. With the Library connected, advance to the opening from the saved level and the Guide carries its exact version into Title Studio. Try **Ask the Menu and HUD Specialist** to prepare a private question. Review or change the draft before deciding what to do with it.
 

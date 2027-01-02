@@ -61,6 +61,60 @@ test('the project shoot uses current boards, keeps shot ids local and excludes o
   assert.equal(log.get(p,first.id).slate,first.slate);
 });
 
+test('guide carries the chosen shot, reference set and exact board into a rough cut review without posting',
+  {skip:!chrome},async t=>{
+    const {store,p,origin,accessKey}=await studio(t);
+    const {board,b,shot,reverse,set}=slate(store,p);
+    const root='/studio/projects/'+p;
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:780},hasTouch:true});
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    page.setDefaultTimeout(6500);
+    const errors=[],writes=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())});
+    const el=s=>page.locator(s);
+    const walk=el('.gb-walk'),coach=()=>el('.gb-coach').tap();
+    const next=()=>walk.locator('.gb-walk-nav button').last().tap();
+    const url=root+'/content/storyboards/'+board+'/3';
+    await page.goto(origin+url);
+    await coach();
+    await walk.locator('summary').tap();
+    await walk.locator('[data-walk=shoot]').tap();
+    await next();
+    const choice=walk.getByLabel('Storyboard shot');
+    assert.equal(await choice.inputValue(),'');
+    assert.equal(await walk.locator('a:visible').count(),0);
+    await choice.selectOption('1');
+    assert.equal(await walk.locator('a').evaluate(a=>new URL(a.href).searchParams.get('shot')),reverse);
+    await choice.selectOption('0');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await walk.locator('a').tap();
+    await page.waitForURL(origin+root+'/content/references?board='+board+'&version=3&shot='+shot);
+    await page.goto(origin+root+'/content/references/'+set.id+'#review');
+    await coach();
+    await next();
+    await walk.locator('a').tap();
+    await page.waitForURL(origin+root+'/content/takes/'+board+'/3/'+shot+'?reference='+set.id+'#log');
+    b.update(p,board,'up',reverse,{expected:'3'});
+    await coach();
+    await next();
+    await walk.locator('a').tap();
+    await page.waitForURL(origin+root+'/content/matches/'+board+'/3');
+    await coach();
+    await next();
+    await walk.locator('a').tap();
+    await page.waitForURL(origin+url);
+    await coach();
+    assert.match(await walk.innerText(),/Organize a shoot · 5 of 5/u);
+    await walk.getByText('Finish guide').tap();
+    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),'gamebrain.walk.v1'+root),null);
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+});
+
 test('a phone finds one keeper in hundreds of shots, clears filters and jumps to the precise gap',
   {skip:!chrome},async t=>{
     const {store,p,origin,accessKey}=await studio(t);
