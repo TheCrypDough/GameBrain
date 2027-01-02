@@ -33,10 +33,10 @@ export function placeActions(items,pair,gap,wanted){
       if(next.length>=maxDressing)throw Error('The set is full. Make room or choose an object already on that side.');
       piece=place(next,kind,sign);
       if(!piece)throw Error('Make space on the '+side+' side of the set.');
-      if(Object.hasOwn(responses,kind))piece.response='detail';
       next.push(piece);
       notes.push('Added '+props[kind].toLowerCase()+' on the '+side+'.');
     }else notes.push('Reused '+props[kind].toLowerCase()+' on the '+side+'.');
+    if(!piece.response&&Object.hasOwn(responses,kind))piece.response='detail';
     piece.role=side;
   }
   const clean=readDressing(next);

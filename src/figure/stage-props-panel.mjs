@@ -6,7 +6,7 @@ export function dressingPanel(options,story,e){
     <p>Place a room or build one object at a time. The actors and camera stay where they are.</p>
     <details class="fs-set-note" data-dress-actions>
       <summary>Place both actions</summary>
-      <p>Pick one object per side. Use matching pieces first and add any that are missing. Previous targets stay as obstacles. New objects with moving parts get a close-up.</p>
+      <p>Pick one object per side. Use matching pieces first and add any that are missing. Previous targets stay as obstacles. New targets with moving parts get a close-up unless they already have a cue.</p>
       ${['left','right'].map(side=>`<label>${side==='left'?'Left':'Right'} · ${story?`<bdi>${e(story.cues[side])}</bdi>`:'Destination'}
         <select data-dress-target-${side}><option value="">Choose an object</option>${options(props)}</select></label>`).join('')}
       <button type="button" data-dress-pair>Place and check paths</button>

@@ -882,7 +882,7 @@ test('stage the saved opening to a trim or the author clock and skip to the orig
       assert.equal(config.story.key,scene.id+'.'+decision);
       await el('[data-fs-place-actions]').tap();
       const left=el('[data-dress-target-left]'),right=el('[data-dress-target-right]');
-      await left.selectOption('door');
+      await left.selectOption('barrier');
       await right.selectOption('window');
       await el('[data-dress-pair]').tap();
       assert.match(await el('[data-dress-placed]').innerText(),/Both paths are open/u);
@@ -891,7 +891,7 @@ test('stage the saved opening to a trim or the author clock and skip to the orig
       assert.equal(await el('[data-dress-choice] option').count(),0);
       assert.ok(!await el('[data-dress-try]').isVisible());
       await el('[data-fs-redo]').tap();
-      assert.equal(await left.inputValue(),'door');
+      assert.equal(await left.inputValue(),'barrier');
       assert.equal(await right.inputValue(),'window');
       await el('[data-dress-pair]').tap();
       assert.equal(await el('[data-dress-choice] option').count(),2);

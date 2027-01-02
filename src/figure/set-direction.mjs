@@ -4,6 +4,7 @@ import {layouts,paints,props,stageLayout,prop,maxDressing,responses,cueLengths} 
 const rooms={
   meal:/\b(?:dining (?:room|hall|table)|dinner table|banquet hall|kitchen table|supper table)\b/iu,
   study:/\b(?:reading room|private (?:library|study)|library (?:interior|room|hall)|in (?:a|the) (?:library|study))\b/iu,
+  signal:/\b(?:signal room|signal box|railway signal cabin)\b/iu,
   hall:/\b(?:entry hall|entrance hall|foyer|front hall|entryway)\b/iu,
   deck:/\b(?:command deck|starship bridge|spaceship bridge|bridge of (?:a|the) starship|mission control room)\b/iu,
   freight:/\b(?:freight (?:bay|depot)|cargo (?:bay|hold)|loading bay|shipping warehouse)\b/iu,
@@ -12,7 +13,7 @@ const rooms={
 const kinds={
   chair:'chairs?',table:'(?:dining )?tables?',stool:'(?:round )?stools?',couch:'(?:sofas?|couch(?:es)?)',
   books:'(?:bookcases?|bookshel(?:f|ves))',lamp:'(?:standing )?lamps?',plant:'(?:potted )?plants?',
-  rug:'(?:woven )?rugs?',clock:'(?:tall )?clocks?',wall:'wall panels?',door:'(?:panelled |paneled )?doors?',
+  rug:'(?:woven )?rugs?',clock:'(?:tall )?clocks?',wall:'wall panels?',door:'(?:panelled |paneled )?doors?',barrier:'(?:barred|bolted) doors?',
   arch:'(?:open )?arch(?:es|ways?)?',window:'(?:tall )?windows?',crate:'(?:cargo )?crates?',
   console:'(?:control )?consoles?',gate:'signal gates?',tree:'(?:pine trees?|pines?)',stone:'rocks?',
   post:'(?:trail )?lanterns?',bench:'bench(?:es)?'
@@ -77,16 +78,17 @@ export function setCues(brief){
   return {layout:named[0]??(inferred?'meal':undefined),inferred,edits};
 }
 
-// A suggested motion is a preview of one of the eleven authored moves.
+// A suggested motion is a preview of an authored movement.
 // No model-supplied code, coordinates or free text reach the stage plan.
 const mention=Object.keys(responses).map(kind=>[kind,new RegExp('\\b'+kinds[kind]+'\\b','u')]);
 export function movementIdea(text){
   if(typeof text!=='string')return;
   const line=positivePitch(text.toLowerCase().replace(/[–-]/gu,' ').replace(/[ \t]+/gu,' '));
-  if(!/\b(?:motion|animate[sd]?|movement|moving|moves?|lift\w*|sway\w*|rock(?:s|ing|ed)?|bend\w*|tilt\w*|dim\w*|flicker\w*|spin\w*|turn(?:s|ing|ed)?|winds? back|rewind\w*|tick\w*|slid\w*|swing\w*|dip\w*|knock\w*|open(?:s|ing|ed)?(?! arch)|rise\w*|shak\w*|runs? back\w*|reveal\w*)\b/u.test(line))return;
+  if(!/\b(?:motion|animate[sd]?|movement|moving|moves?|lift\w*|sway\w*|rock(?:s|ing|ed)?|bend\w*|tilt\w*|dim\w*|flicker\w*|flash\w*|signal(?:s|l?ed|l?ing)|signal with|spin\w*|turn(?:s|ing|ed)?|winds? back|rewind\w*|tick\w*|slid\w*|swing\w*|dip\w*|knock\w*|open(?:s|ing|ed)?(?! arch)|rise\w*|shak\w*|runs? back\w*|reveal\w*)\b/u.test(line))return;
   const subject=line.replace(/\b(?:brass |door )handle\b/gu,'door').replace(/\blampshade\b/gu,'lamp')
     .replace(/\bminute hand\b/gu,'clock');
-  const targets=mention.filter(([,rule])=>rule.test(subject)).map(([kind])=>kind);
+  const targets=mention.filter(([kind,rule])=>rule.test(kind==='door'?
+    subject.replace(/\b(?:barred|bolted) doors?\b/gu,' '):subject)).map(([kind])=>kind);
   if(!targets.length)return;
   const selected=new Set([...line.matchAll(/\b(?:after|on|for) (?:the )?(either|left|right) (?:choice|action|path|decision)\b/gu)].map(row=>row[1]));
   if(/\b(?:control (?:begins|starts|returns)|take(?:s)? control|at (?:the )?handoff|through (?:the )?skip|even (?:if|when) skipped|across (?:the )?skip|after skipping|on skip)\b/u.test(line))selected.add('control');

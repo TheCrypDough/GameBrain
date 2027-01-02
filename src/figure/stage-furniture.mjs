@@ -182,6 +182,24 @@ function shapes(item,place,moving){
         for(const x of [-.864,-.288,.288,.864])b(dark,x,1.852,.053,.041,1.991,.067);
         for(const y of [.886,1.537,2.184,2.835])b(dark,0,y,.062,1.73,.037,.08);
         b(bright,0,.821,.072,1.889,.078,.266);
+        if(item.response){
+          // The light stays fixed. A brass-edged shutter retracts toward its
+          // top rail to reveal the lens, without changing the entire pane.
+          b(ink,0,1.228,.13,.535,.555,.12);
+          for(const side of [-1,1]){
+            b(gold,side*.246,1.223,.21,.036,.528,.055);
+            b(gold,0,1.226+side*.249,.213,.53,.039,.068);
+            for(const y of [1.014,1.44])round(wood,side*.245,y,.245,.008,.008,.005);
+          }
+          tube(wood,0,1.224,.194,.201,.024,Math.PI/2);
+          tube(lit('#ee7625'),0,1.224,.208,.174,.012,Math.PI/2);
+          tube(lit('#ffeab6'),0,1.224,.216,.135,.008,Math.PI/2);
+          moving(true);
+          b(ink,0,1.232,.229,.45,.457,.015);
+          for(let i=0;i<6;i++)b(dark,0,1.044+i*.073,.24,.412,.046,.012);
+          b(gold,0,1.019,.249,.435,.025,.019);
+          moving(false);
+        }
         for(const side of [-1,1])for(let i=0;i<4;i++)
           b(i%2?main:dark,side*(.714+i*.089),1.583,.125,.101,2.57,.115,0,side*.42);
       }else{
@@ -191,6 +209,7 @@ function shapes(item,place,moving){
       b(dark,0,.478,.027,2.2,.046,.101);
       break;
     case 'door':
+    case 'barrier':
     case 'arch':
     case 'gate':{
       const gate=item.kind==='gate';
@@ -204,6 +223,29 @@ function shapes(item,place,moving){
       b(main,0,2.488,.039,w*2+.302,.159,.221);
       b(gate?lit('#ffa560'):gold,0,2.397,.121,w*2,.031,.042);
       border();
+      if(item.kind==='barrier'){
+        b(main,0,1.207,0,1.214,2.414,.125);
+        for(let i=-3;i<=3;i++)b(i%2?main:bright,i*.173,1.2,.071,.162,2.32,.034);
+        for(const y of [.27,2.1]){
+          b(dark,0,y,.11,1.206,.137,.05);
+          for(const x of [-.54,-.38,.38,.54])round(gold,x,y,.14,.022,.022,.012);
+        }
+        // Pivot on the jamb. The beam clears the cradle on the opposite side.
+        b(ink,-.632,1.12,.157,.206,.339,.072);
+        b(ink,.648,1.01,.225,.13,.056,.264);
+        for(const z of [.13,.322])b(gold,.648,1.071,z,.124,.14,.034);
+        moving(true);
+        b(wood,.01,1.12,.226,1.515,.151,.122);
+        b('#b97642',.01,1.129,.289,1.497,.104,.008);
+        for(const x of [-.63,-.49,.461,.69]){
+          b(ink,x,1.12,.226,.064,.165,.153);
+          round(gold,x,1.12,.308,.018,.018,.012);
+        }
+        moving(false);
+        tube(gold,-.632,1.12,.228,.048,.243,Math.PI/2);
+        tube(ink,-.632,1.12,.351,.028,.011,Math.PI/2);
+        b(lit('#ffbd59'),0,.023,.067,1.21,.046,.012);
+      }
       if(item.kind==='door'){
         b(main,0,1.207,0,1.214,2.414,.125);
         for(const i of [-1,1])for(const j of [-1,1]){

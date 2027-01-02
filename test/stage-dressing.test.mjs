@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {layouts,props,stageLayout,prop,readDressing,maxDressing} from '../src/figure/stage-dressing.mjs';
 import {readStage,shotList,coverage} from '../src/figure/stage.mjs';
-import {setCues,stageDirection} from '../src/figure/set-direction.mjs';
+import {setCues,stageDirection,movementIdea} from '../src/figure/set-direction.mjs';
 import {stageSetup} from '../src/figure/pitch.mjs';
 import {worldGlb} from '../src/figure/film-world.mjs';
 import {stageHost,chrome,sameStagePicture} from './fixtures/stage-host.mjs';
@@ -49,6 +49,31 @@ test('a pitch and both proposals start with the same original room and recognize
   assert.match(stageDirection(setCues('Dining room. Add four clocks.')).warning,/exceed/u);
   const {items}=stageDirection(setCues('Add two ivory chairs on the left. Put a blue clock on the right. Remove one ivory chair.'));
   assert.deepEqual(items.map(o=>[o.kind,o.paint,Math.sign(o.x)]),[['chair','ivory',-1],['clock','ash',1]]);
+});
+
+test('direct a signal room from a pitch, assign the same objects by hand and preserve authored cues',async()=>{
+  const {placeActions}=await import('../src/figure/choice-layout.mjs');
+  const {responses}=await import('../src/figure/stage-dressing.mjs');
+  const pitch='A playable film in a signal room. Choose between a barred door and a tall window.';
+  const {plan}=stageSetup(pitch);
+  const expected=[['barrier','left','detail'],['window','right','detail']];
+  const assigned=items=>items.filter(o=>o.role&&o.role!=='block').map(o=>[o.kind,o.role,o.response]);
+  assert.deepEqual(assigned(plan.dressing),expected);
+  assert.equal(movementIdea(pitch),undefined);
+  assert.deepEqual(movementIdea('Lift the barred door at frame 8.').targets,['barrier']);
+  assert.deepEqual(movementIdea('Signal with the window on the right choice.').targets,['window']);
+  const room=stageLayout('signal'),pair={left:'barrier',right:'window'};
+  const {items}=placeActions(room,true,165,pair);
+  assert.equal(items.length,room.length);
+  assert.deepEqual(assigned(items),expected);
+  Object.assign(room[2],{cue:{at:12,span:24},response:'film'});
+  const prior=placeActions(room,false,0,pair);
+  assert.deepEqual(prior.items[2],{...room[2],role:'right'});
+  assert.equal(responses.barrier.samples.at(-1),.99);
+  const light=responses.window.samples.map(n=>n<.5?'x':'-').join('');
+  const pulses=light.match(/x+/gu);
+  assert.equal(pulses.length,3);
+  assert.ok(pulses[2].length>pulses[0].length&&pulses[2].length>pulses[1].length);
 });
 
 test('stage objects have a strict public shape and named editable meshes in every arrangement',async()=>{
