@@ -1,4 +1,5 @@
 import {inspect,alignControls,pairLinks} from './inspect.js';
+import {playTake} from './play-take.js';
 import {takeReplies} from './take-replies.js';
 import {motionStrip} from './strip.mjs';
 
@@ -144,6 +145,7 @@ function startPlayer(){
     field.focus({preventScroll:true});
     review.scrollIntoView({block:'center'});
   }
+  if(pick('[data-take-trial]'))playTake(page,stop);
   const resetStrip=motionStrip(page,scrub,active,{stop,seek,prepare});
   const sync=alignControls(page,sides,cards,{stop,align,position});
   function align(a,b){

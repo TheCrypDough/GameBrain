@@ -5,6 +5,10 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   const {store,request,response,query,page,render,formData,check,redirect,libraryFiles}=tools;
   const project=store.project(p),takes=store.takes;
   const root='/studio/projects/'+p,base=root+'/content/takes';
+  if(action==='rehearse'){
+    if(!tools.trial)throw new StudioError('Connect the Library and local render host to play a take.',409);
+    return tools.trial(p,id,tools);
+  }
   const anchor=board?{board,version:Number(version),shot}:null;
   const path=board?base+'/'+board+'/'+version+'/'+shot:base;
   const back=row=>base+'/'+row.board+'/'+row.version+'/'+row.shot+'#take-'+row.id;
@@ -22,9 +26,9 @@ export async function takeRoute([,p,board,version,shot,id,action],tools){
   if(request.method==='GET'&&!id){
     const data=board?takes.open(p,anchor,query.get('reference'),query.get('finish')):takes.index(p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; media-src 'self'; script-src 'self'; connect-src 'self'");
+      "; media-src 'self'; script-src 'self'; connect-src 'self'"+(tools.trial?"; frame-src 'self'":''));
     const suggestion=cue?draftCue(data.rows,anchor,source,query.get('take')):null;
-    return page(response,render({...data,root,base,path,project,available,source:cue?null:source,suggestion}));
+    return page(response,render({...data,root,base,path,project,available,canTry:!!tools.trial,source:cue?null:source,suggestion}));
   }
   if(request.method==='POST'&&source&&!board){
     const fields=await formData(request,20000,['requestId','title','format','intent','name','picture']);

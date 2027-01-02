@@ -249,7 +249,7 @@ function sourceLink(row,available){
   </div>`;
 }
 
-function takeCard({root,base,available,current,suggestion},row,video,e){
+function takeCard({root,base,available,current,suggestion,canTry},row,video,e){
   const cue=suggestion?.id===row.id?suggestion:null;
   const action=base+'/'+row.id,boardPath=root+'/content/storyboards/'+row.board;
   function decision(h){
@@ -272,6 +272,10 @@ function takeCard({root,base,available,current,suggestion},row,video,e){
     <a href="${boardPath}/${row.version}#shot-${row.shot}">Board v${row.version} · ${e(row.title)}</a>
     ${row.reference_id?` · <a data-clip-set href="${root}/content/references/${row.reference_id}#review">${e(row.set_title)} · v${row.set_version} →</a>`:''}
     <p class="tk-direction" dir="auto" data-delta>${e(row.delta)||'No added direction.'}</p>
+    ${canTry&&available&&row.pinned&&row.end_ms-row.start_ms<=30000?`<div class="tk-practice" data-guide-clear>
+      <button class="quiet" type="button" data-try-take="${action}/rehearse">Try in a game</button>
+      <small>Open Signal Keeper with this trim. Check the first move after watching and skipping.</small>
+    </div>`:''}
     ${sourceLink(row,available)}
     ${row.stage==='test'&&row.decision==='keep'&&row.pinned&&available?
       `<a class="tk-full" href="${slot(base,row.board,row.version,row.shot)}?finish=${row.review_id}#log">Log a full take from this test →</a>`:''}
@@ -327,6 +331,22 @@ export function takePage(view,e){
       <a href="/studio/library">Library</a>
     </nav>
     ${anchor?detail(view,e):directory(view,e)}
+    ${view.canTry&&view.anchor?`<dialog class="tk-trial" data-take-trial aria-label="Take rehearsal in Signal Keeper">
+      <header class="tk-line"><strong data-trial-name></strong>
+        <button class="quiet" type="button" data-trial-again hidden>New run</button>
+        <button class="quiet" type="button" data-trial-close>Back to take</button>
+      </header>
+      <div data-trial-host></div>
+      <section aria-live="polite">
+        <p data-trial-status></p>
+        <div data-trial-record></div>
+        <div class="tk-line">
+          <button class="quiet" type="button" data-trial-add hidden>Add to review draft</button>
+          <button class="quiet" type="button" data-trial-save hidden>Download game</button>
+        </div>
+        <small data-trial-privacy>Private practice in Studio’s sample game. A download includes the opening with its sound and visible text. Check permission before sharing.</small>
+      </section>
+    </dialog>`:''}
     <script type="module" src="/register/takes.js"></script>
   </div>`;
 }

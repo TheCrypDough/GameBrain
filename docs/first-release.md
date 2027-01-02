@@ -193,6 +193,16 @@ Use **Play both** to align two takes at their trim points. The preview stops at 
 
 Use **Scan motion** to sample the current trim or the overlap of both takes. **Near playhead** looks up to half a second either side. The pictures use the whole frame, even while inspecting a crop. Select a pair to move both playheads. Use **Mark playhead** on the take to copy its time into a review. These are browser previews at the requested times. Confirm a close call in playback. Closing the strip or changing the alignment discards the pictures.
 
+#### Test a take in a game
+
+In **Take log**, open a shot. Choose **Try in a game** on a pinned take. You can also open it from a Gameplay Designer’s reply. The Studio host decodes your trim to a temporary MP4 for **Signal Keeper**, the built-in train game. This requires FFmpeg, ffprobe, a configured scratch directory, a source up to 256 MiB and a trim of 0.1 to 30 seconds. The copy fits within 960 × 960 and 20 MiB. It uses the first video and optional first audio stream, with no separate caption tracks.
+
+1. Press **Start shift**. Let the scene finish and tap switch A.
+2. Press **New run** and **Start shift** again. Skip the scene, then tap A.
+3. Compare the first action and the resulting route. **Add to review draft** adds both observations to your note. Check it before saving a decision.
+
+The comparison covers this opening in Signal Keeper. Still test the actual game for control, camera, objectives and rewards. The rehearsal forgets the two results on close. **Download game** makes a separate offline HTML file containing the trimmed picture, visible titles and any sound. It leaves out the private review, the first-move observer and project identifiers. Verify what is visible and audible before sharing.
+
 #### Find a flicker
 
 Pause near a change, open **Scan motion → Find a flicker** and choose the whole frame or one of nine areas. Use **Look closer** to inspect the same region in all three pictures. Select **Before**, **Check** or **After** to move both players. In a pair, each take gets its own result. They can differ in time and position.

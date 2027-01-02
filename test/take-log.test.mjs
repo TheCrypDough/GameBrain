@@ -457,6 +457,94 @@ test('brief changes retain the requested time and separate a local reversal from
   assert.ok(find(dark,bright,dark)[0].broad);
 });
 
+test('watch or skip the actual trimmed take before a first move in the game and play it offline',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:60000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-take-game-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const scratch=join(dir,'scratch');
+  const {store,p,origin,send,other,accessKey}=await studio(t,{environmentScratchRoot:scratch,
+    libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const {pin,log,anchor}=slate(store,p);
+  const path=join(dir,'source.mp4');
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'color=size=384x216:rate=24:duration=3:color=red','-vf',
+    "drawbox=x=0:y=0:w=384:h=216:c=0x102d54:t=fill:enable='between(n,12,59)'",
+    '-metadata','title=Hidden private footage','-metadata:s:v','handler_name=Hidden private handler','-c:v','libx264','-threads','1',path],{windowsHide:true});
+  const bytes=await readFile(path),file=pin('Private scene',bytes);
+  await writeFile(join(dir,file),bytes);
+  const a=await log.log(p,anchor,input(file,{start:'0.5',end:'2.5'}),noop,noop);
+  const base='/studio/projects/'+p+'/content/takes/',url=base+a.id+'/rehearse';
+  const preview={mode:'preview'};
+  assert.equal((await send(url,preview,false)).status,401);
+  assert.equal((await send(url,preview,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url.replace(p,other),preview)).status,404);
+  assert.equal((await send(url,{...preview,clip:'anything'})).status,400);
+  assert.equal((await send(url,{mode:'unknown'})).status,409);
+  const prepared=await send(url,preview);
+  assert.equal(prepared.status,200,prepared.status===200?'':(await prepared.text()).slice(-320));
+  assert.equal(prepared.headers.get('cache-control'),'no-store');
+  assert.equal(prepared.headers.get('content-type'),'video/mp4');
+  const copy=join(dir,'copy.mp4');
+  const movie=Buffer.from(await prepared.arrayBuffer());
+  await writeFile(copy,movie);
+  assert.ok(!movie.includes('Hidden private'));
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-i',copy,
+    '-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{windowsHide:true,encoding:'buffer'});
+  assert.equal(stdout.length,48*3);
+  for(let i=0;i<stdout.length;i+=3)assert.ok(stdout[i+2]>stdout[i]+40,'only the blue trim');
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(11000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const errors=[],requests=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.url().startsWith('http')&&(!r.url().startsWith(origin+'/')||r.method()==='POST'))requests.push(r.url())});
+  const el=s=>page.locator(s),d=key=>el('[data-trial-'+key+']');
+  await page.goto(origin+base+anchor.board+'/3/'+anchor.shot);
+  await el('[data-scrub]').fill('321');
+  const note=el('[name=note]');
+  await note.fill('Keep this line.');
+  await el('[data-try-take]').tap();
+  const game=page.frameLocator('[data-trial-host] iframe');
+  await game.locator('#action').tap();
+  await game.locator('#gb-skip').waitFor();
+  await game.locator('#A').tap();
+  await d('record').filter({hasText:'Watched'}).waitFor();
+  await d('again').tap();
+  await game.locator('#action').tap();
+  await game.locator('#gb-skip').tap();
+  await game.locator('#A').tap();
+  await d('record').filter({hasText:'Skipped'}).waitFor();
+  assert.match(await d('status').innerText(),/Same first move and route/);
+  assert.ok(await el('[data-take-trial]').evaluate(x=>x.scrollWidth<=x.clientWidth));
+  const downloading=page.waitForEvent('download');
+  await d('save').tap();
+  const download=await downloading,offline=join(dir,'game.html');
+  await download.saveAs(offline);
+  await download.delete();
+  await d('add').tap();
+  assert.equal(await el('[data-trial-host] iframe').count(),0);
+  assert.match(await note.inputValue(),/^Keep this line\.\nSignal Keeper rehearsal\..*Watched.*Skipped/);
+  assert.equal(await el('[data-scrub]').inputValue(),'321');
+  assert.equal(log.get(p,a.id).review,0);
+  assert.deepEqual(requests,[origin+url,origin+url]);
+  const html=await readFile(offline,'utf8');
+  for(const secret of [file,anchor.board,a.id,p,'Private scene','Hold one beat.',origin,'firstmove','/studio/'])assert.ok(!html.includes(secret),secret);
+  const {pathToFileURL}=await import('node:url');
+  await page.goto(pathToFileURL(offline).href);
+  await el('#action').tap();
+  await el('#gb-skip').tap();
+  await el('#A').tap();
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(requests,[origin+url,origin+url]);
+  store.library.unpin(p,file);
+  assert.equal((await send(url,preview)).status,409);
+  assert.equal((await send(url)).status,409);
+  assert.deepEqual(await (await import('node:fs/promises')).readdir(scratch),[]);
+});
+
 test('find a two-frame change in the right area, try the moment and draft a review without sending anything',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
   const dir=await mkdtemp(join(tmpdir(),'gb-change-'));
