@@ -64,14 +64,14 @@ test('project v1 keeps the complete edit clock and refuses an overrun instead of
   assert.throws(()=>sourceList([{...a,preview:'text/html'}]));
 });
 
-async function cut(t,executable,moving=false,signalDuration=5){
+async function cut(t,executable,moving=false,signalDuration=5,extend=()=>({})){
   const dir=await realpath(await mkdtemp(join(tmpdir(),'gb-bloodshot-')));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
   const libraryFiles=createLibraryFiles({storageDirectory:dir});
   const scratchRoot=join(dir,'previews');
   const bloodshotPreview=createBloodshotPreview({libraryFiles,scratchRoot,...previewSettings,executable});
   const {playableClip,cameraFit}=motionTools({libraryFiles,scratchRoot,...previewSettings,executable});
-  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip,cameraFit,environmentScratchRoot:scratchRoot});
+  const host=await studio(t,{libraryFiles,bloodshotPreview,playableClip,cameraFit,environmentScratchRoot:scratchRoot,...extend(dir)});
   const {store:{library,content},p,send}=host;
   async function source(name,inputs,output,seconds,type='video'){
     const file=join(dir,name);
@@ -109,6 +109,116 @@ async function cut(t,executable,moving=false,signalDuration=5){
   return {...host,content,id,dir,a,b,sound,path,route,offer,libraryFiles,scratchRoot};
 }
 
+
+async function readyToScreen(t){
+  const {createReviewMedia}=await import('../src/review-media.mjs');
+  const {createMissionWorker}=await import('../src/mission-worker.mjs');
+  const {createProductionRunner}=await import('../src/production-runner.mjs');
+  const {createFilmRunner,ffmpegSpecialist}=await import('../src/film-runner.mjs');
+  let reviewMedia;
+  const host=await cut(t,undefined,false,5,dir=>{
+    reviewMedia=createReviewMedia({storageDirectory:join(dir,'review')});
+    return {reviewMedia};
+  });
+  const {store:{missions,ffmpegJobs},p,dir,libraryFiles,path,send,content,id}=host;
+  const ffmpeg=createFilmRunner({jobs:ffmpegJobs,scratchRoot:join(dir,'editor'),libraryFiles,reviewMedia});
+  const runner=createProductionRunner({openBot:{async listAgents(){return []}},ffmpeg});
+  t.after(()=>runner.stop());
+  missions.saveScope(p,{workspace:dir,mode:'mission',actions:['render'],agentIds:[ffmpegSpecialist.id]});
+  const base='/studio/projects/'+p;
+  const shelf=base+'/content?cut='+id;
+  assert.match(await (await send(shelf)).text(),/data-cut-render/u);
+  const proposal=await send(path+'/render',{frameRate:'24'});
+  assert.equal(proposal.status,303);
+  const task=proposal.headers.get('location').split('/').pop();
+  missions.authorize(p,task,'mission',missions.details(p,task).reviewKey);
+  let now=Date.now();
+  const worker=createMissionWorker({missions,runner,clock:()=>now});
+  assert.equal(await worker.tick(),true);
+  await runner.stop();
+  now+=4000;
+  await worker.tick();
+  const [film]=content.renders(p,id);
+  assert.ok(film,JSON.stringify(missions.details(p,task).tasks.map(x=>x.answer)));
+  const fields={render:film.id,sha256:film.preview.sha256,preview:film.preview.id,stamp:content.shelf(p,id).stamp,
+    label:'An answer at dusk',notes:'Wait for the second flash.',use:'private'};
+  return {...host,base,shelf,fields,film,reviewMedia};
+}
+
+test('a screening follows the rendered edit through a caption change, a late edit and a newer unrelated version',
+  {skip:!ff,timeout:65000},async t=>{
+    const {send,content,store,p,id,other,shelf,path,fields,base,dir,reviewMedia}=await readyToScreen(t);
+    const dest=path+'/screening';
+    const show=async path=>(await send(path)).text();
+    assert.match(await show(shelf),/data-cut-review/u);
+    assert.match(await show(path),/data-cut-save/u);
+    assert.equal((await send(dest.replace(p,other),fields)).status,404);
+    assert.equal((await send(dest,fields,true,'https://example.com')).status,403);
+    assert.equal((await send(dest,{...fields,hostVideo:'yes'})).status,400);
+    assert.equal((await send(dest,{...fields,use:'publish'})).status,400);
+    for(const key of ['stamp','preview','render','sha256'])
+      assert.equal((await send(dest,{...fields,[key]:uuid()})).status,409);
+    const filename=join(dir,'review',fields.preview);
+    const bytes=await readFile(filename);
+    await writeFile(filename,Buffer.alloc(bytes.length));
+    assert.equal((await send(dest,fields)).status,409);
+    await writeFile(filename,bytes);
+    const verify=reviewMedia.withVerified;
+    reviewMedia.withVerified=(media,use)=>verify(media,()=>{
+      content.setCaptions(p,id,{clear:'yes'});
+      return use();
+    });
+    assert.equal((await send(dest,fields)).status,409);
+    reviewMedia.withVerified=verify;
+    assert.match(await show(shelf),/data-cut-render/u);
+    assert.doesNotMatch(await show(path),/data-cut-save/u);
+    assert.equal(store.comparisonRevisions(p).length,0);
+    content.setCaptions(p,id,{label:'A private subtitle',language:'en',cues:'00:05.000 --> 00:06.200\nAnswer twice.'});
+    const result=await send(dest,fields);
+    assert.equal(result.status,303);
+    const [entry]=store.comparisonRevisions(p);
+    const revision=entry.id;
+    const finish=base+'/finish?revision='+revision;
+    assert.equal(result.headers.get('location'),finish);
+    assert.equal((await send(dest,fields)).status,409);
+    assert.equal(store.comparisonRevisions(p).length,1);
+    store.addRevision(p,{label:'Newer project page',notes:'Unrelated.',url:'https://example.com/play',destination:'browser'});
+    for(const route of [shelf,path])assert.ok((await show(route)).includes('href="'+finish+'"'));
+    const html=await show(finish);
+    assert.match(html,/This video is a private preview/u);
+    assert.ok(html.includes('/revisions/'+revision+'/review-copy'));
+    assert.match(await show(base+'/revisions/'+revision+'/review-copy'),/saved captions/u);
+    content.setNarration(p,id,{versionId:''});
+    assert.doesNotMatch(await show(shelf),/data-cut-finish/u);
+    assert.match(await show(path),/data-cut-changed/u);
+  });
+
+test('on a phone a creator can select a later release and land on this exact screening before acceptance',
+  {skip:!ff||!chrome,timeout:80000},async t=>{
+    const {origin,shelf,path,accessKey,store,p,base}=await readyToScreen(t);
+    const app=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(6500);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+shelf);
+    await page.locator('[data-cut-review]').tap();
+    await page.waitForURL(origin+path+'#screening');
+    const form=page.locator('[data-cut-save]');
+    await form.locator('summary').tap();
+    assert.equal(await form.locator('select').inputValue(),'private');
+    await form.locator('select').selectOption('release');
+    await form.locator('textarea').fill('Look for the second flash.');
+    await form.locator('button').tap();
+    await page.waitForURL('**/finish?revision=*');
+    const [entry]=store.comparisonRevisions(p);
+    assert.equal(page.url(),origin+base+'/finish?revision='+entry.id);
+    const screen=page.locator('[data-edition]');
+    assert.match(await screen.innerText(),/awaiting review/iu);
+    assert.doesNotMatch(await screen.innerText(),/This video is a private preview/u);
+    await screen.getByText('Offline screening',{exact:true}).tap();
+    await page.waitForURL(origin+base+'/revisions/'+entry.id+'/review-copy');
+  });
 
 test('a private cut repeats A at frame 120 with a different trim, separate audio and opt-in captions',{skip:!ff},async t=>{
   const {id,p,other,content,send,route,dir,a,b,sound,offer,libraryFiles}=await cut(t);

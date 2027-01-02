@@ -825,7 +825,7 @@ const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcri
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const footageRoute = new RegExp(`^/studio/projects/(${uuid})/content/footage$`);
 const assemblyRoute = new RegExp(`^/studio/projects/(${uuid})/content/assembly$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins|recut|bloodshot)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|screening|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer|joins|recut|bloodshot)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download|quest))?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -8061,6 +8061,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && !resource) {
             const shelf=content.shelf(projectId,url.searchParams.get('cut'));
+            if(shelf.stamp&&reviewMedia?.withVerified)shelf.screening=content.screening(projectId,shelf.active.id,shelf.stamp);
             response.setHeader('Cache-Control','private, no-store');
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; media-src 'self'; script-src 'self'");
             return page(response,contentPage(store.project(projectId),shelf,{
@@ -8073,6 +8074,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}/cuts/${id}`);
           }
           if (cutId) back += `/cuts/${cutId}`;
+          if(method==='POST'&&operation==='screening'&&!clipId){
+            if(!reviewMedia?.withVerified)throw new StudioError('Open the cut on a host with Studio preview storage.',409);
+            const fields=await formData(request,40000,['stamp','render','preview','sha256','label','notes','use']);
+            const film=content.screeningSource(projectId,cutId,fields);
+            const revision=await reviewMedia.withVerified(film.preview,()=>{
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                throw new StudioError('Sign in again before saving this screening.',401);
+              return store.saveCutScreening(projectId,cutId,fields,film);
+            });
+            return redirect(response,projectPath+'/finish?revision='+revision);
+          }
           if (cutId && operation === 'listen' && !clipId) {
             if (!reviewMedia) throw new StudioError('Configure Studio preview storage first.', 409);
             const missions = store.missions;
@@ -8196,6 +8208,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             details.cueTrials = content.cueTrials(projectId, cutId);
             const timeline = timelineKey({ ...details, format: details.cut.format });
             details.canCompare = renders[0]?.pictureSha256 && content.matchesTimeline(renders[0].id, timeline);
+            if(reviewMedia?.withVerified&&renders.length)details.screening=content.screening(projectId,cutId,timeline,renders[0]);
             details.changedTiming = !details.canCompare && details.cueTrials.some(({ cueTrial }) =>
               [cueTrial.before, cueTrial.after].includes(timeline));
             if (details.cueReview) {

@@ -56,7 +56,7 @@ export function footagePage(path,files,access,e){
         <nav class="fp-links" data-fp-work aria-label="Work on this clip"></nav>
         <p data-fp-notice role="status"></p>
         <button type="button" class="quiet" data-fp-see hidden>Show selection</button>
-        <div data-fp-uses></div>
+        <div data-fp-uses data-guide-clear></div>
       </section>
       <p data-fp-empty hidden>No matching video. Try fewer words or clear the filters.</p>
     </div>

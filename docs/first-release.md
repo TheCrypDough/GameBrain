@@ -195,6 +195,17 @@ In **Project footage**, choose **Add whole clip** after choosing a video. For ju
 
 Choose **Edit selection**. Studio verifies the original versions and timings and opens them in a new tab. Try **Watch sequence**, move or edit the shots and give the cut a title. Only **Create cut** saves a new cut. The original edits and take decisions stay intact. Your selection lasts only on the footage page. Keep that tab open until you are happy with the edit.
 
+#### Take a cut to review
+
+Select a cut in **Content Studio**. On a Studio host with preview storage, **Render for review** takes you to the output settings. Confirm the frame rate, draft the render mission and follow the approval setting you chose for the project.
+
+When the render finishes, choose **Watch & save for review**. Play the movie and check its captions. Open **Save for review**, name the version and describe what changed. Choose where this version can go.
+
+- **Private screening only** lets you ask for feedback. If you later want this film on Discover, make a new render for that release.
+- **Allow a later release on Discover** keeps that option open for this render. You still need to review, accept and publish separately.
+
+**Save & open review** takes you to [Finish & share](#finish--share) for that version. Nobody receives a link. You can return to the same version directly from your cut, even if another movie or game was saved more recently. If the latest movie no longer matches, **Render current timeline** takes you back to the render controls. Your earlier screenings remain under Finish & share.
+
 ### Take log
 
 After pinning a replay, adjusted clip, print or title render, choose **Log a take** for clips of at least a tenth of a second. See the selected frame and any earlier uses of this version. Pick a shot or create a new sequence and its first shot. When the list grows past eight shots, search by sequence, shot title or an existing production code. Give the clip its own direction and trim. Logging it leaves your current edit in place.
