@@ -7970,6 +7970,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             "; media-src 'self'; script-src 'self'; connect-src 'self'");
           if(method==='GET'){
             const query=url.searchParams;
+            if(query.has('origin')){
+              if(query.size!==1)throw new StudioError('Choose one starting edit.');
+              return page(response,roughCutPage(store.project(projectId),assembly.reopenStart(projectId,query.get('origin'))));
+            }
             if(query.has('draft')||query.has('drafts')||query.has('pair')){
               const held=query.get('against');
               const targeted=query.has('pair')&&query.has('at');
@@ -7995,7 +7999,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const saveDraft=url.search==='?draft';
           if(!selection&&!measure&&!saveDraft&&url.search)throw new StudioError('Use the rough cut editor.');
           const fields=await formData(request,8192,selection?['shots']:measure?['id']:
-            ['request','title','format','shots',...(saveDraft?['parent']:[])]);
+            ['request','title','format','shots',...(saveDraft?['parent']:[])],saveDraft?['origin']:[]);
           const current=()=>{
             if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
               throw new StudioError('Sign in again before saving the cut.',401);

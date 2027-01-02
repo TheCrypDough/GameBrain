@@ -46,6 +46,8 @@
 .as-repeats ul{padding:0;margin:0;list-style:none}
 .as-edit .as-repeats li{display:block;padding:.6rem 0;border-top:1px solid var(--rule)}
 .as-edit .as-repeats li button{margin:.2rem .3rem .2rem 0;max-width:100%;white-space:normal}
+.as-origin{display:flex;flex-wrap:wrap;gap:0 1rem;margin-bottom:.75rem}
+.as-origin a{display:inline-flex;align-items:center;min-height:44px}
 .as-combine summary{font-weight:700;color:var(--accent);min-height:44px;padding-block:.7rem}
 .as-combine p{line-height:1.5}
 .as-combine label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem;overflow-wrap:anywhere;

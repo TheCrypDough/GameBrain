@@ -2566,6 +2566,15 @@ test('switch between silent drafts on a phone at the same source change or beyon
   const id=new URL(combined.url()).searchParams.get('draft');
   assert.deepEqual(content.assembly.resume(p,id).draft,[[a,500,1500],[a,2200,4000]]);
   assert.equal(content.assembly.resume(p,id).saved.parent,first);
+  assert.equal(content.assembly.resume(p,id).saved.alternate,second);
+  const start=combined.locator('[data-as-original]');
+  assert.ok((await start.getAttribute('href')).endsWith('?origin='+id));
+  assert.equal((await send(base+'?origin='+first)).status,404);
+  assert.equal((await send(base.replace(p,other)+'?origin='+id)).status,404);
+  assert.equal((await send(base+'?origin='+id+'&draft='+first)).status,400);
+  const initial=await send(base+'?origin='+id);
+  assert.equal(initial.status,200);
+  assert.ok((await initial.text()).includes('data-combined="'+second+'.2"'));
   assert.deepEqual(content.assembly.resume(p,first).draft,[[a,500,1500],[b,0,1800]]);
   assert.equal(content.assembly.resume(p,second).draft.length,3);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

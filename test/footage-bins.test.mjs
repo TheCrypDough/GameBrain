@@ -71,9 +71,9 @@ test('bins upgrade with a populated project and recover with the original video 
     ({file}=pin(store,p,'Fog'));
     await writeFile(join(host,'library',file),bytes);
   }finally{store.close()}
-  const request=id();
+  const request=id(),other=id(),combined=id();
   const old=new DatabaseSync(database);
-  try{old.exec('DROP TABLE assembly_draft; DROP TABLE footage_bin_member; DROP TABLE footage_bin; PRAGMA user_version=285;')}finally{old.close()}
+  try{old.exec('DROP TABLE assembly_origin; DROP TABLE assembly_draft; DROP TABLE footage_bin_member; DROP TABLE footage_bin; PRAGMA user_version=285;')}finally{old.close()}
   store=openStudio(database);
   try{
     assert.equal(store.content.assembly.footage(p)[0].id,file);
@@ -81,13 +81,39 @@ test('bins upgrade with a populated project and recover with the original video 
     await store.content.assembly.saveDraft(p,{request,title:'Scene',format:'landscape',parent:'',
       shots:JSON.stringify([[file,0,1000],[file,1500,3000]])},async()=>{},()=>{});
   }finally{store.close()}
+  const before=new DatabaseSync(database);
+  try{before.exec('DROP TABLE assembly_origin; PRAGMA user_version=287;')}finally{before.close()}
+  store=openStudio(database);
+  try{
+    const assembly=store.content.assembly;
+    const save=fields=>assembly.saveDraft(p,fields,async()=>{},()=>{});
+    assert.equal(assembly.resume(p,request).saved.alternate,null);
+    await save({request:other,title:'Scene',format:'portrait',parent:'',
+      shots:JSON.stringify([[file,500,1500],[file,1500,3000]])});
+    const revision={request:combined,title:'After trimming',format:'portrait',parent:request,origin:other+'.1',
+      shots:JSON.stringify([[file,600,1400]])};
+    await save(revision);
+    await save(revision);
+    await assert.rejects(save({...revision,origin:undefined}));
+    await assert.rejects(save({...revision,request:id(),origin:other+'.2'}));
+    await assert.rejects(save({...revision,request:id(),origin:id()+'.1'}));
+    assert.equal(assembly.history(p,'').history.rows.length,3);
+  }finally{store.close()}
   const backup=join(root,'backup'),target=join(root,'restore');
-  assert.ok((await backupStudio(host,backup)).schema>=287);
+  assert.ok((await backupStudio(host,backup)).schema>=288);
   await restoreStudioBackup(backup,target);
   store=openStudio(join(target,'studio.sqlite'));
   try{
     const [bin]=store.content.assembly.bins.list(p);
     assert.deepEqual(store.content.assembly.resume(p,request).draft,[[file,0,1000],[file,1500,3000]]);
+    const edited=store.content.assembly.resume(p,combined);
+    assert.equal(edited.saved.alternate,other);
+    assert.equal(edited.saved.parent,request);
+    assert.deepEqual(edited.draft,[[file,600,1400]]);
+    const start=store.content.assembly.reopenStart(p,combined);
+    assert.deepEqual(start.draft,[[file,500,1500],[file,1500,3000]]);
+    assert.equal(start.saved.format,'landscape');
+    assert.equal(start.combined.pair,request+'.'+other);
     assert.equal(bin.name,'Water');
     assert.deepEqual(bin.files,[file]);
     assert.deepEqual(await readFile(join(target,'library',file)),bytes);

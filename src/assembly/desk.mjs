@@ -306,6 +306,7 @@ async function send(draft){
   const request=draft?room.dataset.draftRequest:room.dataset.request;
   const body=new URLSearchParams({request,format:get('format').value,title:title.value,shots:JSON.stringify(shots)});
   if(draft)body.set('parent',room.dataset.parent??'');
+  if(draft&&room.dataset.combined)body.set('origin',room.dataset.combined);
   get('desk').disabled=true;
   setStatus('Checking the selected videos…');
   try{
