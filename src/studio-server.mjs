@@ -2811,7 +2811,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(matchShots){
           back='/studio/projects/'+matchShots[1]+'/content/matches';
           return await matchRoute(matchShots,{store,libraryFiles,query:url.searchParams,request,response,formData,redirect,page,
-            render:matchShotsPage,check(){
+            render:matchShotsPage,reply:canvasReply,check(){
               if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

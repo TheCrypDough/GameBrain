@@ -12,6 +12,17 @@ export function footage(dialog){
   }));
   const [a,b]=tracks;
   let target,original;
+  const cue=el('crew-cue'),next=el('next-cue');
+  let steps=[],index=0;
+  function instruction(){
+    cue.hidden=!steps.length||pair()!==original;
+    if(cue.hidden)return;
+    cue.querySelector('b').textContent=steps[index].role;
+    cue.querySelector('span').textContent=steps[index].check;
+    next.hidden=steps.length<2;
+    next.textContent='Next check · '+(index+1)+'/'+steps.length;
+  }
+  next.onclick=()=>{index=(index+1)%steps.length;instruction()};
   const pair=()=>[a.pick.value,b.pick.value].join(',');
   const seconds=ms=>(ms/1000).toFixed(3)+' s';
   const usable=()=>tracks.every(t=>t.ready);
@@ -97,9 +108,11 @@ export function footage(dialog){
         other.pick.value=t.number;
         load(other,t.time.value);
         load(t,ms);
+        instruction();
         return;
       }
       load(t);
+      instruction();
     };
   }
   el('boundary').onclick=()=>{
@@ -149,6 +162,13 @@ export function footage(dialog){
     if(choices)[a.pick.value,b.pick.value]=choices;
     else{a.pick.selectedIndex=0;b.pick.selectedIndex=1}
     original=pair();
+    // Take a text snapshot. Later refreshes cannot change the exercise
+    // while the creator is scrubbing or comparing frames.
+    steps=Array.from(button.closest('.mc-proposal')?.querySelectorAll('article')||[],item=>({
+      role:item.querySelector('b').textContent,check:item.querySelector('p').textContent
+    }));
+    index=0;
+    instruction();
     lens.reset(true);
     if(v)lens.restore(...v.lens);
     dialog.showModal();

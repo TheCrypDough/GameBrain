@@ -175,6 +175,10 @@ On the original pair, **Attach view** adds both positions, the comparison mode, 
 
 Record **Intentional change**, **Needs repair** or **Still checking** and give a reason. Open a previous comparison to revisit the original sets. A decision belongs to those two sets, asset and board version. It leaves your shot, take and release decisions alone. **Reopen view** works on earlier decisions too, while both original clips are pinned. Removing a view from an update leaves its previous revision intact.
 
+For a saved decision, open **Ask the crew**. On Canvas, check the draft and recipients. Choose separate replies for one question per specialist. The crew gets the asset category, change type, timing and decision. The title, files, codes and your reason stay out of the prepared question. Anything you type into the draft goes to its recipients. The team can work from plans alone.
+
+Return to that decision and choose **Show replies**. Refresh after work finishes. A suggested view opens on **Marked** (your attached times), **Edges** (the last and first possible positions) or **Inside** (up to a quarter second in). People choosing the same comparison share one **Try** button. **Next check** changes the specialist’s instruction while both pictures stay put. You can try it without saving anything. Free-form answers stay readable. With missing clips, check the original pins. The silent viewer cannot judge a change in voice or sound. Listen in the editor before deciding.
+
 For a single pinned reference, **Try the earlier reference** starts a separate draft with the earlier file, credit, usage and cue. It keeps the later camera, timing and other rows. Check the old cue and adjust the draft. After saving, use **Match shots** in that set to compare the result. Check the new set separately before export.
 
 ### Take log

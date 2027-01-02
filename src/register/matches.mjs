@@ -1,4 +1,5 @@
 import {StudioError,choice,required} from '../studio-fields.mjs';
+import {continuityAnswers} from './continuity-review.mjs';
 import {readView} from './look.mjs';
 import {kinds} from './store.mjs';
 import {shootIndex,shootProgress} from './shoot-index.mjs';
@@ -195,5 +196,15 @@ export function matchStore(db,write,{storyboards,register,refs}){
     rows[position]={...source.rows[before.index-1],start,end,proxy};
     return {...target,rows,restored:{position,from:source.id,code:before.code,revision:before.revision,old:after.cue}};
   }
-  return {open,save,repair,index:p=>shootIndex(db,p,storyboards.list(p))};
+  function decision(p,request,board,version){
+    const note=valid(request)&&db.prepare(`SELECT n.*,v.watch FROM shot_match_note n
+      LEFT JOIN shot_match_view v ON v.note=n.id WHERE n.project_id=? AND n.id=?`).get(p,request);
+    check(note&&(!board||note.board===board&&note.version===version),'Open a decision from this comparison.',404);
+    const {changes}=open(p,note.board,note.version,JSON.parse(note.picks));
+    const change=changes.find(c=>c.history.some(h=>h.id===request));
+    check(change,'Choose the original comparison.',409);
+    return {change,note,intent:intents[note.intent]};
+  }
+  const replies=(p,id,board,version,game)=>continuityAnswers(db,p,decision(p,id,board,version),game);
+  return {open,save,repair,decision,replies,index:p=>shootIndex(db,p,storyboards.list(p))};
 }
