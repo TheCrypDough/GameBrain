@@ -71,6 +71,21 @@ function writingRoom(p,{saved,replies}){
   </section>`;
 }
 
+function stage(p,{saved,expired,stageWarning},duration){
+  if(!saved)return '';
+  const path='/studio/projects/'+p+'/film-stage?';
+  const frames=Math.round(duration*24);
+  return `<details id="stage-opening" class="story-stage">
+    <summary>Direct version ${saved.number} on Film stage</summary>
+    <p>Use the saved passage to try a set, stand-ins and camera moves in 3D. Save recent edits first. The original clip stays as it is.</p>
+    <a href="${path}firstShot=${saved.id}" target="_blank" rel="noopener">Stage the opening ↗</a>
+    <small>${frames>=3&&frames<=576?`Follow the trim · ${frames} frames at 24 fps`:'Start with new timing. This trim falls outside the 3 to 576 frame range.'}</small>
+    ${!saved.choice||expired?'':stageWarning?`<p>${e(stageWarning)}</p>`:
+      `<a href="${path}playScene=${saved.id}" target="_blank" rel="noopener">Stage the choice ↗</a>
+      <small>Use Story Lab timing. In Try a choice, test the clue after Skip and play both endings.</small>`}
+  </details>`;
+}
+
 export function samplerPage(p,take,choices,view,printable){
   const {saved,versions,expired}=view;
   const root='/studio/projects/'+p+'/content/takes/';
@@ -83,6 +98,7 @@ export function samplerPage(p,take,choices,view,printable){
     <p>Let someone read the opening, watch the clip and play through the scene. One HTML file works without an account or a connection.</p>
     ${history(path,view)}
     ${!take.pinned?'<p class="notice">Your words are still here. Pin this clip again to save a version or download a copy.</p>':''}
+    ${stage(p,view,duration)}
     <figure><video controls playsinline aria-label="Chosen clip" data-preview="${path}/rehearse" hidden></video>
       <figcaption><span>${e(take.slate)} · ${duration} s</span>
         <button type="button" class="quiet" data-load${printable?'':' hidden'}>Check the clip</button>
