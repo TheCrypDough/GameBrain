@@ -1,5 +1,5 @@
 import { creativeGuides } from './creative-guide.mjs';
-import {picturePanel} from './production/first-pass.mjs';
+import {picturePanel,picturePlayers} from './production/first-pass.mjs';
 import {crewPreview} from './workspace/opening-crew.mjs';
 import {pitchGuest,guestTask} from './idea-specialist.mjs';
 import {guestForm} from './idea-specialist-page.mjs';
@@ -452,5 +452,5 @@ export function ideaRoom(project, idea, options) {
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
     <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
     ${idea.direction?launch:''}
-    </div>${!current&&!idea.direction?'<script defer src="/idea-specialist.js"></script>':''}<script defer src="/idea-progress.js"></script>`, 'studio');
+    </div>${picturePlayers(first,e)}${!current&&!idea.direction?'<script defer src="/idea-specialist.js"></script>':''}<script defer src="/idea-progress.js"></script>`, 'studio');
 }

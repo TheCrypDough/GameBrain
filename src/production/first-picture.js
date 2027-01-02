@@ -4,7 +4,8 @@ const form=document.querySelector('[data-first-picture]');
 const get=name=>form.querySelector('[data-ip-'+name+']');
 const choice=get('choice'),host=get('frame'),controls=get('controls'),status=get('message');
 const play=get('play'),scrub=get('scrub'),clock=get('clock');
-let controller,view,frame=0,tick=0;
+const test=get('try'),game=document.querySelector('[data-ip-game]');
+let controller,view,frame=0,tick=0,explore;
 
 function pause(){
   cancelAnimationFrame(tick);
@@ -62,12 +63,62 @@ async function select(){
     const steps=view.frames?view.frames-1:view.pan??0;
     scrub.max=String(steps);
     scrub.setAttribute('aria-label',view.frames?'Preview frame':'Explore map');
-    controls.hidden=steps===0;
+    const level=picture.kind==='level';
+    controls.hidden=steps===0&&!level;
+    test.hidden=!level&&!view.opening;
+    test.textContent=level?'Play level':'Watch & play';
+    test.disabled=false;
+    scrub.hidden=steps===0;
     play.hidden=!view.frames;
     status.textContent='';
     draw(0);
   }catch{if(!signal.aborted)unavailable()}
 }
+
+if(game){
+  game.querySelector('[data-ip-back]').onclick=()=>game.close();
+  game.addEventListener('close',()=>game.querySelector('[data-ip-player]').replaceChildren());
+}
+
+test.onclick=async()=>{
+  if(!view)return;
+  pause();
+  if(view.opening){
+    const {signal}=controller;
+    test.disabled=true;
+    try{
+      const {fieldTrip}=await import('../landscape/trip.mjs');
+      if(signal.aborted)return;
+      test.disabled=false;
+      const world=document.querySelector('dialog[data-trip]');
+      if(!explore){
+        explore=fieldTrip(world);
+        world.querySelector('[data-tr-return]').onclick=()=>world.close();
+      }
+      status.textContent='';
+      explore(view.opening,'opening');
+    }catch{
+      if(signal.aborted)return;
+      test.disabled=false;
+      status.textContent='Could not open the walk. Try the landscape in the editor.';
+    }
+    return;
+  }
+  if(!game)return;
+  const label=choice.selectedOptions[0].textContent;
+  const frame=document.createElement('iframe');
+  frame.title='Try the '+label+' starter';
+  frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');
+  frame.referrerPolicy='no-referrer';
+  const url=new URL(form.action);
+  url.searchParams.set('revision',form.elements.revision.value);
+  url.searchParams.set('option',choice.value);
+  frame.src=url.href;
+  game.querySelector('#ip-level').textContent=label;
+  game.querySelector('[data-ip-player]').replaceChildren(frame);
+  game.showModal();
+  frame.focus();
+};
 
 play.onclick=()=>{
   if(!view?.frames)return;
@@ -94,6 +145,9 @@ choice.onchange=select;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pagehide',event=>{
   pause();
+  if(game?.open)game.close();
+  const world=document.querySelector('dialog[data-trip]');
+  if(world?.open)world.close();
   if(!event.persisted)controller?.abort();
 });
 window.addEventListener('pageshow',event=>{if(event.persisted)select()});

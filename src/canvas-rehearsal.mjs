@@ -81,7 +81,7 @@ export async function canvasRehearsal({store,p,query,response,reply,check}){
   });
 }
 
-async function previewLevel(data,kind,response,verify){
+export async function previewLevel(data,kind,response,verify){
   // Use the packaged player's exact script and style hashes. Only this
   // read-only starter may be framed here. No project media or network.
   const {html,policy}=await standalonePage(kind.player,escape=>

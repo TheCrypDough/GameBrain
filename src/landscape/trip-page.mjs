@@ -65,16 +65,16 @@ function previewBar(){
 }
 
 export function tripPanel(escape,data=null,rehearsing=false){
-  const portable=data!==null;
+  const portable=data!==null,idea=rehearsing==='idea';
   const tag=portable?'main':'dialog';
   const attr=portable?' data-trip-data="'+escape(JSON.stringify(data))+'"':'';
   return `<${tag} class="ls-trip" data-trip${attr} aria-label="Explore landscape">
     <div class="tr-body">
       <div class="tr-line">
-        <h2>${rehearsing?'Rehearsal':'Field trip'}</h2>
+        <h2>${idea?'First walk':rehearsing?'Rehearsal':'Field trip'}</h2>
         <button type="button" data-tr-reset>Restart</button>
         <button type="button" data-tr-time>Pause</button>
-        ${portable?'':`<button type="button" data-tr-exit>Back to ${rehearsing?'crew':'editor'}</button>`}
+        ${portable?'':`<button type="button" data-tr-exit>Back to ${idea?'idea':rehearsing?'crew':'editor'}</button>`}
       </div>
       <div class="tr-window">
         <canvas width="960" height="540" data-tr-screen tabindex="0" aria-label="First person view. Drag to look around." aria-describedby="tr-controls"></canvas>
@@ -83,10 +83,11 @@ export function tripPanel(escape,data=null,rehearsing=false){
         <div class="tr-cross" aria-hidden="true"></div>
       </div>
       ${portable||rehearsing?'':previewBar()}
-      ${rehearsing||portable&&!data.shots?'':`<section data-tr-opening hidden aria-label="Camera opening">
+      ${rehearsing&&!idea||portable&&!data.shots?'':`<section data-tr-opening hidden aria-label="Camera opening">
         <div class="tr-line">
           <button type="button">Pause opening</button>
           <button type="button" data-tr-skip>Skip to play</button>
+          ${idea?'<button type="button" data-tr-return>Back to idea</button>':''}
           <span></span>
         </div>
         <p></p>

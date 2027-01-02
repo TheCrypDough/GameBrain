@@ -6,7 +6,7 @@ import {readerCode,readerFile} from './first-impression.mjs';
 import {creditKeys} from './audience-review.mjs';
 import { keys } from './plan.mjs';
 import { pieceChoices } from './starters.mjs';
-import {startPicture} from './first-pass.mjs';
+import {startPicture,playPicture} from './first-pass.mjs';
 import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -31,6 +31,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const {store,request,response,query,formData,page,render,redirect,check}=tools;
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
+  if(editing==='first'&&request.method==='GET')return playPicture(owner,tools);
   if(editing==='audience')return firstAudience(tools,{owner,project,base});
   if(action==='cast'){
     if(request.method==='GET'){

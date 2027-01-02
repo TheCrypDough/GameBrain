@@ -7310,6 +7310,8 @@ Schema 252 adds a private casting record. [Casting checks](../test/production-ca
 
 In **Studio → Explore this idea**, try “A playable film. On the autumn coast at sunset a storm clears. Track left.” Preview the two shots or slide to the cut. Switch **Start in** to see the same idea as a stage setup, drawings or a playable layout. These are silent starting points made with local tools. No generation account is needed. An outdoor film can start with a landscape. A film with a cast starts on stage. Games lead with the closest available layout.
 
+Try **Watch & play**. Let the camera take you to the path or choose **Skip to play**. Walk to the first gold marker. **Back to idea** returns to your original preview frame. Switch to **RPG quest → Play level** to meet the keeper and choose how to travel. Each of the six levels runs in its own temporary player. Closing it discards that run.
+
 **Save plan and open editor** creates a private plan and opens the indicated draft. Review the result and save your first version in that editor. Opening the preview never assigns work to the crew. You can still review the suggested specialists or set up a different release. [Preview checks](../test/first-picture.test.mjs) cover a phone, editor settings and stale requests.
 
 ### Compare two saves
