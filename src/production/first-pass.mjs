@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {formats,suggestOutputs,playKinds} from './plan.mjs';
 import {downloadStarter} from './portable-start.mjs';
 import {ideaProduction} from './opening.mjs';
+import {changePicture,separateVariation,variationSummary,variations} from './variation.mjs';
 import {preparedChoices} from './starters.mjs';
 import {tripPanel} from '../landscape/trip-page.mjs';
 import {tips as challenges} from '../rule-lab/pitch.mjs';
@@ -54,12 +55,22 @@ function settings(store,choices,home){
       if(b)figures.push(store.filmStage.standIn('b',b).data);
       picture={kind:'scene',plan,figures};
     }
-    return {label,summary,picture,tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
+    const changes=variations(preview).map(option=>{
+      const revised={...preview,[option.part]:{...preview[option.part],...option.patch}};
+      return {...option,summary:variationSummary(revised),...(home&&{href:home+variationPath(path,option.key)})};
+    });
+    return {label,summary,picture,...(changes.length&&{changes}),tip:preview.drive?'Hold Go or W to follow the gates. Choose Review run to cut a movie.':tips[preview.genre??preview.kind],...(home&&{href:home+path})};
   });
 }
 
+function variationPath(path,key){
+  return path.replace(/([?&](?:startPiece|piece)=[^&]+)/u,'$1~'+key);
+}
 function selected(index,choices){
-  return typeof index==='string'&&/^(?:0|[1-9]\d?)$/u.test(index)&&choices[index]?.preview;
+  const [i,change]=separateVariation(index);
+  const choice=/^(?:0|[1-9]\d?)$/u.test(i)&&choices[i];
+  if(!choice)throw new StudioError('Choose one of the suggested editors.');
+  return changePicture(choice.preview,change);
 }
 async function tryGame(preview,response,read){
   if(preview?.kind==='level')return previewLevel(preview.data,levelKind(preview.genre),response,read);
@@ -99,9 +110,7 @@ function currentDraft(store,p,{id,revision,option}){
   const draft=proposal(store.studioIdea(p)),latest=store.production.latest(p);
   if(!draft||draft.revision!==revision||latest&&latest.id!==id)
     throw new StudioError('Reopen your idea and check the current plan before starting.',409);
-  if(!selected(option,draft.choices))
-    throw new StudioError('Choose one of the suggested editors.');
-  return draft;
+  return {...draft,preview:selected(option,draft.choices)};
 }
 
 // Regenerate a starter from the current proposal. The frame never accepts
@@ -140,20 +149,23 @@ export function playPicture(p,tools){
   const fields={revision:query.get('revision'),option:query.get(offline?'offline':'option')};
   const read=()=>{
     check();
-    return currentDraft(store,p,fields).choices[fields.option].preview;
+    return currentDraft(store,p,fields).preview;
   };
   if(offline)return downloadStarter(store.filmStage,response,read);
   return tryGame(read(),response,read);
 }
 
 export function startPicture(store,p,fields){
-  const {id,option}=fields;
+  const {id,option,variation}=fields;
+  if(!/^(?:0|[1-9]\d?)$/u.test(option))throw new StudioError('Choose a starting point.');
   const draft=currentDraft(store,p,fields);
+  if(variation)changePicture(draft.preview,variation);
   const saved=store.production.save(p,{id,parent:null,...draft.current});
   const [piece]=saved.outputs;
   // On a repeated form, respect the current destination of a linked piece.
   const target=piece.project??p;
-  return '/studio/projects/'+target+preparedChoices(saved,piece)[option].path;
+  const path=preparedChoices(saved,piece)[option].path;
+  return '/studio/projects/'+target+(variation?variationPath(path,variation):path);
 }
 
 export function sharedPictures(outputs,proposal){
@@ -249,6 +261,13 @@ export function picturePanel(base,pass,e,canPin=false){
         <small>Try a starter here. Save the plan below to edit it. Nothing goes to the crew.</small>
       </div>`:''}
       ${shared?'':'<button type="submit" class="action">Save plan and open editor →</button><small>Private draft. Previewing here leaves the plan and crew untouched.</small>'}
+      <div class="ip-variations" data-ip-variations hidden>
+        <label>Try a variation
+          <select data-ip-variation name="variation" disabled></select>
+        </label>
+        <button type="button" data-ip-compare class="quiet" hidden>Show original</button>
+        <small data-ip-look aria-live="polite"></small>
+      </div>
       <div aria-live="polite">
         <p data-ip-summary></p>
         <p data-ip-tip></p>

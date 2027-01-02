@@ -1613,6 +1613,7 @@
         if (movie.open) steps.unshift(...clip);
         else steps.push(...clip);
       }
+      if(available('variations'))steps.push(['Try a variation', 'Choose a single change and try Show original. Return to the variation to use it in the editor or your download. Keep any rendered video you want before changing settings.', '[data-ip-variation]']);
       steps.push(['Take it offline', 'Download one HTML file and open it in a browser. It keeps this entire starter and its controls. Your pitch, notes and other pieces stay in Studio.', '[data-ip-download]']);
       if (firstPass.hasAttribute('data-first-picture')) {
         steps.push(['Make it yours', 'Choose the editor you want before you save the plan. The editor opens with the full setup. Save your first revision there.', '[data-first-picture] [type=submit]']);

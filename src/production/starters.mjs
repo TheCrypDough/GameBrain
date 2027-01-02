@@ -1,3 +1,4 @@
+import {changePicture,separateVariation,variationSummary} from './variation.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {stageSetup} from '../figure/pitch.mjs';
 import {drawnSetup} from '../cels/pitch.mjs';
@@ -46,11 +47,26 @@ function landscapeSetup(saved,row,part,text){
 
 export function fromPiece(store,target,key,editor,genre){
   if(typeof key!=='string')throw new StudioError('Choose a piece in this plan.');
+  const [source,variant]=separateVariation(key);
+  key=source;
   const split=key.indexOf('.');
   const {saved,selected,link}=store.production.startingPiece(target,split<0?key:key.slice(0,split));
   const part=split<0?undefined:key.slice(split+1);
   const brief=setupText(saved,selected,part);
   const back={link,version:selected.version,piece:selected.id};
+  // The piece and named option are the only inputs. Rebuild in the
+  // destination project, even if the link came from a shared plan.
+  if(variant){
+    const kind={stage:'scene',cels:'drawing',landscape:'landscape',rules:'rules',levels:'level'}[editor];
+    const original=preparedChoices(saved,selected,part).find(c=>c.preview.kind===kind&&c.preview.genre===genre);
+    if(!original)throw new StudioError('Choose a variation for this piece.');
+    const view=changePicture(original.preview,variant);
+    const summary=variationSummary(view);
+    if(kind==='scene')return {a:view.a,b:view.b,plan:view.plan,labels:[summary],back};
+    if(kind==='drawing')return {...view.study,back};
+    if(kind==='landscape')return {land:view.land,surface:view.surface,travel:view.travel,drive:view.drive,summary,back};
+    throw new StudioError('Choose a variation for this editor.');
+  }
   if(editor==='landscape')return {...landscapeSetup(saved,selected,part,brief),
     ...(playKinds.includes(selected.kind)&&drivingPitch(brief)&&{drive:true}),back};
   if(editor==='stage')return {...stageSetup(brief),back};

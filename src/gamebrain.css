@@ -643,6 +643,12 @@ body:has(.ip-game[open]) {overflow:hidden}
 .ip-start label span {font-size:.93rem;font-weight:550;color:#a8e5d6}
 .ip-start select {font-size:1.15rem;font-weight:650;min-height:46px;margin-top:.35rem}
 .ip-start p {margin:0;line-height:1.45;overflow-wrap:anywhere}
+.ip-start .ip-variations {width:100%;min-width:0}
+.ip-start .ip-variations select {font-size:1rem;font-weight:500;min-height:44px}
+.ip-start .ip-variations:not([hidden]) {display:grid;gap:.5rem}
+.ip-start .ip-variations button {justify-self:start;min-height:44px}
+.ip-start [data-ip-look]:empty {display:none}
+.ip-start [data-ip-look]:not(:empty) {display:block;color:#a8e5d6}
 .ip-start [data-ip-tip] {margin-top:.5rem;color:var(--muted)}
 .ip-start small {color:var(--muted);line-height:1.45;font-size:.88rem;max-width:44ch}
 .ip-start [data-ip-message] {color:var(--muted);font-size:.95rem}
