@@ -593,7 +593,7 @@ Pick a moment. An RPG set still at a recognizable street position can suggest a 
 
 To get advice first, open **Where should the scene play?** The film and the first moment are selected when supported. Pick a second option and describe what happens on screen. The event labels, description and optional continuity fact go to the team. Save changes separately before starting a discussion.
 
-Use **Save and play** to create a private version. Try watching and skipping. **Download game and film** packs the game and rendered video into one offline HTML file. To take a saved Level Studio cut into your editor, choose **Download game and film for Godot**. The ZIP contains that same offline game and a separate editable desktop project. The plain **Web + Godot project** on the level page still exports the game before the cut.
+Use **Save and play** to create a private version. Try watching and skipping. **Download game and film** packs the game and rendered video into one offline HTML file. To take a saved Level Studio or Rule Lab cut into your editor, choose **Download game and film for Godot**. The ZIP contains that same offline game and a separate editable desktop project. The plain **Web + Godot project** on the level page and **Download Godot project** on the challenge page still export the game before the cut.
 
 Open `godot/project.godot` in Godot 4 with Theora support. Run the game and reach the action you chose. The game waits for the film. Press **P** to pause or resume, **M** to mute the film and its return sound, **C** for captions or **Escape** to skip one clip. Multiple moments on one turn play in order. In an RPG a film at the decision replaces the map opening. Skip and Replay keep the clue and leave the choice open. The player can return to earlier locations and screen eligible moments again. A saved comparison carries its own marker or captioned sound.
 
@@ -1189,6 +1189,10 @@ Use the labeled controls with a pointer or keyboard. **Download offline game** s
 Under **Keep this version**, select **Download Godot project**. Extract the ZIP. Open **index.html** for the original game. In Godot 4.8, import **godot/project.godot** and press F5. Each of the six challenges has native play, hints, undo and restart. Try Z for undo, R for a fresh start and F1 for help. The lap clock keeps counting through a missed gate.
 
 Edit one setting in **godot/rules.json** and play again. For example, in Last courier move the storm to a different open square. Preview both routes. A square along the way can be safe to cross but dangerous to end on. Read **README.md** for each game's first experiment. The exported project includes any custom pickup names. Briefs, solutions, player moves, team messages and scenes added later stay out. Keep the original browser game for comparison. Edits stay in the engine folder. Include **\*.json** as non-resource files when exporting from Godot. Test on the target device before release.
+
+**Take scenes with the game.** Build for Canvas and add a film scene to a game action. On the saved film version, use **Download game and film for Godot**. Open **godot/films.json** to see the triggers, caption timings and return cues. The kit includes the offline browser game with the same saved scenes. The desktop project uses Ogg Theora copies. P pauses, M mutes, C toggles captions and Escape skips the current scene.
+
+In Relay, try a puzzle that can be solved on the first move. Attach one clip to the first switch and another to solving the puzzle. The game waits until you watch or skip both. You should still see the solved board. Undo returns to the start without playing either clip. Overpass leaves time spent watching out of the lap clock.
 
 #### Cut from a challenge to film
 

@@ -30,6 +30,8 @@ var frame := MarginContainer.new()
 var col := VBoxContainer.new()
 var bar := HBoxContainer.new()
 var valid := false
+var movies
+var held := -1
 
 func _ready():
     var source = JSON.parse_string(FileAccess.get_file_as_string("res://rules.json"))
@@ -73,6 +75,7 @@ func _ready():
     undo = _button(bar, "Undo", _move.bind("undo"), true)
     retry = _button(bar, "Start over", restart, true)
     hints = _button(bar, "Hint", _hint, true)
+    _setup_films()
     resized.connect(_place)
     _refresh("")
 
@@ -178,10 +181,16 @@ func _process(_delta):
         _tick()
 
 func _hint():
+    if _blocked():
+        return
     tip.visible = not tip.visible
     hints.text = "Hide hint" if tip.visible else "Hint"
 
 func restart():
+    if _blocked():
+        return
+    if movies:
+        movies.clear_cue()
     if tip.visible:
         _hint()
     started = -1
@@ -189,14 +198,38 @@ func restart():
     _refresh("")
 
 func _move(key):
-    if not play.apply(key):
+    if _blocked() or not play.apply(key):
         return
     if started < 0:
         started = Time.get_ticks_msec()
     _refresh(key)
+    if movies:
+        movies.clear_cue()
+        held = Time.get_ticks_msec()
+        if not movies.screen(play.film_events(key)):
+            held = -1
+
+# Play an optional scene after committing the decision and refreshing
+# focus. Count the full queue once, including pauses, against film time.
+func _setup_films():
+    if not FileAccess.file_exists("res://films.json") or not ResourceLoader.exists("res://Cutscenes.gd"):
+        return
+    var rows = JSON.parse_string(FileAccess.get_file_as_string("res://films.json"))
+    if rows is Array:
+        movies = load("res://Cutscenes.gd").new(rows)
+        add_child(movies)
+        movies.returned.connect(_after_film)
+
+func _after_film(_skipped):
+    if held >= 0 and started >= 0:
+        started += Time.get_ticks_msec() - held
+    held = -1
+
+func _blocked():
+    return held >= 0 or (movies != null and movies.playing)
 
 func _unhandled_key_input(event):
-    if not valid or not event.pressed or event.echo:
+    if not valid or _blocked() or not event.pressed or event.echo:
         return
     match event.keycode:
         KEY_R: restart()

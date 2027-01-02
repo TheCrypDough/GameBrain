@@ -9,6 +9,7 @@ import {ruleKit} from '../src/rule-lab/kit.mjs';
 import {challenge,challenges} from '../src/rule-lab/starter.mjs';
 import {offlineRules} from '../src/rule-lab/play-route.mjs';
 import {player} from '../src/rule-lab/play.mjs';
+import {eventsFor} from '../src/rule-lab/cuts.mjs';
 
 test('the six engine kits have the same rules as the browser and no move history or workshop context',async()=>{
   for(const key of Object.keys(challenges)){
@@ -36,7 +37,7 @@ function trace(key,events,patch={}){
   const simulate=player(game);
   return {game,inputs:events,outputs:Array.from({length:events.length+1},(_,i)=>{
     const v=simulate(events.slice(0,i));
-    return {signal:v.signal??'',undo:v.canUndo,
+    return {signal:v.signal??'',undo:v.canUndo,cues:eventsFor(key,events[i-1],v),
       ...(key==='runmap'&&{shown:v.layout.map((name,i)=>i+1<=v.at||v.prize&&v.at===0?name:'?')}),
       moves:v.limit?[]:v.actions.map(row=>row[0]),
       ...Object.fromEntries(checks[key].map(k=>[k,v[k]]))};
@@ -46,6 +47,9 @@ function trace(key,events,patch={}){
 function samples(){
   const rows=[
     trace('puzzle',['A','undo','A','C','undo']),
+    trace('puzzle',['A','undo','A'],{wiring:'111'}),
+    trace('tactics',['wait','confirm'],{warning:'A1'}),
+    trace('survival',['buy'],{price:9}),
     trace('puzzle',Array(128).fill('A')),
     trace('puzzle',['B','A'],{initial:'000000000000',target:'111111111111',wiring:'000000000001 111111111110'}),
     trace('tactics',['wait','back','C1','confirm','undo','back','C2','confirm']),
@@ -135,7 +139,7 @@ func run():
                 var slot = play.state.moves.keys().find(move)
                 assert(slot >= 0)
                 main.actions.get_child(slot).pressed.emit()
-            rows.append(inspect(play))
+            rows.append(inspect(play,move))
         if play.mode == "racing":
             assert(main.started >= 0)
         main.retry.pressed.emit()
@@ -147,10 +151,10 @@ func run():
         await process_frame
     quit()
 
-func inspect(play):
+func inspect(play,move = ""):
     var keys = ${JSON.stringify(checks)}
     var v = play.state
-    var row = {"signal":v.signal,"undo":play.can_undo(),"moves":v.moves.keys()}
+    var row = {"signal":v.signal,"undo":play.can_undo(),"cues":play.film_events(move),"moves":v.moves.keys()}
     for name in keys[play.mode]:
         row[name] = v[name]
     if play.mode == "runmap":
