@@ -119,10 +119,17 @@ export function samplerPage(p,take,choices,view,printable){
       <p class="muted">Save to reopen or edit this story. Downloading alone leaves your changes unsaved.</p>
       <label><input type="checkbox" name="consent" value="include" required>
         Include these words and the entire trimmed clip with visible text and sound. I have permission to use them.</label>
-      <button class="action" data-download disabled>Download offline story</button>
+      <div class="row">
+        <button type="button" class="quiet" data-screen-story disabled>Rehearse here</button>
+        <button class="action" data-download disabled>Download offline story</button>
+      </div>
       <p data-result role="status"></p>
       <p class="muted">No page is published or sent to anyone. A file you give someone can be copied.</p>
     </form>
+    <dialog class="story-screen" aria-label="Private rehearsal">
+      <div><span role="status" data-screen-status>Private rehearsal</span>
+        <button type="button" class="quiet" data-end-story autofocus>Back to draft</button></div>
+    </dialog>
     <script type="module" src="/worlds/make.js"></script>
     <script type="module" src="/worlds/scene.mjs"></script>
   </div>`,'studio');

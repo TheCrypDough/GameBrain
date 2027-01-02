@@ -565,6 +565,41 @@ async function storyFixture(t,runner={}){
   return {...context,dir,file,a,log,base,url,anchor};
 }
 
+async function screening(page,url,words,scene){
+  const el=s=>page.locator(s);
+  const reply=page.waitForResponse(r=>r.url().endsWith(url+'?screen=private'));
+  await el('[data-screen-story]').tap();
+  const response=await reply;
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['content-security-policy'],/sandbox allow-scripts; frame-ancestors 'self'/u);
+  assert.match(response.headers()['cache-control'],/no-store/u);
+  assert.equal(response.headers()['content-disposition'],undefined);
+  const played=await response.text();
+  const frame=page.frameLocator('.story-screen iframe');
+  assert.equal(await frame.locator('#story .prose').textContent(),words.passage);
+  assert.ok(await frame.locator('body').evaluate(()=>{
+    try{return !parent.document}catch(e){return e.name==='SecurityError'}
+  }));
+  await frame.locator('[data-way=play]').tap();
+  if(scene){
+    await frame.locator('#skip').tap();
+    assert.equal(await frame.locator('#cue').innerText(),scene.clue);
+    await frame.locator('#right').tap();
+    await frame.locator('#later').tap();
+    assert.equal(await frame.locator('#payoff').innerText(),scene.rightLater);
+  }else{
+    await frame.locator('#action').tap();
+    await frame.locator('#gb-skip').tap();
+    await frame.locator('#A').tap();
+    assert.match(await frame.locator('#A').innerText(),/Down/u);
+  }
+  await el('[data-end-story]').tap();
+  assert.equal(await el('.story-screen iframe').count(),0);
+  assert.equal(await el('[name=passage]').inputValue(),words.passage);
+  assert.ok(page.url().endsWith(url));
+  return played;
+}
+
 test('make one offline story from a take, read it, watch the clip and earn the last lines',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
   const {dir,store,p,origin,send,accessKey,other,file,a,log,base,url,anchor}=await storyFixture(t);
@@ -592,7 +627,10 @@ test('make one offline story from a take, read it, watch the clip and earn the l
   await page.waitForFunction(()=>document.querySelector('video[data-preview]').readyState>=1);
   assert.equal(await el('video').evaluate(v=>v.duration),2.5);
   for(const [name,value] of Object.entries(words))await el('[name='+name+']').fill(value);
+  await el('[data-screen-story]').tap();
+  assert.equal(await el('.story-screen iframe').count(),0);
   await el('[name=consent]').check();
+  const played=await screening(page,url,words);
   await fits();
   const pending=page.waitForEvent('download');
   await el('[data-download]').tap();
@@ -600,6 +638,7 @@ test('make one offline story from a take, read it, watch the clip and earn the l
   await result.saveAs(out);
   await result.delete();
   const source=await readFile(out,'utf8');
+  assert.ok(played===source,'Played and downloaded documents differ');
   assert.equal(source.split('data:video/mp4;base64,').length,2);
   for(const value of [origin,p,file,a.id,'Private production','Do not share this direction','firstmove','/studio/','<script>alert(1)'])
     assert.ok(!source.includes(value),value);
@@ -666,6 +705,7 @@ test('my approved decision can change the film ending offline and keeps the clue
   assert.match(await el('[data-route]').innerText(),/Film route[\s\S]*Walk away/);
   await el('[name=includeChoices]').check();
   await el('[name=consent]').check();
+  const played=await screening(page,url,words,scene);
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await fits();
   const pending=page.waitForEvent('download');
@@ -674,6 +714,7 @@ test('my approved decision can change the film ending offline and keeps the clue
   await result.saveAs(out);
   await result.delete();
   const html=await readFile(out,'utf8');
+  assert.ok(played===html,'Played and downloaded documents differ');
   assert.equal(html.split('data:video/mp4;base64,').length,2);
   for(const secret of [origin,decision,p,first.id,'Hidden author notes.',scene.title,scene.prose,scene.want,
       scene.secret,scene.picture,scene.voice,scene.pov,scene.leftValue,'Signal Keeper','<script>alert(1)'])

@@ -49,7 +49,8 @@ export function takeTrials({store,libraryFiles,scratchRoot}){
   if(!libraryFiles?.withVerifiedVersion||!scratchRoot)return;
   let busy=false;
   return async function trial(p,id,{request,response,query,check,formData,page},story=false){
-    if(query.size||!(request.method==='POST'||!story&&request.method==='GET'))throw invalid();
+    const screen=story&&query.size===1&&query.get('screen')==='private';
+    if(query.size&&!screen||!(request.method==='POST'||!story&&request.method==='GET'))throw invalid();
     const take=store.takes.get(p,id);
     const pin=store.library.videoSource(p,take.file);
     if(take.end_ms-take.start_ms>30000||!(pin.size>0&&pin.size<=256*1024*1024))throw invalid();
@@ -82,6 +83,13 @@ export function takeTrials({store,libraryFiles,scratchRoot}){
       current();
       if(story){
         const copy=chosen?pathStory(bytes,words,chosen()):storySampler(bytes,words);
+        if(screen){
+          // The exact portable document already restricts execution to its
+          // own hashed code. Give the embedded copy a separate opaque origin.
+          response.setHeader('Content-Security-Policy',"sandbox allow-scripts; frame-ancestors 'self'; form-action 'none'; base-uri 'none'");
+          response.setHeader('Content-Type','text/html; charset=utf-8');
+          return response.end(copy.html);
+        }
         response.setHeader('Content-Type','application/octet-stream');
         response.setHeader('Content-Disposition','attachment; filename="offline-story.html"');
         response.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
