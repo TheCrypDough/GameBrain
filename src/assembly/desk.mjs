@@ -292,7 +292,8 @@ window.addEventListener('pagehide',()=>{stop();closePass();});
 window.addEventListener('pageshow',()=>{get('desk').disabled=false;});
 if(room.dataset.selection){
   shots=JSON.parse(room.dataset.selection);
-  if(room.dataset.parent)baseline=fingerprint();
+  if(room.hasAttribute('data-combined'))baseline=null;
+  else if(room.dataset.parent)baseline=fingerprint();
   else title.value=files.get(shots[0][0]).title.slice(0,100).toWellFormed();
 }
 draw();

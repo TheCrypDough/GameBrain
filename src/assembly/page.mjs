@@ -52,7 +52,31 @@ function feedback(path,{at,post,subject,suggestions},e){
   </section>`;
 }
 
-function comparison(path,{sides,changes,discussed,team},e){
+function alternateName({first,last,key}){
+  if(!first)return 'Stop at B’s ending';
+  const span=first===last?'shot '+first:'shots '+first+'–'+last;
+  return key==='end'?'B ending · '+span:'B '+span;
+}
+function combine(base,pair,choices,b,e){
+  const when=n=>(n/1000).toFixed(3)+' s';
+  return `<form method="get" action="${base}" target="_blank" rel="noopener" class="as-combine" data-as-combine>
+    <input type="hidden" name="pair" value="${pair}">
+    <details>
+      <summary>Combine drafts · <span data-as-howmany>Keep A</span></summary>
+      <p>Start with A and its frame format. Choose complete shots from B. Other moments stay in place. Try the result before saving.</p>
+      ${choices.map(item=>`<label>
+        <input type="checkbox" name="take" value="${item.key}" data-as-take>
+        <span><b>${alternateName(item)}</b> · ${when(item.start)}${item.first?' – '+when(item.end):''}
+        ${item.first?`<small>${e(b.shots[item.first-1].title)}${item.last>item.first?' and '+(item.last-item.first)+' more':''}</small>`:''}</span>
+      </label>`).join('')}
+      <div class="cs-actions">
+        <button class="action" type="submit" data-as-combined disabled>Try combined edit ↗</button>
+        <button class="quiet" type="button" data-as-reset>Clear</button>
+      </div>
+    </details>
+  </form>`;
+}
+function comparison(path,{sides,changes,discussed,team,choices},e){
   const base=path+'/content/assembly';
   const [a,b]=sides;
   const pair=a.id+'.'+b.id;
@@ -98,6 +122,7 @@ function comparison(path,{sides,changes,discussed,team},e){
         ${sides.map((side,i)=>`<div data-as-watch="${i}" ${i?'hidden':''}>${quickPass(side.shots,side.duration,e)}</div>`).join('')}
       </div>
     </div>
+    ${choices.length?combine(base,pair,choices,b,e):''}
     ${team?feedback(path,team,e):''}
     ${changes.length?`<details class="as-deltas">
       <summary>What changed · ${changes.length} ${changes.length===1?'section':'sections'}</summary>
@@ -128,7 +153,7 @@ export function assemblyPage(path,model,e,formats){
       <a class="cs-link" href="${path}/content/storyboards">Storyboard first</a>
     </section>
   </article>`;
-  return `<article class="cs-home" data-as-room data-draft-request="${randomUUID()}"${model.saved?` data-parent="${model.saved.id}"`:''}${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}" data-logged="${e(JSON.stringify(model.labels))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
+  return `<article class="cs-home" data-as-room${model.combined?' data-combined':''} data-draft-request="${randomUUID()}"${model.saved?` data-parent="${model.saved.id}"`:''}${model.first?' data-whole':''}${model.draft?` data-selection="${e(JSON.stringify(model.draft))}" data-logged="${e(JSON.stringify(model.labels))}"`:''} data-limits="${e(JSON.stringify(model.limits))}" data-request="${randomUUID()}" data-home="${path}/content">
     ${back}
     <fieldset class="as-desk" data-as-desk>
       <legend>Assemble pinned clips</legend>
@@ -160,7 +185,10 @@ export function assemblyPage(path,model,e,formats){
           </div>
         </section>
         <section class="as-edit">
-          ${model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a> · <a href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.id}" target="_blank" rel="noopener">Compare drafts ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
+          ${model.combined?`<p data-as-opened>Unsaved edit · Draft ${model.saved.number} with
+            ${model.combined.use.map(alternateName).join(', ')} from draft ${model.combined.other}.
+            <a href="${path}/content/assembly?pair=${model.combined.pair}" target="_blank" rel="noopener">Original comparison ↗</a></p>`:
+            model.saved?`<p data-as-opened>Draft ${model.saved.number}${model.saved.earlier?` · <a href="${path}/content/assembly?draft=${model.saved.parent}" target="_blank" rel="noopener">From draft ${model.saved.earlier} ↗</a> · <a href="${path}/content/assembly?pair=${model.saved.parent}.${model.saved.id}" target="_blank" rel="noopener">Compare drafts ↗</a>`:''}</p>`:model.draft?'<p>From Project footage · Edit, move or remove a shot before saving.</p>':''}
           <div class="as-heading"><h2>Sequence</h2><output data-as-count></output></div>
           <p data-as-empty>${model.first&&!model.draft?'Your whole shot is selected. Trim it or add it to start the cut.':'Choose the part of the video you want, then add your first shot. The initial selection is up to three seconds.'}</p>
           <ol data-as-order aria-label="Ordered shots"></ol>
