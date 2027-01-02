@@ -65,6 +65,34 @@ test('a crew can discuss a pinned picture only in its original project at its ow
   assert.deepEqual(await (await send(route)).json(),{id:pin,rows:[]});
 });
 
+test('a handoff download takes the pin, picture and original project together',async t=>{
+  const {p,other,subject,send,base,take,pin,store}=await opening(t);
+  const root=base+'/landscape/'+take.id+'/handoff.html';
+  const link=root+'?movie='+pin+'&picture=7';
+  const original=await send(link);
+  assert.equal(original.status,200);
+  const html=await original.text();
+  assert.ok(!html.includes(subject)&&!html.includes('Hidden valley'));
+  assert.notEqual((await send(link,null,false)).status,200);
+  assert.equal((await send(link,{})).status,405);
+  assert.equal((await send(link.replace(p,other))).status,404);
+  assert.equal((await send(link.replace(pin,uuid()))).status,404);
+  for(const invalid of [root,link+'&picture=1',root+'?picture=7',link.slice(0,-1)+'07',link+'a',link+'&extra=yes'])
+    assert.equal((await send(invalid)).status,400);
+  assert.equal((await send(link.slice(0,-1)+'27')).status,404);
+  for(const n of [1,26]){
+    const res=await send(link.slice(0,-1)+n);
+    assert.equal(res.status,200);
+    const text=await res.text();
+    const data=JSON.parse(text.match(/data-trip-data="([^"]*)"/u)[1].replaceAll('&quot;','"'));
+    assert.equal(data.handoff.length,n);
+    assert.ok(!data.shots&&!data.visit&&!data.player&&!data.guest);
+  }
+  store.library.unpin(p,pin);
+  assert.equal((await send(link)).status,404);
+  assert.ok(!store.landscapes.built(p,take.id));
+});
+
 test('four roles choose only known handoff pictures and a plan stays held for the creator',async t=>{
   const runner={},packets=[];
   const {store,p,send,subject,take,pin,base}=await opening(t,runner);
