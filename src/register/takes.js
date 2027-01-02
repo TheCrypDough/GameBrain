@@ -115,7 +115,34 @@ function startPlayer(){
   const position=s=>s.offset+Number(scrub.value);
   const origin=s=>s.start+s.offset;
   const look=inspect(page);
-  const resetStrip=motionStrip(page,scrub,active,{stop,seek});
+  function prepare(id,time,note){
+    const review=cards.get(id).querySelector('[data-note]'),form=review.querySelector('form');
+    const field=form.elements.note,mark=form.elements.mark,undo=form.querySelector('[data-undo-scan]');
+    const out=form.querySelector('output');
+    const text=field.value.includes(note)?field.value:[field.value,note].filter(Boolean).join('\n');
+    stop();
+    review.open=true;
+    if(text.length>field.maxLength){
+      out.textContent='The draft would exceed '+field.maxLength+' characters. Shorten the note first. Nothing changed.';
+    }else{
+      const previous=field.value,when=mark.value;
+      field.value=text;
+      mark.value=time/1000;
+      if(previous!==field.value||when!==mark.value){
+        undo.hidden=false;
+        undo.onclick=()=>{
+          field.value=previous;mark.value=when;
+          undo.hidden=true;
+          out.textContent='Draft removed. Your earlier note and time are back.';
+          field.focus({preventScroll:true});
+        };
+      }
+      out.textContent='Draft added. Check the time and note before saving.';
+    }
+    field.focus({preventScroll:true});
+    review.scrollIntoView({block:'center'});
+  }
+  const resetStrip=motionStrip(page,scrub,active,{stop,seek,prepare});
   const sync=alignControls(page,sides,cards,{stop,align,position});
   function align(a,b){
     stop();resetStrip();
@@ -209,6 +236,12 @@ function startPlayer(){
   for(const [id,card] of cards){
     const show=card.querySelector('[data-show]'),mark=card.querySelector('[data-mark]');
     if(!show)continue;
+    const clearSuggestion=()=>{
+      mark.form.querySelector('[data-undo-scan]').hidden=true;
+      mark.form.querySelector('output').textContent='';
+    };
+    mark.form.elements.mark.addEventListener('input',clearSuggestion);
+    mark.form.elements.note.addEventListener('input',clearSuggestion);
     show.onclick=()=>chooseCard(id);
     for(const jump of card.querySelectorAll('[data-jump]'))jump.onclick=()=>{chooseCard(id,Number(jump.dataset.jump));location.hash='compare';player.focus({preventScroll:true})};
     mark.onclick=()=>{
@@ -219,6 +252,7 @@ function startPlayer(){
         note.querySelector('output').textContent='Choose Watch on this take first.';
         return;
       }
+      clearSuggestion();
       note.elements.mark.value=position(side)/1000;
       note.querySelector('output').textContent='Marked at '+note.elements.mark.value+' s. Save the decision to keep this note.';
     };

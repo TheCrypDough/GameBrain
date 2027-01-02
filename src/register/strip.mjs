@@ -1,3 +1,5 @@
+import {areas,beats,changes,renderChange} from './changes.mjs';
+
 // Sample one decoder at a time. Keep the A/B players, audio, trim and
 // inspection settings untouched until someone chooses a time.
 export function samples(last,center){
@@ -68,8 +70,11 @@ async function sampleLane(side,times,signal){
   }
 }
 
-export function motionStrip(page,scrub,active,{stop,seek}){
+export function motionStrip(page,scrub,active,{stop,seek,prepare}){
   const panel=page.querySelector('[data-strip]');
+  const abort=panel.querySelector('[data-stop-scan]'),zone=panel.querySelector('[data-zone]');
+  const select=zone.querySelector('select'),results=panel.querySelector('[data-changes]');
+  for(const [i,label] of ['Whole frame',...areas].entries())select.add(new Option(label,String(i)));
   const gallery=panel.querySelector('[data-moments]');
   const status=panel.querySelector('[role=status]');
   const seconds=n=>(n/1000).toFixed(3)+' s';
@@ -78,6 +83,10 @@ export function motionStrip(page,scrub,active,{stop,seek}){
     request?.abort();
     request=undefined;
     gallery.replaceChildren();
+    results.replaceChildren();
+    zone.hidden=abort.hidden=true;
+    select.onchange=null;
+    select.value='0';
     status.textContent='';
   }
   function display(times,lanes,stills){
@@ -105,11 +114,36 @@ export function motionStrip(page,scrub,active,{stop,seek}){
       gallery.append(button);
     }
   }
-  async function scan(close){
+  function showBeats(times,at,lanes,stills){
+    const views=lanes.map((lane,side)=>({side,lane,times,frames:stills[side],result:changes(stills[side],times,at)}));
+    const move=time=>{
+      stop();seek(time);
+      scrub.focus({preventScroll:true});
+      scrub.closest('.tk-transport').scrollIntoView({block:'center'});
+    };
+    zone.hidden=false;
+    select.onchange=()=>{
+      results.replaceChildren();
+      for(const view of views)renderChange(results,view,Number(select.value),move,prepare);
+      status.textContent='Checked '+times.length+' samples per take. Times start at each trim. Select a picture to check it in the player. Movement or reflections can cause a flicker too.';
+    };
+    select.onchange();
+  }
+  async function scan(close,flash=false){
     reset();
     const controller=request=new AbortController();
-    const times=samples(Number(scrub.max),close?Number(scrub.value):undefined);
-    const lanes=active().map(({movie,start,end,offset})=>({src:movie.getAttribute('src'),start,end,offset}));
+    const at=Number(scrub.value),last=Number(scrub.max);
+    const times=flash?beats(last,at):samples(last,close?at:undefined);
+    const lanes=active().map(({id,movie,start,end,offset})=>({
+      id,code:page.querySelector('[data-take="'+id+'"]').dataset.code,
+      src:movie.getAttribute('src'),start,end,offset
+    }));
+    if(flash&&times.length<3){
+      reset();
+      status.textContent='Too little shared time. Reset the alignment or choose Solo A.';
+      return;
+    }
+    abort.hidden=false;
     const stills=[];
     try{
       for(const [i,lane] of lanes.entries()){
@@ -117,14 +151,17 @@ export function motionStrip(page,scrub,active,{stop,seek}){
         stills.push(await sampleLane(lane,times,controller.signal));
         if(controller.signal.aborted)return;
       }
+      if(flash)return showBeats(times,at,lanes,stills);
       display(times,lanes,stills);
       status.textContent='Choose a moment. Times start at each trim. Nearby times may show the same frame.';
     }catch{
       if(!controller.signal.aborted)status.textContent='Cannot read this clip. Check the file and trim, or try playback above.';
     }finally{
-      if(controller===request)request=undefined;
+      if(controller===request){request=undefined;abort.hidden=true}
     }
   }
+  abort.onclick=()=>{reset();status.textContent='Scan stopped.'};
+  panel.querySelector('[data-flash]').onclick=()=>scan(true,true);
   panel.querySelector('[data-wide]').onclick=()=>scan(false);
   panel.querySelector('[data-close-up]').onclick=()=>scan(true);
   panel.addEventListener('toggle',()=>{if(!panel.open)reset()});

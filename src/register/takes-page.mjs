@@ -222,8 +222,15 @@ function monitors({rows,available,code},video,e){
         <button type="button" class="quiet" data-wide>Across the trim</button>
         <button type="button" class="quiet" data-close-up>Near playhead</button>
       </div>
+      <p>Did something flash or disappear? Look for a brief change within half a second on either side. The pictures stay on this device.</p>
+      <div class="tk-line">
+        <button type="button" class="quiet" data-flash>Find a flicker</button>
+        <button type="button" class="quiet" hidden data-stop-scan>Stop scan</button>
+        <label hidden data-zone>Check area<select></select></label>
+      </div>
       <small role="status"></small>
       <div data-moments></div>
+      <div data-changes></div>
     </details>
   </section>`;
 }
@@ -286,7 +293,7 @@ function takeCard({root,base,available,current,suggestion},row,video,e){
           ${row.pinned&&available?'<button type="button" class="quiet" data-mark>Mark playhead</button>':''}
         </div>
         <label>Review note<textarea name="note" rows="2" maxlength="600" placeholder="What should stay or change?">${e(row.note||'')}</textarea></label>
-        <div class="tk-line"><button class="quiet">Save decision</button><small>Choosing a keeper leaves the edit alone.</small></div>
+        <div class="tk-line"><button class="quiet">Save decision</button><button type="button" class="quiet" hidden data-undo-scan>Undo suggestion</button><small>Choosing a keeper leaves the edit alone.</small></div>
         <output role="status"></output>
       </form></details>
     ${row.history.length>1?`<details><summary>Earlier decisions · ${row.history.length-1}</summary><ol>${row.history.slice(1).map(h=>'<li>'+decision(h)+'</li>').join('')}</ol></details>`:''}
