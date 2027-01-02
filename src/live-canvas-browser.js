@@ -1,6 +1,7 @@
 import { firstRehearsal, openingDraft } from './canvas-rehearsal-browser.mjs';
 import { pitchCrew } from './pitch-crew-browser.mjs';
 import { roleSearch } from './crew-search.mjs';
+import { canvasCrewBook } from './canvas-crew-book.mjs';
 import { teamModels } from './crew-destinations.mjs';
 import { setupLeadReview } from './review-destinations.mjs';
 import { suggestionTrial } from './reply-trial-browser.mjs';
@@ -717,6 +718,15 @@ function teamComposer(picker) {
   });
   search.addEventListener('input', () => filter(false));
   picker.addEventListener('change', count);
+  canvasCrewBook(picker,find('.lc-crew-book'),base,members,roles => {
+    for (const input of members) input.checked = roles.includes(input);
+    sequence = [...roles];
+    lead.selectedIndex = -1;
+    search.value = '';
+    filter(true);
+    count();
+    yourTeam.focus();
+  });
   picker.addEventListener('click', event => {
     const preset = event.target.dataset.preset;
     if (!preset) return;

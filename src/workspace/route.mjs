@@ -376,7 +376,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='lineups'&&!comparing&&body?.kind==='check-record')return reply(response,book.fieldChecks.record(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='check-respond')return reply(response,book.fieldChecks.respond(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='editor-drafts')return reply(response,store.producer.saveEditorDrafts(p,body),201);
-  if(section==='lineups'&&!comparing&&body?.kind==='crew-history')return reply(response,book.staff.browse(p,body));
+  if(section==='lineups'&&!comparing&&['crew-history','crew-rosters'].includes(body?.kind))
+    return reply(response,book.staff.browse(p,body));
   if(section==='lineups'&&!comparing&&body?.kind==='heads-preview')return reply(response,book.desk.heads.preview(p,body));
   if(section==='lineups'&&!comparing&&body?.kind==='heads-save')return reply(response,book.desk.heads.save(p,body),201);
   if(section==='lineups'&&!comparing&&body?.kind==='crew-preview')return reply(response,book.collaborations.preview(p,body));

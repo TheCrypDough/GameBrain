@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {departments} from '../src/workspace/staff-store.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead,leadReviewTeam,roundtableTeam,reviewInvitations,focusedDepartment} from '../src/lead-review.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
@@ -216,6 +217,68 @@ test('department invitations keep a complete leadership chain and cannot fall ba
     }
   }
 });
+
+test('on a phone saved crews change Canvas recipients without the old brief, approvals or model requests',
+  {skip:!chrome,timeout:35000},async t=>{
+    const room=await setup(t),{base,s,p,cookie}=room;
+    await save(room);
+    const people=departments.flatMap(team=>team.people.map(role=>role.id));
+    const keep=(title,ids)=>s.workflows.staff.save(p,{kind:'staff',request:randomUUID(),title,brief:'Private ending.',
+      reviews:['judges'],people:ids});
+    keep('Rain on glass',['npc-writer','film-director','editor']);
+    for(let i=0;i<11;i++)keep('Older crew '+i,['cinematographer']);
+    keep('Full production',people);
+    const page=await (await room.launch()).newPage({viewport:{width:320,height:700},hasTouch:true,isMobile:true});
+    const [name,value]=cookie.split('=');
+    await page.context().addCookies([{name,value,url:new URL(base).origin}]);
+    const errors=[],posts=[],el=selector=>page.locator(selector);
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST')posts.push([r.url(),r.postData()])});
+    page.setDefaultTimeout(5000);
+    await page.goto(base+'/canvas');
+    const draft='How much time for the reveal?';
+    await el('#lc-text').fill(draft);
+    await el('[data-address]').tap();
+    const browse=el('[data-browse-crews]'),preview=el('.lc-crew-book');
+    const roles=()=>el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort());
+    await browse.tap();
+    await preview.getByText('Full production').tap();
+    assert.ok(await preview.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await preview.locator('[data-book-pick]').tap();
+    assert.equal((await roles()).length,people.length);
+    assert.ok(await el('[data-apply]').isDisabled());
+    await el('[data-view=all]').tap();
+    await browse.tap();
+    await preview.getByText('Full production').tap();
+    await preview.locator('select').selectOption({index:1});
+    await preview.locator('[data-book-pick]').tap();
+    assert.equal((await roles()).length,17);
+    await browse.tap();
+    await el('[data-book-more]').tap();
+    await preview.getByText('Rain on glass').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal((await roles()).length,17);
+    await browse.tap();
+    await preview.getByRole('searchbox').fill('NPC');
+    const old=preview.getByText('Rain on glass');
+    await old.tap();
+    assert.equal(await preview.locator('details').count(),2); // Full production also includes the NPC Writer.
+    assert.doesNotMatch(await preview.innerText(),/Private ending|judges/iu);
+    await preview.locator('[data-book-pick]').tap();
+    assert.deepEqual(await roles(),['editor','film-director','npc-writer']);
+    await el('[data-member=editor]').tap();
+    await el('[data-apply]').tap();
+    assert.equal(await el('#lc-text').inputValue(),draft);
+    assert.match(await el('[data-selected]').innerText(),/Film Director/);
+    assert.ok(posts.length>=4);
+    for(const [url,body] of posts){
+      assert.equal(url,base+'/workspace/lineups');
+      assert.equal(JSON.parse(new URLSearchParams(body).get('data')).kind,'crew-rosters');
+      assert.ok(!body.includes('reveal'));
+    }
+    assert.deepEqual(s.missions.list(p),[]);
+    assert.deepEqual(errors,[]);
+  });
 
 test('choose a starting team, customize and reopen it on a phone without sending earlier briefs',
   {skip:!chrome,timeout:35000},async t=>{

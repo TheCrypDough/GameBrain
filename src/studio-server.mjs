@@ -513,7 +513,7 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'review-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'earth-preview.mjs','earth-tracking.mjs','terrain-framing.mjs','terrain-map.mjs',
-  'field-guide.mjs', 'field-guide-browser.mjs', 'pitch-crew-browser.mjs', 'canvas-rehearsal-browser.mjs', 'option-comparison-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
+  'field-guide.mjs', 'field-guide-browser.mjs', 'pitch-crew-browser.mjs', 'canvas-crew-book.mjs', 'canvas-rehearsal-browser.mjs', 'option-comparison-browser.mjs', 'selected-replies-browser.mjs', 'reply-trial-browser.mjs',
   'film-pack/editor.js','film-pack/choice-editor.mjs','film-pack/choice-player.mjs',
   'film-pack/choice-install.mjs','film-pack/choice-body.mjs','film-pack/play-crossing.mjs',
   'film-pack/crossing.mjs','bloodshot/print-game.mjs','film-pack/portable-player.mjs',

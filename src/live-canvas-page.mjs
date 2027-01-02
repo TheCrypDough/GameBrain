@@ -364,6 +364,20 @@ function setupPlanning(base,setup){
   </dialog>`;
 }
 
+function crewBook(base) {
+  return `<dialog class="lc-crew-book" aria-labelledby="lc-book-heading">
+    <div class="row"><h2 id="lc-book-heading">Saved crews</h2><button type="button" class="quiet" data-book-close autofocus>Back</button></div>
+    <p>Reuse people in this project. The previous brief, cues and approvals stay behind.</p>
+    <input type="search" aria-label="Find saved crews" placeholder="Crew, role or department" maxlength="100">
+    <div data-book-scroll>
+      <div data-book-items></div>
+      <p role="status" data-book-status></p>
+      <button type="button" class="quiet" data-book-more hidden>Show more</button>
+    </div>
+    <a href="${base}/workspace/lineups?staff=1" ${open}>Assemble a new crew ↗</a>
+  </dialog>`;
+}
+
 function teamPicker(chat, target, saved, clients, review) {
   const chain=review?.sequence&&review.lead&&{
     lead:review.lead,people:review.crew,
@@ -384,6 +398,7 @@ function teamPicker(chat, target, saved, clients, review) {
     <div class="lc-roster">
       <div class="row lc-presets">
         <button type="button" data-suggest-crew>Suggest a crew</button>
+        <button type="button" data-browse-crews aria-haspopup="dialog">Saved crews</button>
         <button type="button" data-preset="studio">Studio leaders</button>
         <button type="button" data-preset="all">All leads</button>
       </div>
@@ -1129,7 +1144,7 @@ export function liveCanvasPage(project, settings) {
   const setup=!feed.chat&&settings.setup;
   const prepare=feed.chat||setup;
   const teamTools=prepare?teamPicker(feed.chat??{compare:true}, selected?target+'/council':base+'#revisions',
-    Boolean(selected),settings.clients,settings.referenceFrame)+adviceDialog():'';
+    Boolean(selected),settings.clients,settings.referenceFrame)+crewBook(base)+adviceDialog():'';
   return layout(project.title + ' · Live Canvas', `
     <section class="lc" data-project="${base}" data-revision="${id}" data-medium="${project.media === 'game' ? 'game' : 'film'}">
       <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
