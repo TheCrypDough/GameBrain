@@ -222,6 +222,14 @@ Choose **Play clip** to load a single file. **See frame** goes to the review mar
 
 Check **Cut placements** for each use, including the source in and out times. Two uses in one cut are listed separately. **Outside cuts** means this version has no rough cut placements in this project. It may still be used on a storyboard or in a game. The take links open the exact storyboard version. The asset links reopen the recorded variant and revision. A matching filename or even identical picture data on another pin keeps its own history.
 
+#### Save clips in bins
+
+Search for a scene or choose **Keepers**. Use **File results** to put the complete result in a bin, even on later pages. Check the count before saving. A bin keeps the exact versions in the project. It does not add future matches automatically. File up to 4,096 clips at a time.
+
+Use **File clip** or **Edit bins** to put a single video in several bins. One shot can belong to *Scene 12* and *Teaser* at the same time. Select a bin to see its clips, filter inside it or rename it. **Unfiled** shows clips outside all bins.
+
+Removing a clip from a bin leaves pins, other bins, edits and takes intact. Unpinning the clip hides it until the original version is pinned again. If another device changed the bin, **Refresh bins** and check the new count before you save. Open Project footage again to load any new pins.
+
 #### Collect a sequence
 
 In **Project footage**, choose **Add whole clip** after choosing a video. For just the moment used in a rough cut or take, choose **Add trim** beside that occurrence. Switch the search and add another clip. You can reuse a video with a different trim. Check **Show selection** to review or remove shots.

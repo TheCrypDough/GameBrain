@@ -8,10 +8,28 @@ export function footagePage(path,files,access,e){
   if(!files.length)return `<article class="cs-home">${header}
     <section class="cs-path"><h2>Bring in a first shot</h2>
       <p>Pin a video from your Library, or make a video in Studio and pin it here. Every version keeps its own history.</p>
+      ${access.bins.length?'<p>Your bins are saved. Pin the original versions again to see them in their bins.</p>':''}
       <a class="action" href="/studio/library">Browse Library →</a></section></article>`;
-  return `<article class="cs-home fp" data-fp-files="${e(JSON.stringify(files))}" data-limits="${e(JSON.stringify(access.limits))}" data-base="${base}"
+  return `<article class="cs-home fp" data-fp-files="${e(JSON.stringify(files))}" data-bins="${e(JSON.stringify(access.bins))}" data-next="${access.next}"
+      data-limits="${e(JSON.stringify(access.limits))}" data-base="${base}"
       ${access.assembly?'data-edit':''} ${access.direct?'data-direct':''} ${access.library?'data-media':''}>
     ${header}
+    <dialog class="fp-folder" data-fp-folder aria-labelledby="fp-bin-title" data-guide-clear>
+      <form data-fp-form>
+        <h2 id="fp-bin-title" data-fp-bin-title></h2>
+        <p data-fp-summary></p>
+        <label>Destination<select data-fp-to></select></label>
+        <label>Bin name<input data-fp-name maxlength="64" autocomplete="off" placeholder="Scene 12 · night"></label>
+        <p data-fp-impact></p>
+        <p data-fp-failure role="alert"></p>
+        <footer>
+          <button type="submit" class="action" data-fp-save-bin></button>
+          <button type="button" class="quiet" data-fp-remove-bin hidden></button>
+          <button type="button" class="quiet" data-fp-refresh hidden>Refresh bins</button>
+          <button type="button" class="quiet" data-fp-cancel>Cancel</button>
+        </footer>
+      </form>
+    </dialog>
     ${access.assembly?`<form class="fp-choices" data-fp-choices hidden method="post" action="${base}/assembly?selection" target="_blank" rel="noopener">
       <input type="hidden" name="shots">
       <div>
@@ -37,6 +55,15 @@ export function footagePage(path,files,access,e){
           </select></label>
           <label>Source<select data-fp-tool><option value="">All sources</option></select></label>
         </div>
+        <div class="fp-bins">
+          <label>Bin<select data-fp-bin aria-label="Filter by bin"></select></label>
+          <button type="button" class="quiet" data-fp-file-results>Save to bin</button>
+        </div>
+        <div class="fp-bin-note" data-fp-bin-note hidden>
+          <span data-fp-absent></span>
+          <button type="button" class="quiet" data-fp-rename>Rename bin</button>
+        </div>
+        <p data-fp-bin-tip role="status"></p>
         <div class="fp-count"><output data-fp-count aria-live="polite"></output>
           <button type="button" data-fp-reset hidden>Clear filters</button></div>
         <div data-fp-list></div>
@@ -50,6 +77,11 @@ export function footagePage(path,files,access,e){
         <p class="fp-meta" data-fp-meta></p>
         <h2 tabindex="-1" id="fp-title" data-fp-title></h2>
         <p data-fp-label></p>
+        <div class="fp-clip-bin">
+          <button type="button" class="quiet" data-fp-file-one>File clip</button>
+          <span data-fp-member></span>
+        </div>
+        <p data-fp-file-note role="status"></p>
         <div class="fp-screen" data-fp-screen></div>
         <button type="button" data-fp-recall hidden></button>
         <p role="status" data-fp-status></p>

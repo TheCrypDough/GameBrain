@@ -1,3 +1,4 @@
+import {filing} from './bins.js';
 import {selects} from './selects.mjs';
 
 // Search only the current project's index in this tab. Fetch a video
@@ -12,6 +13,8 @@ const small=matchMedia('(max-width:760px)');
 const size=10,limits=JSON.parse(root.dataset.limits);
 let matches=[],page=0,selected,video;
 const add=selects(root,get,base,files,limits);
+const bins=filing({root,get,base,files,current:()=>selected,results:()=>matches,
+  filter:()=>update(),changed:()=>update(page,true)});
 const source=f=>f.tool||'Unspecified';
 const normalize=value=>value.normalize('NFKC').toLowerCase().trim();
 const index=new Map(files.map(f=>[f,normalize([f.title,f.label,source(f),f.filename,f.pinned,
@@ -112,7 +115,9 @@ function where(file){
 }
 function preview(file){
   release();
+  get('file-note').textContent='';
   selected=file;
+  bins.show(file);
   get('screen').replaceChildren();
   get('recall').hidden=true;
   get('recall').onclick=null;
@@ -165,6 +170,7 @@ function choose(file,item){
   }
 }
 function paint(){
+  bins.count(matches.length);
   const from=page*size,entries=matches.slice(from,from+size);
   list.replaceChildren();
   get('pages').hidden=matches.length<=size;
@@ -183,12 +189,18 @@ function paint(){
     list.append(el);
   }
 }
-function update(at=0){
+function update(at=0,filing=false){
   const words=normalize(search.value).split(/\s+/u);
   page=at;
-  delete root.dataset.show;
-  get('reset').hidden=!words[0]&&!tool.value&&filter.value==='all';
-  matches=files.filter(f=>(!tool.value||source(f)===tool.value)&&uses[filter.value](f)&&words.every(w=>index.get(f).includes(w)));
+  const shown=filing&&root.hasAttribute('data-show');
+  get('reset').hidden=!words[0]&&!tool.value&&filter.value==='all'&&!get('bin').value;
+  matches=files.filter(f=>bins.matches(f)&&(!tool.value||source(f)===tool.value)&&uses[filter.value](f)&&words.every(w=>index.get(f).includes(w)));
+  if(filing){
+    const position=matches.indexOf(selected);
+    page=position<0?Math.min(page,Math.max(0,Math.ceil(matches.length/size)-1)):Math.floor(position/size);
+    if(position<0||!shown)delete root.dataset.show;
+    bins.show(selected);
+  }else delete root.dataset.show;
   const entry=matches[page*size];
   if(!matches.slice(page*size,page*size+size).includes(selected))preview(entry);
   paint();
@@ -196,7 +208,7 @@ function update(at=0){
 search.oninput=()=>update();
 filter.onchange=tool.onchange=()=>update();
 get('reset').onclick=()=>{
-  search.value=tool.value='';
+  search.value=tool.value=get('bin').value='';
   filter.value='all';
   update();
   search.focus();
