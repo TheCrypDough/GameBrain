@@ -5,7 +5,9 @@ import {join} from 'node:path';
 import {copyMovie} from '../film-print/opening.mjs';
 import {inspectMedia} from '../inspect-media.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {sceneRehearsal,takeRehearsal} from '../game-cinematics.mjs';
+import {storyWords} from '../worlds/sampler.mjs';
+import {samplerPage} from '../worlds/sampler-page.mjs';
+import {sceneRehearsal,takeRehearsal,storySampler} from '../game-cinematics.mjs';
 
 const run=promisify(execFile);
 const maxBytes=20*1024*1024;
@@ -45,18 +47,24 @@ async function prepare(files,work,asset,take,check,signal){
 export function takeTrials({store,libraryFiles,scratchRoot}){
   if(!libraryFiles?.withVerifiedVersion||!scratchRoot)return;
   let busy=false;
-  return async function trial(p,id,{request,response,query,check,formData,page}){
+  return async function trial(p,id,{request,response,query,check,formData,page},story=false){
     if(query.size||!['GET','POST'].includes(request.method))throw invalid();
     const take=store.takes.get(p,id);
     const pin=store.library.videoSource(p,take.file);
     if(take.end_ms-take.start_ms>30000||!(pin.size>0&&pin.size<=256*1024*1024))throw invalid();
     if(request.method==='GET'){
+      if(story){
+        response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+          "; script-src 'self'; media-src blob:; connect-src 'self'");
+        return page(response,samplerPage(p,take));
+      }
       const game=takeRehearsal();
       response.setHeader('Content-Security-Policy',game.policy);
       return page(response,game.html);
     }
-    const {mode}=await formData(request,128,['mode']);
-    if(mode!=='offline'&&mode!=='preview')throw invalid();
+    const words=story&&storyWords(await formData(request,65536,['title','credit','passage','ending','consent']));
+    const mode=story?'story':(await formData(request,128,['mode'])).mode;
+    if(!story&&mode!=='offline'&&mode!=='preview')throw invalid();
     if(busy)throw new StudioError('Another take is being prepared. Try again in a moment.',409);
     const controller=new AbortController();
     const abort=()=>controller.abort();
@@ -74,6 +82,13 @@ export function takeTrials({store,libraryFiles,scratchRoot}){
       const asset=store.library.version(pin.asset_id,take.file);
       const bytes=await prepare(libraryFiles,work,asset,take,current,controller.signal);
       current();
+      if(story){
+        const copy=storySampler(bytes,words);
+        response.setHeader('Content-Type','application/octet-stream');
+        response.setHeader('Content-Disposition','attachment; filename="offline-story.html"');
+        response.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
+        return response.end(copy.html);
+      }
       if(mode==='offline'){
         const game=sceneRehearsal(p,{},{recording:bytes.toString('base64')});
         response.setHeader('Content-Security-Policy',game.policy);

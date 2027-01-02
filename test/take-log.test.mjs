@@ -545,6 +545,85 @@ test('watch or skip the actual trimmed take before a first move in the game and 
   assert.deepEqual(await (await import('node:fs/promises')).readdir(scratch),[]);
 });
 
+test('make one offline story from a take, read it, watch the clip and earn the last lines',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-take-story-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const {store,p,origin,send,accessKey,other}=await studio(t,{environmentScratchRoot:join(dir,'work'),
+    libraryFiles:createLibraryFiles({storageDirectory:dir})});
+  const {pin,log,anchor}=slate(store,p);
+  const path=join(dir,'clip.mp4');
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-f','lavfi','-i',
+    'color=size=384x216:rate=24:duration=3:color=gold','-threads','1','-c:v','libx264',path],{windowsHide:true});
+  const bytes=await readFile(path),file=pin('Private production',bytes);
+  await writeFile(join(dir,file),bytes);
+  const a=await log.log(p,anchor,input(file,{start:'0.25',end:'2.75',delta:'Do not share this direction'}),noop,noop);
+  const base='/studio/projects/'+p+'/content/takes/',url=base+a.id+'/story';
+  const words={title:'Last $& <light>',credit:'A “reader”',passage:'Four. Two. Three.\n\n</script><script>alert(1)</script>',ending:'They came home. $&'};
+  const data={...words,consent:'include'};
+  assert.equal((await send(url,data,false)).status,401);
+  assert.equal((await send(url.replace(p,other),data)).status,404);
+  assert.equal((await send(url,{...data,consent:''})).status,400);
+  assert.equal((await send(url,{...data,passage:'x'.repeat(4001)})).status,400);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(9000);
+  const issues=[],el=s=>page.locator(s);
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  page.on('pageerror',err=>issues.push(err.message));
+  page.on('dialog',d=>{issues.push(d.message());d.dismiss()});
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(origin+base+anchor.board+'/3/'+anchor.shot);
+  await page.getByText('Make an offline story',{exact:true}).tap();
+  await page.waitForURL(origin+url);
+  await el('[data-load]').tap();
+  await el('video[data-preview]').waitFor();
+  await page.waitForFunction(()=>document.querySelector('video[data-preview]').readyState>=1);
+  assert.equal(await el('video').evaluate(v=>v.duration),2.5);
+  for(const [name,value] of Object.entries(words))await el('[name='+name+']').fill(value);
+  await el('[name=consent]').check();
+  await fits();
+  const pending=page.waitForEvent('download');
+  await el('[data-make] button').tap();
+  const result=await pending,out=join(dir,'story.html');
+  await result.saveAs(out);
+  await result.delete();
+  const source=await readFile(out,'utf8');
+  assert.equal(source.split('data:video/mp4;base64,').length,2);
+  for(const value of [origin,p,file,a.id,'Private production','Do not share this direction','firstmove','/studio/','<script>alert(1)'])
+    assert.ok(!source.includes(value),value);
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/https?:/.test(r.url().slice(0,7)))issues.push('Network access')});
+  const {pathToFileURL}=await import('node:url');
+  await page.goto(pathToFileURL(out).href);
+  await fits();
+  assert.equal(await el('#story article h1').textContent(),words.title);
+  assert.equal(await el('#story .prose').textContent(),words.passage);
+  await el('[data-way=watch]').tap();
+  await page.waitForFunction(()=>!document.getElementById('picture').paused);
+  await el('[data-way=play]').tap();
+  assert.ok(await el('#picture').evaluate(v=>v.paused));
+  await el('#action').tap();
+  await el('#gb-skip').tap();
+  await el('#A').tap();
+  await el('[data-way=read]').tap();
+  await page.keyboard.press('a');
+  await el('#enter').tap();
+  assert.match(await el('#A').innerText(),/Down/);
+  assert.ok(!await el('#epilogue').isVisible());
+  for(const key of ['C','action','A','B','action','A','C','action'])await el('#'+key).tap();
+  await el('#epilogue').waitFor();
+  assert.equal(await el('#epilogue p').textContent(),words.ending);
+  assert.match(await el('#status').innerText(),/Perfect shift/);
+  await fits();
+  assert.deepEqual(issues,[]);
+  assert.equal(log.get(p,a.id).review,0);
+  store.library.unpin(p,file);
+  assert.equal((await send(url,data)).status,409);
+});
+
 test('find a two-frame change in the right area, try the moment and draft a review without sending anything',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:50000},async t=>{
   const dir=await mkdtemp(join(tmpdir(),'gb-change-'));

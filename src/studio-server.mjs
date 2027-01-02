@@ -650,7 +650,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'manuscript/continuity-client.mjs','manuscript/writer-client.mjs','manuscript/writer-lines.mjs','manuscript/draft-client.mjs','manuscript/draft-differences.mjs',
   'match-voice.mjs',
   'manuscript/reading-lines.mjs','manuscript/narration-client.mjs','manuscript/assemble-reading.mjs',
-  'worlds/select.mjs','manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
+  'worlds/make.js','worlds/select.mjs','manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-guidance.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/occurrences.mjs','manuscript/rework-client.mjs',
   'manuscript/reel-client.mjs','manuscript/reel-listen.mjs','manuscript/reel-add.mjs','manuscript/reel-view.mjs','manuscript/reel-span.mjs','manuscript/compare-client.mjs','manuscript/compare-movie.mjs',
@@ -729,7 +729,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const matchShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/matches(?:/(${uuid})/([1-9][0-9]{0,14}))?$`);
-const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(${uuid})/([1-9][0-9]{0,14})/(${uuid})|/(${uuid})/(review|place|rehearse))?$`);
+const shotTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/takes(?:/(${uuid})/([1-9][0-9]{0,14})/(${uuid})|/(${uuid})/(review|place|rehearse|story))?$`);
 const assetRegisterRoute = new RegExp(`^/studio/projects/(${uuid})/content/register(?:/(${uuid})(?:/(update|variant))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);

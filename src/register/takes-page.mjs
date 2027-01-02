@@ -275,6 +275,7 @@ function takeCard({root,base,available,current,suggestion,canTry},row,video,e){
     ${canTry&&available&&row.pinned&&row.end_ms-row.start_ms<=30000?`<div class="tk-practice" data-guide-clear>
       <button class="quiet" type="button" data-try-take="${action}/rehearse">Try in a game</button>
       <small>Open Signal Keeper with this trim. Check the first move after watching and skipping.</small>
+      <a class="quiet" href="${action}/story">Make an offline story</a>
     </div>`:''}
     ${sourceLink(row,available)}
     ${row.stage==='test'&&row.decision==='keep'&&row.pinned&&available?
