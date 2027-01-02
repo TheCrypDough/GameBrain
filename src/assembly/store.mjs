@@ -3,6 +3,7 @@ import {required,choice,StudioError} from '../studio-fields.mjs';
 import {inspectAssembly} from './plan.mjs';
 import {collectedTakes,collectedOrder,linkCollectedClip} from './clip-source.mjs';
 import {projectVideos} from './footage.mjs';
+import {footageBins} from './bins.mjs';
 
 const expired=()=>new StudioError('These shots changed. Check the saved cut before starting another.',409);
 const requestId=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -101,5 +102,5 @@ export function assemblyStore(db,write,{project,library,limits,formats,create,cl
     const fps=n/d;
     return {duration,...(fps>0&&fps<=240&&{fps:+fps.toFixed(3)})};
   }
-  return {view,assemble,measure,draft,limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
+  return {view,assemble,measure,draft,bins:footageBins(db,write,project),limits:{...limits},footage(p){project(p);return projectVideos(db,p)}};
 }

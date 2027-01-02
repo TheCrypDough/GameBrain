@@ -644,7 +644,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'bloodshot/surface-open.mjs','bloodshot/surface-resume.mjs',
   'bloodshot/pose-take.mjs','bloodshot/pose-sides.mjs','bloodshot/pose-stage.mjs','bloodshot/pose-reader.mjs','bloodshot/pose-client.mjs','bloodshot/pose-adjust.mjs',
   'bloodshot/study.mjs','bloodshot/picture-client.mjs','bloodshot/light-desk.mjs','bloodshot/saved-colors.mjs','bloodshot/shot-color.mjs','bloodshot/reel.mjs','bloodshot/reel-choices.mjs','bloodshot/movie-note.mjs','bloodshot/reel-readings.mjs','bloodshot/monitor.mjs','bloodshot/compare.mjs','bloodshot/watch.mjs','bloodshot/balance-desk.mjs',
-  'assembly/footage.js','assembly/selects.mjs','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
+  'assembly/footage.js','assembly/bins.js','assembly/selects.mjs','assembly/plan.mjs','assembly/desk.mjs','assembly/recut.mjs','assembly/picture-pass.mjs',
   'content-shelf.mjs','content-clock.mjs','bloodshot/pulse.mjs','bloodshot/cue-desk.mjs','bloodshot/cue-track.mjs','bloodshot/cue-choice.mjs',
   'bloodshot/timing-files.mjs','bloodshot/timing-download.mjs','bloodshot/timing-engines.mjs',
   'joins/client.mjs','joins/timing.mjs','joins/screening.mjs','joins/crew-client.mjs',
@@ -7944,11 +7944,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(footageTarget){
           const p=footageTarget[1];
           back='/studio/projects/'+p+'/content';
+          const {bins}=store.content.assembly;
+          if(url.search==='?bins'){
+            if(method==='GET')return canvasReply(response,{bins:bins.list(p),next:randomUUID()});
+            if(method!=='POST')throw new StudioError('Open bins in Project footage.',405);
+            const fields=await formData(request,224*1024,['id','action','expected','name','files']);
+            if(response.destroyed||sessions.find(origin,request.headers.cookie)?.id!==session.id)
+              throw new StudioError('Sign in again to organize footage.',401);
+            return canvasReply(response,{bins:bins.change(p,fields),next:randomUUID()});
+          }
           if(method!=='GET'||url.search)throw new StudioError('Open footage from Content Studio.',method==='GET'?400:405);
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
             "; media-src 'self'; script-src 'self'; connect-src 'self'");
           return page(response,projectFootagePage(store.project(p),store.content.assembly.footage(p),{
-            limits:store.content.assembly.limits,library:!!libraryFiles,assembly:!!libraryFiles?.checkFootage,direct:!!playableClip}));
+            bins:bins.list(p),next:randomUUID(),limits:store.content.assembly.limits,library:!!libraryFiles,assembly:!!libraryFiles?.checkFootage,direct:!!playableClip}));
         }
         const assemblyTarget=path.match(assemblyRoute);
         if(assemblyTarget){
