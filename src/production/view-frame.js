@@ -1,6 +1,10 @@
 // Build silent picture previews only when the creator asks for a comparison.
 export async function viewFrame(payload,canvas,signal){
   const {kind,clip,plan,figures,base}=payload;
+  if(kind==='landscape'){
+    const {landscapeView}=await import('./view-landscape.js');
+    return landscapeView(payload.data,canvas,signal);
+  }
   if(kind==='level'){
     const {viewLevel}=await import('./view-level.js');
     return viewLevel(payload,canvas,signal);

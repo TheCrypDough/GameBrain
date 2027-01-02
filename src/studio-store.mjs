@@ -44,7 +44,7 @@ import {screenplayPlaySchema} from './screenplay/play.mjs';
 import {editRehearsalSchema} from './joins/review.mjs';
 import {voiceExcerptSchema} from './sound-edit/voice-excerpt.mjs';
 import {productionCastSchema} from './production/casting.mjs';
-import {pieceWorkSchema} from './production/work.mjs';
+import {pieceWorkSchema,addLandscapeWork} from './production/work.mjs';
 import {pitchSchema} from './production/audience-review.mjs';
 import {productionAudienceSchema} from './production/audience-store.mjs';
 import {writingDirectionSchema} from './manuscript/direction-credit.mjs';
@@ -428,7 +428,7 @@ import {pinReviewSchema,pinReviewStore} from './review-copy/pinned.mjs';
 import {locationFilmSchema,locationFilmStore} from './rooms/location-film.mjs';
 import {routeSchema as locationRouteSchema,routeBook} from './rooms/location-routes.mjs';
 import {matchSchema,matchStore} from './register/matches.mjs';
-export const studioSchemaVersion = 276;
+export const studioSchemaVersion = 277;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -752,6 +752,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 273) db.exec(pinReviewSchema);
       if (version <= 274) db.exec(takeFinishSchema);
       if (version <= 275) db.exec(landscapeOpeningSchema);
+      if (version <= 276) addLandscapeWork(db);
     });
   } catch (error) {
     db.close();

@@ -287,6 +287,11 @@ if(visit){
     notice(visit.value?'Try the meeting outside. Save a version to keep this visit.':'Visit removed. Save a version to keep this change.');
   };
 }
+if(location.hash==='#direction-crew'){
+  const panel=root.querySelector('#direction-crew');
+  panel.open=true;
+  panel.scrollIntoView({block:'start'});
+}
 const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save(),...playerChoice(),...(visit?.value&&{visit:visit.value})});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{

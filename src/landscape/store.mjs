@@ -1,4 +1,5 @@
 import {StudioError,required} from '../studio-fields.mjs';
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
 import {castForLand} from './cast.mjs';
@@ -88,7 +89,7 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks,
     try{return {workflow,choices:readMove(choices),sources};}
     catch(error){throw new StudioError(error.message);}
   }
-  function save(p,input){
+  function save(p,input,token){
     check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===(Object.hasOwn(input,'camera')?8:7));
     const {id,previous,copied,workflow,data,sources}=input;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))
@@ -97,7 +98,7 @@ export function landscapeStudio(db,write,project,workflows,insertRevision,looks,
     const state=frameOf(data);
     validSelection(sources,11);
     const camera=cameraSetup(input);
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       project(p);
       if(state.visit)visits.open(p,state.visit);
       if(state.player){

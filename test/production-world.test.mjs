@@ -57,6 +57,8 @@ test('a piece opens only in its project, with no pitch text or adjacent project 
   assert.equal((await send(url+'&visit='+uuid())).status,400);
   const draft=fromPiece(store,child,row.id,'landscape');
   assert.equal(draft.land.light,'dusk');
+  assert.equal(draft.land.landform,'coast');
+  assert.match(first.summary,/Coast/);
   assert.equal(draft.surface,'autumn');
   assert.equal(draft.travel,'left');
   assert.equal(draft.land.weather,'lift');
@@ -135,6 +137,156 @@ test('on a phone the last landscape shot and Skip give the same controls before 
   await ready();
   assert.deepEqual(errors,[]);
   assert.deepEqual(posts,[base+'/landscape/save']);
+});
+
+test('resume, compare the saved cameras, ask the landscape team and keep a branch separate',{skip:!chrome,timeout:60000},async t=>{
+  const {store,p,origin,accessKey}=await studio(t);
+  const plan=create(store,p),[piece]=plan.outputs;
+  const home=origin+'/studio/projects/'+p+'/production/'+plan.id+'/'+piece.id;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(11000);
+  const el=s=>page.locator(s),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  await page.goto(home);
+  await el('[data-piece-preview] a.action').tap();
+  const keep=el('[data-keep-piece]'),land='[data-landscape]:not([inert])';
+  await el(land).waitFor();
+  assert.ok(await keep.isChecked());
+  const versions=()=>store.production.work.list(p,piece.id).rows;
+  const save=async(copy=false)=>{
+    const url=page.url();
+    await el(copy?'[data-ls-copy]':'[data-ls-pin]').tap();
+    await page.waitForURL(u=>u.href!==url);
+    await el(land).waitFor();
+  };
+  await el('[data-ls-title]').fill('Distant cape');
+  await save();
+  const [first]=versions();
+  assert.equal(first.kind,'landscape');
+  assert.equal(first.detail,'2 shots · 4s');
+  assert.equal(origin+first.href,page.url());
+  await el('[data-ls-surface]').selectOption('grove');
+  await save();
+  const [second]=versions();
+  assert.notEqual(second.id,first.id);
+  await el('[data-piece-origin] a').tap();
+  await page.waitForURL(home);
+  assert.equal(await el('[data-piece-saved]').first().getAttribute('href'),second.href);
+  await el('#compare-saves>summary').tap();
+  await el('.pp-pair button').tap();
+  await page.waitForURL(u=>u.searchParams.get('compare')===first.id&&u.searchParams.get('with')===second.id);
+  await el('[data-view-frame][data-ready]').nth(1).waitFor();
+  assert.match(await el('.pp-settings').innerText(),/Autumn highlands[\s\S]*Coastal forest/);
+  await el('[data-side="split"]').tap();
+  await el('[data-view-wipe]').fill('63');
+  await el('[data-view-scrub]').fill('82');
+  for(const label of await el('[data-view-label]').allTextContents())assert.match(label,/Shot 2 of 2 · Frame 83 \/ 96/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('[data-open-specialists]').first().tap();
+  await el('#direction-crew[open]').waitFor();
+  assert.equal(page.url(),origin+second.href+'#direction-crew');
+  await keep.uncheck();
+  await save(true);
+  assert.equal(await keep.count(),0);
+  assert.deepEqual(versions(),[second,first]);
+  assert.deepEqual(errors,[]);
+});
+
+test('schema 276 work keeps exact links and order when a landscape follows two level versions',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {pieceWorkSchema}=await import('../src/production/work.mjs');
+  const {openStudio}=await import('../src/studio-store.mjs');
+  const home=await mkdtemp(join(tmpdir(),'gb-work-landscape-'));
+  const path=join(home,'studio.sqlite');
+  let store;
+  t.after(async()=>{
+    store?.close();
+    await rm(home,{recursive:true,force:true,maxRetries:5});
+  });
+  store=openStudio(path);
+  const p=store.createProject({title:'Old work',description:'Check order',media:'game',creator:'Studio'});
+  const plan=create(store,p),[piece]=plan.outputs;
+  const levels=()=>store.production.work.list(p,piece.id).rows;
+  const input=fromPiece(store,p,piece.id,'levels','stealth').data;
+  for(const title of ['First view','Watch again']){
+    const payload={production:piece.id,id:uuid(),previous:null,copied:null,workflow:null,sources:[],data:{...input,title}};
+    store.production.work.keep(p,'level',payload,(data,token)=>store.levels.save(p,data,token));
+  }
+  const before=levels();
+  store.close();
+  store=null;
+  const old=new DatabaseSync(path);
+  try{
+    old.exec(`ALTER TABLE production_work RENAME TO newer;
+      DROP INDEX production_work_piece;
+      ${pieceWorkSchema}
+      INSERT INTO production_work(rowid,id,output_id,project_id,scene,drawing,level)
+        SELECT rowid*3,id,output_id,project_id,scene,drawing,level FROM newer;
+      DROP TABLE newer;
+      PRAGMA user_version=276;`);
+  }finally{old.close()}
+  store=openStudio(path);
+  assert.deepEqual(levels(),before);
+  const payload={production:piece.id,id:uuid(),previous:null,copied:null,workflow:null,title:'Safe shore',sources:[],
+    data:{kind:landKind,land:worldDirection('Island').land,frame:{turn:4,tilt:19,distance:185,clock:3}}};
+  const save=data=>store.production.work.keep(p,'landscape',data,(body,token)=>store.landscapes.save(p,body,token));
+  const exact=save(payload);
+  assert.deepEqual(save(payload),exact);
+  const [world,...rest]=levels();
+  assert.deepEqual(rest,before);
+  assert.equal(world.versionId,payload.id);
+  assert.equal(world.detail,'Playable landscape');
+  assert.equal(store.production.work.atStart(p,plan.id).get(piece.id).id,world.id);
+  assert.deepEqual(store.production.work.list(p,piece.id,world.id).rows,before);
+  const [level,landscape]=store.production.work.compare(p,piece.id,before[0].id,world.id);
+  assert.equal(level.kind,'level');
+  assert.equal(landscape.settings['Weather clock'],'3 s');
+  const attempt={...payload,id:uuid()};
+  assert.throws(()=>store.production.work.keep(p,'landscape',attempt,(body,token)=>{
+    store.landscapes.save(p,body,token);
+    throw new Error('Interrupt this save');
+  }),/Interrupt/);
+  assert.throws(()=>store.landscapes.open(p,attempt.id),{status:404});
+  store.close();
+  store=null;
+  const check=new DatabaseSync(path,{readOnly:true});
+  try{
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
+    assert.deepEqual(check.prepare('SELECT rowid FROM production_work ORDER BY rowid').all().map(r=>r.rowid),[3,6,7]);
+  }finally{check.close()}
+  store=openStudio(path);
+  assert.deepEqual(levels(),[world,...before]);
+});
+
+test('linking a landscape cannot attach an unrelated save or carry authoring details into pictures',async t=>{
+  const {store,p,send,other}=await studio(t);
+  const plan=store.production.save(p,{id:uuid(),parent:null,vision:'Private direction',outputs:[firstOutput('game'),firstOutput('film')]});
+  const [a,b]=plan.outputs,base='/studio/projects/'+p,route=base+'/landscape/save';
+  const payload={production:a.id,id:uuid(),previous:null,copied:null,workflow:null,title:'Confidential hill',sources:[],
+    data:{kind:landKind,land:worldDirection('Mountain').land,frame:{turn:4,tilt:19,distance:185,clock:3}}};
+  const save=(params={},url=route)=>send(url,{data:JSON.stringify({...payload,...params})});
+  assert.equal((await save({},route.replace(p,other))).status,404);
+  assert.equal((await save()).status,201);
+  assert.equal((await save({production:b.id})).status,409);
+  const id=uuid();
+  assert.equal((await save({production:undefined,id})).status,201);
+  assert.equal((await save({id})).status,409);
+  const [saved]=store.production.work.list(p,a.id).rows;
+  const path=base+'/production/'+plan.id+'/'+a.id+'/picture?work='+saved.id;
+  assert.equal((await send(path.replace(a.id,b.id))).status,404);
+  const picture=await send(path);
+  assert.equal(picture.status,200);
+  const json=await picture.json();
+  assert.deepEqual(Object.keys(json.data).sort(),['frame','kind','land','shots','surface']);
+  assert.doesNotMatch(JSON.stringify(json),/Private|Confidential/);
+  const child=store.production.separate(p,a.id);
+  assert.equal(store.production.work.back(p,'landscape',payload.id).piece,null);
+  assert.equal((await save({id:uuid()})).status,404);
+  assert.equal((await save({id:uuid()},route.replace(p,child))).status,201);
+  assert.equal(store.production.work.list(p,a.id).rows[0].project,child);
 });
 
 test('offline landscape opening carries only the saved cut and works at phone width',{skip:!chrome,timeout:50000},async t=>{

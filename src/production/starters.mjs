@@ -5,7 +5,7 @@ import {actions,palettes} from '../cels/study.mjs';
 import {levelSetup} from '../levels/pitch.mjs';
 import {worldDirection} from '../landscape/pitch.mjs';
 import {preferredLevel} from '../workspace/opening-crew.mjs';
-import {setupDirection,playKinds} from './plan.mjs';
+import {setupDirection,playKinds,formats} from './plan.mjs';
 
 
 const play={
@@ -31,13 +31,21 @@ function setupText(saved,row,part){
   return text+(defaults[row.kind]?'. '+defaults[row.kind]:'');
 }
 
+// A piece title can name a place without describing the scene. Only
+// use it as a landscape prompt when there is no more specific direction.
+function landscapeSetup(saved,row,part,text){
+  const direction=part===undefined?setupDirection(saved,{...row,name:formats[row.kind]}):text;
+  return worldDirection(direction||text);
+}
+
 export function fromPiece(store,target,key,editor,genre){
   if(typeof key!=='string')throw new StudioError('Choose a piece in this plan.');
   const split=key.indexOf('.');
   const {saved,selected,link}=store.production.startingPiece(target,split<0?key:key.slice(0,split));
-  const brief=setupText(saved,selected,split<0?undefined:key.slice(split+1));
+  const part=split<0?undefined:key.slice(split+1);
+  const brief=setupText(saved,selected,part);
   const back={link,version:selected.version,piece:selected.id};
-  if(editor==='landscape')return {...worldDirection(brief),back};
+  if(editor==='landscape')return {...landscapeSetup(saved,selected,part,brief),back};
   if(editor==='stage')return {...stageSetup(brief),back};
   if(editor==='cels')return {...drawnSetup(brief),back};
   if(editor==='levels'&&playKinds.includes(selected.kind)&&Object.hasOwn(play,genre))return {...levelSetup(genre,brief),back};
@@ -79,7 +87,7 @@ export function pieceChoices(saved,row,part){
   }
   if(playable)choices.push(...screens);
   const landscape={label:'Playable landscape',path:'/landscape'+suffix,
-    summary:worldDirection(text).summary+' · Two shots · 4 s · Take control at the cut'};
+    summary:landscapeSetup(saved,row,part,text).summary+' · Two shots · 4 s · Take control at the cut'};
   if(row.kind==='interactive')choices.unshift(landscape);
   else choices.push(landscape);
   return choices;
